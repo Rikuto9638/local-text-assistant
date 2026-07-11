@@ -1,0 +1,28 @@
+# Dependencies and package-manager state
+node_modules/
+.pnpm-store/
+
+# Electron / electron-vite / Vite output
+app/out/
+app/dist/
+app/release/
+app/.vite/
+
+# Logs and local environment
+*.log
+*.eslintcache
+.env
+.env.*
+!.env.example
+
+# Test output
+coverage/
+
+# Editors and operating systems
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# TypeScript
+*.tsbuildinfo

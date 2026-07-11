@@ -1,0 +1,21 @@
+{
+  "name": "local-text-assistant",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.17.1",
+  "scripts": {
+    "dev": "pnpm --filter app dev",
+    "build": "pnpm --filter app build",
+    "format": "pnpm --filter app format",
+    "lint": "pnpm --filter app lint",
+    "typecheck": "pnpm --filter app typecheck"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron",
+      "esbuild",
+      "foundry-local-sdk",
+      "foundry-local-sdk-winml"
+    ]
+  }
+}
