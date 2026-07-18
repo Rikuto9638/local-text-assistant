@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 
 const api = {
-  infer: (prompt: string): Promise<string> => ipcRenderer.invoke('assistant:infer', prompt)
+  infer: (prompt: string): Promise<string> => ipcRenderer.invoke('assistant:infer', prompt),
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

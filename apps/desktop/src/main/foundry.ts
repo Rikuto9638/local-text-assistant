@@ -8,7 +8,7 @@ let modelPromise: Promise<IModel> | undefined
 async function initializeModel(): Promise<IModel> {
   const manager = await FoundryLocalManager.createAsync({
     appName: 'local-text-assistant',
-    logLevel: 'info'
+    logLevel: 'info',
   })
 
   // Foundry Local detects the hardware and installs/registers suitable EPs.
@@ -51,7 +51,7 @@ export async function infer(prompt: string): Promise<string> {
 
   const completion = await chatClient.completeChat([
     { role: 'system', content: "You are a helpful assistant. Reply in the user's language." },
-    { role: 'user', content: normalizedPrompt }
+    { role: 'user', content: normalizedPrompt },
   ])
   const content = completion?.choices?.[0]?.message?.content
 

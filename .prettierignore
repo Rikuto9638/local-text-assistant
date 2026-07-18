@@ -1,5 +1,13 @@
 node_modules
-app/out
-app/dist
-app/release
+dist
+build
+release
+coverage
+playwright-report
+test-results
+.pytest_cache
+.venv
+.git
+.codex
+.agents
 pnpm-lock.yaml

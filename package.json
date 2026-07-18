@@ -6,16 +6,18 @@
   "scripts": {
     "dev": "pnpm --filter app dev",
     "build": "pnpm --filter app build",
-    "format": "pnpm --filter app format",
-    "lint": "pnpm --filter app lint",
-    "typecheck": "pnpm --filter app typecheck"
+    "typecheck": "pnpm --filter app typecheck",
+    "format": "prettier --write .",
+    "lint": "oxlint",
+    "prepare": "husky"
   },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "electron",
-      "esbuild",
-      "foundry-local-sdk",
-      "foundry-local-sdk-winml"
-    ]
+  "lint-staged": {
+    "*": "prettier --write --ignore-unknown"
+  },
+  "devDependencies": {
+    "husky": "^9.1.7",
+    "lint-staged": "^17.0.8",
+    "oxlint": "^1.74.0",
+    "prettier": "^3.9.5"
   }
 }
