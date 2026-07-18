@@ -1,0 +1,31 @@
+@import '../../assets/base.css';
+
+html,
+body,
+#root {
+  width: 100%;
+  min-height: 100%;
+  background: transparent;
+}
+
+.overlay-placeholder {
+  display: grid;
+  place-content: center;
+  width: 100%;
+  min-height: 100vh;
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 12px;
+  color: #ffffff;
+  background: rgb(23 32 51 / 92%);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 25%);
+  text-align: center;
+}
+
+.overlay-placeholder p {
+  font-weight: 700;
+}
+
+.overlay-placeholder span {
+  color: rgb(255 255 255 / 70%);
+  font-size: 13px;
+}

@@ -4,8 +4,21 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { infer } from './foundry'
 
-function createWindow(): void {
-  // Create the browser window.
+type RendererWindow = 'main' | 'overlay'
+
+let overlayWindow: BrowserWindow | null = null
+
+function loadRendererWindow(window: BrowserWindow, name: RendererWindow): void {
+  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+    void window.loadURL(
+      new URL(`/windows/${name}/index.html`, process.env['ELECTRON_RENDERER_URL']).toString(),
+    )
+  } else {
+    void window.loadFile(join(__dirname, `../renderer/windows/${name}/index.html`))
+  }
+}
+
+function createMainWindow(): void {
   const mainWindow = new BrowserWindow({
     width: 900,
     height: 670,
@@ -29,13 +42,40 @@ function createWindow(): void {
     return { action: 'deny' }
   })
 
-  // HMR for renderer base on electron-vite cli.
-  // Load the remote URL for development or the local html file for production.
-  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
-  } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+  loadRendererWindow(mainWindow, 'main')
+}
+
+export function showOverlayWindow(): BrowserWindow {
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    overlayWindow.show()
+    overlayWindow.focus()
+    return overlayWindow
   }
+
+  overlayWindow = new BrowserWindow({
+    width: 320,
+    height: 120,
+    show: false,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    resizable: false,
+    skipTaskbar: true,
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  })
+
+  overlayWindow.on('ready-to-show', () => overlayWindow?.show())
+  overlayWindow.on('closed', () => {
+    overlayWindow = null
+  })
+
+  loadRendererWindow(overlayWindow, 'overlay')
+  return overlayWindow
 }
 
 // This method will be called when Electron has finished
@@ -60,12 +100,12 @@ app.whenReady().then(() => {
     return infer(prompt)
   })
 
-  createWindow()
+  createMainWindow()
 
   app.on('activate', function () {
     // On macOS it's common to re-create a window in the app when the
     // dock icon is clicked and there are no other windows open.
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (BrowserWindow.getAllWindows().length === 0) createMainWindow()
   })
 })
 
