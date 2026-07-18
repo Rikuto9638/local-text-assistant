@@ -1,3 +1,4 @@
+import '@renderer/assets/globals.css'
 import './assets/main.css'
 
 import { StrictMode } from 'react'
