@@ -2,6 +2,9 @@ export const ipcChannels = {
   app: {
     bootstrap: 'app:bootstrap',
     restart: 'app:restart',
+    selectAppDataDirectory: 'app:select-app-data-directory',
+    validateAppDataDirectory: 'app:validate-app-data-directory',
+    setAppDataDirectory: 'app:set-app-data-directory',
   },
   settings: {
     getSnapshot: 'settings:get-snapshot',

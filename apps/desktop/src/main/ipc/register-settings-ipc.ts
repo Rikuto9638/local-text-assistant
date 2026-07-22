@@ -1,4 +1,9 @@
-import { app, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions } from 'electron'
+import {
+  getRuntimePaths,
+  migrateRuntimeAppDataDirectory,
+  validateRuntimeAppDataMigration,
+} from '@main/runtime-paths'
 import { getSettingsService } from '@main/settings/instance'
 import type { PersistedSettings } from '@shared/contracts/settings'
 import { ipcChannels } from '@shared/ipc/channels'
@@ -15,6 +20,7 @@ const modelSelectionSchema = z.strictObject({
   modelId: z.string().min(1).nullable(),
   variantId: z.string().min(1).nullable(),
 })
+const appDataDirectorySchema = z.string().trim().min(1)
 
 function broadcastSettingsChanged(settings: PersistedSettings): void {
   broadcastToRendererWindows(ipcChannels.settings.changed, settings)
@@ -33,6 +39,34 @@ export function registerSettingsIpc(): void {
       app.exit(0)
     })
   })
+
+  ipcMain.handle(ipcChannels.app.selectAppDataDirectory, async (event) => {
+    const ownerWindow = BrowserWindow.fromWebContents(event.sender)
+    const options: OpenDialogOptions = {
+      defaultPath: getRuntimePaths().appData,
+      properties: ['openDirectory', 'createDirectory'],
+    }
+    const result = ownerWindow
+      ? await dialog.showOpenDialog(ownerWindow, options)
+      : await dialog.showOpenDialog(options)
+
+    return result.canceled ? null : (result.filePaths[0] ?? null)
+  })
+
+  ipcMain.handle(ipcChannels.app.setAppDataDirectory, async (_event, input: unknown) => {
+    const changed = await migrateRuntimeAppDataDirectory(appDataDirectorySchema.parse(input))
+    if (!changed) {
+      return
+    }
+    setImmediate(() => {
+      app.relaunch()
+      app.exit(0)
+    })
+  })
+
+  ipcMain.handle(ipcChannels.app.validateAppDataDirectory, (_event, input: unknown) =>
+    validateRuntimeAppDataMigration(appDataDirectorySchema.parse(input)),
+  )
 
   ipcMain.handle(ipcChannels.settings.getSnapshot, () => settingsService.getSnapshot())
 

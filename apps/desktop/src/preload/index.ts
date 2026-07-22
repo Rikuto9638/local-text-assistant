@@ -13,6 +13,11 @@ const rendererApi: RendererApi = {
   app: {
     bootstrap: () => ipcRenderer.invoke(ipcChannels.app.bootstrap),
     restart: () => ipcRenderer.invoke(ipcChannels.app.restart),
+    selectAppDataDirectory: () => ipcRenderer.invoke(ipcChannels.app.selectAppDataDirectory),
+    validateAppDataDirectory: (directory) =>
+      ipcRenderer.invoke(ipcChannels.app.validateAppDataDirectory, directory),
+    setAppDataDirectory: (directory) =>
+      ipcRenderer.invoke(ipcChannels.app.setAppDataDirectory, directory),
   },
   settings: {
     getSnapshot: () => ipcRenderer.invoke(ipcChannels.settings.getSnapshot),

@@ -166,7 +166,15 @@ export const en = {
       description:
         'Foundry Local data, downloaded models, and other application files are stored here.',
       label: 'Application data directory',
-      open: 'Open App Data Folder',
+      browse: 'Choose application data directory',
+      migrating: 'Migrating…',
+      restart: {
+        title: 'Migrate application data?',
+        description:
+          'The current application data will be copied to the new directory. The application will restart after migration.',
+        cancel: 'Cancel',
+        confirm: 'Migrate and restart',
+      },
     },
   },
   placeholder: {

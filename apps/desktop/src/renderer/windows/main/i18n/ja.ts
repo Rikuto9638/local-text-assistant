@@ -165,7 +165,15 @@ export const ja = {
       description:
         'Foundry Local のデータ、ダウンロードしたモデル、その他のアプリケーションファイルを保存します。',
       label: 'アプリデータディレクトリ',
-      open: 'アプリデータフォルダーを開く',
+      browse: 'アプリデータディレクトリを選択',
+      migrating: '移行中…',
+      restart: {
+        title: 'アプリデータを移行しますか？',
+        description:
+          '現在のアプリデータを新しいディレクトリへコピーします。移行後、アプリケーションは再起動します。',
+        cancel: 'キャンセル',
+        confirm: '移行して再起動',
+      },
     },
   },
   placeholder: {

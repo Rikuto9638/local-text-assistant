@@ -44,6 +44,9 @@ export interface RendererApi {
   app: {
     bootstrap: () => Promise<AppBootstrapSnapshot>
     restart: () => Promise<void>
+    selectAppDataDirectory: () => Promise<string | null>
+    validateAppDataDirectory: (directory: string) => Promise<void>
+    setAppDataDirectory: (directory: string) => Promise<void>
   }
   settings: SettingsApi
   models: ModelsApi
