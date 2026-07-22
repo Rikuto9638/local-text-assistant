@@ -15,6 +15,7 @@ const modelSelectionSchema = z.strictObject({
   modelId: z.string().min(1).nullable(),
   variantId: z.string().min(1).nullable(),
 })
+const modelStorageDirectorySchema = z.string().trim().min(1)
 
 function broadcastSettingsChanged(settings: PersistedSettings): void {
   broadcastToRendererWindows(ipcChannels.settings.changed, settings)
@@ -51,6 +52,13 @@ export function registerSettingsIpc(): void {
   ipcMain.handle(ipcChannels.settings.setModelSelection, async (_event, input: unknown) => {
     const selection = modelSelectionSchema.parse(input)
     const settings = await settingsService.setModelSelection(selection)
+    broadcastSettingsChanged(settings)
+    return settings
+  })
+
+  ipcMain.handle(ipcChannels.settings.setModelStorageDirectory, async (_event, input: unknown) => {
+    const directory = modelStorageDirectorySchema.parse(input)
+    const settings = await settingsService.setModelStorageDirectory(directory)
     broadcastSettingsChanged(settings)
     return settings
   })

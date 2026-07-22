@@ -23,6 +23,7 @@ export interface SettingsApi {
     enabled: boolean,
   ) => Promise<PersistedSettings>
   setModelSelection: (selection: ModelSelection) => Promise<PersistedSettings>
+  setModelStorageDirectory: (directory: string) => Promise<PersistedSettings>
   selectModelDirectory: () => Promise<string | null>
   onChanged: (listener: (settings: PersistedSettings) => void) => () => void
 }

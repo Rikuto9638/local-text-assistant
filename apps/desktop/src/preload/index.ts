@@ -18,6 +18,8 @@ const localTextAssistantApi: LocalTextAssistantApi = {
       ipcRenderer.invoke(ipcChannels.settings.setFeatureEnabled, { feature, enabled }),
     setModelSelection: (selection) =>
       ipcRenderer.invoke(ipcChannels.settings.setModelSelection, selection),
+    setModelStorageDirectory: (directory) =>
+      ipcRenderer.invoke(ipcChannels.settings.setModelStorageDirectory, directory),
     selectModelDirectory: () => ipcRenderer.invoke(ipcChannels.settings.selectModelDirectory),
     onChanged: (listener) =>
       subscribe<PersistedSettings>(ipcChannels.settings.changed, listener),

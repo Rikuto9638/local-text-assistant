@@ -1,3 +1,6 @@
+import { constants } from 'node:fs'
+import { access, mkdir } from 'node:fs/promises'
+import { win32 as path } from 'node:path'
 import type {
   AppLanguage,
   AssistantFeature,
@@ -21,6 +24,17 @@ function assertBoolean(value: boolean, name: string): void {
   if (typeof value !== 'boolean') {
     throw new TypeError(`${name} must be a boolean.`)
   }
+}
+
+function normalizeModelStorageDirectory(directory: string): string {
+  const normalizedDirectory = path.normalize(directory.trim())
+  const rootDirectory = path.parse(normalizedDirectory).root
+
+  if (normalizedDirectory.length <= rootDirectory.length) {
+    return normalizedDirectory
+  }
+
+  return normalizedDirectory.replace(/[\\/]+$/, '')
 }
 
 export class SettingsService {
@@ -103,12 +117,38 @@ export class SettingsService {
     }))
   }
 
+  async setModelStorageDirectory(directory: string): Promise<PersistedSettings> {
+    if (typeof directory !== 'string' || !directory.trim()) {
+      throw new TypeError('The model storage directory must be a non-empty string.')
+    }
+
+    const normalizedDirectory = normalizeModelStorageDirectory(directory)
+    if (!path.isAbsolute(normalizedDirectory)) {
+      throw new TypeError('The model storage directory must be an absolute Windows path.')
+    }
+
+    return this.commit(async (settings) => {
+      await mkdir(normalizedDirectory, { recursive: true })
+      await access(normalizedDirectory, constants.R_OK | constants.W_OK)
+
+      return {
+        ...settings,
+        models: {
+          ...settings.models,
+          storageDirectory: normalizedDirectory,
+        },
+      }
+    })
+  }
+
   private commit(
-    createNextSettings: (settings: PersistedSettings) => PersistedSettings,
+    createNextSettings: (
+      settings: PersistedSettings,
+    ) => PersistedSettings | Promise<PersistedSettings>,
   ): Promise<PersistedSettings> {
     const operation = this.mutationQueue.then(async () => {
       await this.initialize()
-      const nextSettings = createNextSettings(this.getSnapshot())
+      const nextSettings = await createNextSettings(this.getSnapshot())
       await this.repository.save(nextSettings)
       this.committedSnapshot = cloneSettings(nextSettings)
       return this.getSnapshot()

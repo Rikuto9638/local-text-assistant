@@ -47,6 +47,7 @@ type SettingsStore = {
     enabled: boolean,
   ) => Promise<PersistedSettings>
   saveModelSelection: (selection: ModelSelection) => Promise<PersistedSettings>
+  saveModelStorageDirectory: (directory: string) => Promise<PersistedSettings>
 }
 
 const inFlightOperations = new Map<SettingOperationKey, Promise<PersistedSettings>>()
@@ -156,6 +157,11 @@ export const useSettingsStore = create<SettingsStore>((set) => {
     saveModelSelection: (selection) =>
       runSave('models.selection', () =>
         window.localTextAssistant.settings.setModelSelection(selection),
+      ),
+
+    saveModelStorageDirectory: (directory) =>
+      runSave('models.storageDirectory', () =>
+        window.localTextAssistant.settings.setModelStorageDirectory(directory),
       ),
   }
 })

@@ -8,6 +8,7 @@ export const ipcChannels = {
     setAssistantEnabled: 'settings:set-assistant-enabled',
     setFeatureEnabled: 'settings:set-feature-enabled',
     setModelSelection: 'settings:set-model-selection',
+    setModelStorageDirectory: 'settings:set-model-storage-directory',
     selectModelDirectory: 'settings:select-model-directory',
     changed: 'settings:changed',
   },
