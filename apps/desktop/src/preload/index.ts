@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 const api = {
   infer: (prompt: string): Promise<string> => ipcRenderer.invoke('assistant:infer', prompt),
+  selectModelDirectory: (): Promise<string | null> =>
+    ipcRenderer.invoke('settings:select-model-directory'),
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

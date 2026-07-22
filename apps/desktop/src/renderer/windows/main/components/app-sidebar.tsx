@@ -1,5 +1,6 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { Home, Keyboard, Settings, UserRound } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 import {
   Sidebar,
@@ -13,14 +14,15 @@ import {
 } from '@renderer/components/ui/sidebar'
 
 const navigationItems = [
-  { to: '/', title: 'Home', icon: Home },
-  { to: '/profile', title: 'User Profile', icon: UserRound },
-  { to: '/shortcuts', title: 'Shortcuts', icon: Keyboard },
-  { to: '/settings', title: 'Settings', icon: Settings },
+  { to: '/', labelKey: 'navigation.home', icon: Home },
+  { to: '/profile', labelKey: 'navigation.profile', icon: UserRound },
+  { to: '/shortcuts', labelKey: 'navigation.shortcuts', icon: Keyboard },
+  { to: '/settings', labelKey: 'navigation.settings', icon: Settings },
 ]
 
 export function AppSidebar(props: React.ComponentProps<typeof Sidebar>): React.JSX.Element {
   const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const { t } = useTranslation()
 
   return (
     <Sidebar collapsible="icon" {...props}>
@@ -30,16 +32,17 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>): React.J
             <SidebarMenu>
               {navigationItems.map((item) => {
                 const Icon = item.icon
+                const label = t(item.labelKey)
 
                 return (
                   <SidebarMenuItem key={item.to}>
                     <SidebarMenuButton
                       isActive={pathname === item.to}
                       render={<Link to={item.to} />}
-                      tooltip={item.title}
+                      tooltip={label}
                     >
                       <Icon aria-hidden="true" />
-                      <span>{item.title}</span>
+                      <span>{label}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 )
@@ -48,7 +51,7 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>): React.J
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarRail />
+      <SidebarRail aria-label={t('sidebar.resizeOrToggle')} title={t('sidebar.resizeOrToggle')} />
     </Sidebar>
   )
 }

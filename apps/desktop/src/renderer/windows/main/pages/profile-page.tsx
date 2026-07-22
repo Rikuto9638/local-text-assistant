@@ -1,13 +1,16 @@
 import { UserRound } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 import { PagePlaceholder } from '../components/page-placeholder'
 
 export function ProfilePage(): React.JSX.Element {
+  const { t } = useTranslation()
+
   return (
     <PagePlaceholder
-      title="User Profile"
-      description="Personalize how the assistant understands your role, writing style, and preferences."
-      placeholder="Profile controls will appear here"
+      title={t('profile.title')}
+      description={t('profile.description')}
+      placeholder={t('profile.placeholder')}
       icon={UserRound}
     />
   )

@@ -1,8 +1,17 @@
 import { Sparkles } from 'lucide-react'
+import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { SidebarTrigger } from '@renderer/components/ui/sidebar'
 
 export function AppTitlebar(): React.JSX.Element {
+  const { i18n, t } = useTranslation()
+
+  useEffect(() => {
+    document.title = t('app.name')
+    document.documentElement.lang = i18n.resolvedLanguage ?? 'en'
+  }, [i18n.resolvedLanguage, t])
+
   return (
     <header className="app-titlebar z-30 h-12 shrink-0 bg-titlebar backdrop-blur-md">
       <div className="app-titlebar-safe-area flex h-12 min-w-0 items-center gap-3 px-3 sm:px-4">
@@ -11,13 +20,13 @@ export function AppTitlebar(): React.JSX.Element {
             <Sparkles aria-hidden="true" className="size-4.5" />
           </div>
           <span className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground">
-            Local Text Assistant
+            {t('app.name')}
           </span>
         </div>
 
         <div className="app-titlebar-interactive flex shrink-0 items-center">
           <SidebarTrigger
-            aria-label="Toggle navigation sidebar"
+            aria-label={t('sidebar.toggle')}
             className="text-muted-foreground hover:bg-accent hover:text-accent-foreground"
           />
         </div>

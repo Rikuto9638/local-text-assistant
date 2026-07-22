@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 import { Card, CardContent } from '@renderer/components/ui/card'
 
@@ -15,6 +16,8 @@ export function PagePlaceholder({
   placeholder,
   icon: Icon,
 }: PagePlaceholderProps): React.JSX.Element {
+  const { t } = useTranslation()
+
   return (
     <section className="space-y-6">
       <div className="space-y-1.5">
@@ -31,7 +34,7 @@ export function PagePlaceholder({
           </div>
           <h2 className="text-base font-semibold text-foreground">{placeholder}</h2>
           <p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-            This space is ready for the real controls and data when the feature is connected.
+            {t('placeholder.connected')}
           </p>
         </CardContent>
       </Card>

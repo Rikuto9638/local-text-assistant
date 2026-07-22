@@ -1,5 +1,5 @@
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell, type OpenDialogOptions } from 'electron'
 import { join } from 'path'
 import icon from '../../resources/icon.png?asset'
 import { infer } from './foundry'
@@ -110,6 +110,18 @@ app.whenReady().then(() => {
     }
 
     return infer(prompt)
+  })
+
+  ipcMain.handle('settings:select-model-directory', async (event) => {
+    const ownerWindow = BrowserWindow.fromWebContents(event.sender)
+    const options: OpenDialogOptions = {
+      properties: ['openDirectory', 'createDirectory'],
+    }
+    const result = ownerWindow
+      ? await dialog.showOpenDialog(ownerWindow, options)
+      : await dialog.showOpenDialog(options)
+
+    return result.canceled ? null : (result.filePaths[0] ?? null)
   })
 
   createMainWindow()

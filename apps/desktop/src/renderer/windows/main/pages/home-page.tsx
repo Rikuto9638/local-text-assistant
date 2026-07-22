@@ -10,6 +10,7 @@ import {
   Sparkles,
   Type,
 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
@@ -35,55 +36,52 @@ import { Separator } from '@renderer/components/ui/separator'
 import { Switch } from '@renderer/components/ui/switch'
 import { cn } from '@renderer/lib/utils'
 
+import { mockAssistantState, mockModels, mockVariants } from '../mock-data'
+
 type Feature = {
-  name: string
-  description: string
-  enabled: boolean
+  id: keyof typeof mockAssistantState.featureEnabled
+  nameKey: string
+  descriptionKey: string
   icon: LucideIcon
   iconClassName: string
 }
 
 const features: Feature[] = [
   {
-    name: 'Text Autocomplete',
-    description: 'Complete sentences naturally while you type.',
-    enabled: true,
+    id: 'autocomplete',
+    nameKey: 'home.features.autocomplete.name',
+    descriptionKey: 'home.features.autocomplete.description',
     icon: Type,
     iconClassName: 'bg-primary/10 text-primary',
   },
   {
-    name: 'Selected Text Actions',
-    description: 'Rewrite, summarize, or transform selected text.',
-    enabled: true,
+    id: 'selectedText',
+    nameKey: 'home.features.selectedText.name',
+    descriptionKey: 'home.features.selectedText.description',
     icon: MousePointer2,
     iconClassName: 'bg-green-600/10 text-green-600',
   },
   {
-    name: 'Clipboard Suggestions',
-    description: 'Surface useful actions from copied content.',
-    enabled: false,
+    id: 'clipboard',
+    nameKey: 'home.features.clipboard.name',
+    descriptionKey: 'home.features.clipboard.description',
     icon: Clipboard,
     iconClassName: 'bg-amber-600/10 text-amber-600',
   },
   {
-    name: 'Form Filling',
-    description: 'Help complete repetitive fields and responses.',
-    enabled: false,
+    id: 'formFilling',
+    nameKey: 'home.features.formFilling.name',
+    descriptionKey: 'home.features.formFilling.description',
     icon: FileInput,
     iconClassName: 'bg-secondary text-secondary-foreground',
   },
 ]
 
-const runtimeStatus = [
-  { label: 'Foundry Local', value: 'Ready', icon: Server },
-  { label: 'Model Status', value: 'Loaded', icon: Gauge },
-  { label: 'Current Model', value: 'Phi-4 Mini Instruct', icon: Cpu },
-  { label: 'Variant', value: 'GPU · INT4', icon: Sparkles },
-] as const
-
 function FeatureCard({ feature }: { feature: Feature }): React.JSX.Element {
+  const { t } = useTranslation()
   const Icon = feature.icon
-  const switchId = `feature-${feature.name.toLowerCase().replaceAll(' ', '-')}`
+  const name = t(feature.nameKey)
+  const switchId = `feature-${feature.id}`
 
   return (
     <Card className="h-full rounded-2xl border border-border/70 bg-card shadow-[0_7px_20px_rgb(51_65_85/0.03)] ring-0">
@@ -97,16 +95,20 @@ function FeatureCard({ feature }: { feature: Feature }): React.JSX.Element {
           <Icon aria-hidden="true" className="size-[18px]" />
         </div>
         <CardAction>
-          <Switch id={switchId} defaultChecked={feature.enabled} aria-label={feature.name} />
+          <Switch
+            id={switchId}
+            defaultChecked={mockAssistantState.featureEnabled[feature.id]}
+            aria-label={name}
+          />
         </CardAction>
         <div className="space-y-1.5">
           <CardTitle>
             <Label htmlFor={switchId} className="cursor-pointer text-sm font-semibold">
-              {feature.name}
+              {name}
             </Label>
           </CardTitle>
           <CardDescription className="min-h-10 text-xs leading-5">
-            {feature.description}
+            {t(feature.descriptionKey)}
           </CardDescription>
         </div>
       </CardHeader>
@@ -115,38 +117,55 @@ function FeatureCard({ feature }: { feature: Feature }): React.JSX.Element {
 }
 
 export function HomePage(): React.JSX.Element {
+  const { t } = useTranslation()
+  const currentModel =
+    mockModels.find((model) => model.id === mockAssistantState.currentModelId) ?? mockModels[0]
+  const currentVariant =
+    mockVariants.find((variant) => variant.id === mockAssistantState.currentVariantId) ??
+    mockVariants[0]
+  const runtimeStatus = [
+    { label: t('home.runtime.foundryLocal'), value: t('home.runtime.ready'), icon: Server },
+    { label: t('home.runtime.modelStatus'), value: t('home.runtime.loaded'), icon: Gauge },
+    { label: t('home.runtime.currentModel'), value: currentModel.name, icon: Cpu },
+    { label: t('home.runtime.variant'), value: currentVariant.name, icon: Sparkles },
+  ] as const
+
   return (
     <section className="space-y-6 md:space-y-7">
       <div className="flex flex-col gap-4 @lg/main:flex-row @lg/main:items-center @lg/main:justify-between">
         <div className="space-y-1.5">
           <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground md:text-[28px]">
-            Home
+            {t('home.title')}
           </h1>
           <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
-            Control your local writing assistant and review its current runtime status.
+            {t('home.description')}
           </p>
         </div>
 
         <div className="flex w-fit items-center gap-3 rounded-2xl border border-border/75 bg-white/72 px-3.5 py-2.5">
           <div className="min-w-0">
             <Label htmlFor="assistant-enabled" className="text-xs font-semibold">
-              Assistant
+              {t('home.assistant')}
             </Label>
             <Badge
               variant="secondary"
               className="mt-1 border border-green-600/15 bg-green-600/10 text-[10px] text-green-600"
             >
               <span aria-hidden="true" className="size-1.5 rounded-full bg-green-600" />
-              Running
+              {t('home.running')}
             </Badge>
           </div>
-          <Switch id="assistant-enabled" defaultChecked aria-label="Enable assistant" />
+          <Switch
+            id="assistant-enabled"
+            defaultChecked={mockAssistantState.enabled}
+            aria-label={t('home.enableAssistant')}
+          />
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3.5 @md/main:grid-cols-2 @4xl/main:grid-cols-4">
         {features.map((feature) => (
-          <FeatureCard key={feature.name} feature={feature} />
+          <FeatureCard key={feature.id} feature={feature} />
         ))}
       </div>
 
@@ -158,9 +177,9 @@ export function HomePage(): React.JSX.Element {
                 <Gauge aria-hidden="true" className="size-[18px]" />
               </div>
               <div>
-                <CardTitle className="font-semibold">Runtime Status</CardTitle>
+                <CardTitle className="font-semibold">{t('home.runtime.title')}</CardTitle>
                 <CardDescription className="mt-0.5 text-xs">
-                  Local services and active model
+                  {t('home.runtime.description')}
                 </CardDescription>
               </div>
             </div>
@@ -194,9 +213,9 @@ export function HomePage(): React.JSX.Element {
                 <Cpu aria-hidden="true" className="size-[18px]" />
               </div>
               <div>
-                <CardTitle className="font-semibold">Model Selection</CardTitle>
+                <CardTitle className="font-semibold">{t('home.model.title')}</CardTitle>
                 <CardDescription className="mt-0.5 text-xs">
-                  Choose the local model and execution variant
+                  {t('home.model.description')}
                 </CardDescription>
               </div>
             </div>
@@ -206,30 +225,36 @@ export function HomePage(): React.JSX.Element {
             <div className="grid grid-cols-1 gap-4 @xl/main:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="model-select" className="text-xs">
-                  Model
+                  {t('home.model.modelLabel')}
                 </Label>
-                <Select defaultValue="phi-4-mini">
+                <Select defaultValue={mockAssistantState.currentModelId}>
                   <SelectTrigger id="model-select" className="w-full bg-white/80">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="phi-4-mini">Phi-4 Mini Instruct</SelectItem>
-                    <SelectItem value="phi-3.5-mini">Phi-3.5 Mini Instruct</SelectItem>
+                    {mockModels.map((model) => (
+                      <SelectItem key={model.id} value={model.id}>
+                        {model.name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
 
               <div className="space-y-2">
                 <Label htmlFor="variant-select" className="text-xs">
-                  Variant
+                  {t('home.model.variantLabel')}
                 </Label>
-                <Select defaultValue="gpu-int4">
+                <Select defaultValue={mockAssistantState.currentVariantId}>
                   <SelectTrigger id="variant-select" className="w-full bg-white/80">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="gpu-int4">GPU · INT4</SelectItem>
-                    <SelectItem value="cpu-int4">CPU · INT4</SelectItem>
+                    {mockVariants.map((variant) => (
+                      <SelectItem key={variant.id} value={variant.id}>
+                        {variant.name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -240,22 +265,29 @@ export function HomePage(): React.JSX.Element {
                 <span className="flex size-5 items-center justify-center rounded-full bg-green-600/12 text-green-600">
                   <Check aria-hidden="true" className="size-3" />
                 </span>
-                <span className="font-semibold text-foreground">Ready to apply</span>
-                <span className="ml-auto text-muted-foreground">72%</span>
+                <span className="font-semibold text-foreground">
+                  {t('home.model.readyToApply')}
+                </span>
+                <span className="ml-auto text-muted-foreground">
+                  {mockAssistantState.readiness}%
+                </span>
               </div>
-              <Progress value={72} aria-label="Model readiness 72 percent" />
+              <Progress
+                value={mockAssistantState.readiness}
+                aria-label={t('home.model.readiness', { percent: mockAssistantState.readiness })}
+              />
               <p className="mt-2.5 text-[11px] leading-5 text-muted-foreground">
-                The selected model is available locally. No download is required.
+                {t('home.model.available')}
               </p>
             </div>
           </CardContent>
 
           <CardFooter className="flex flex-wrap justify-end gap-2 border-t border-border/60 pt-4">
             <Button type="button" variant="outline" className="rounded-lg bg-white/70 shadow-none">
-              Manage Models
+              {t('home.model.manage')}
             </Button>
             <Button type="button" className="rounded-lg px-4 shadow-sm">
-              Apply
+              {t('home.model.apply')}
             </Button>
           </CardFooter>
         </Card>
