@@ -9,17 +9,16 @@ import {
   Gauge,
   LoaderCircle,
   MousePointer2,
-  Power,
   RefreshCw,
   Server,
   Sparkles,
+  Trash2,
   Type,
   X,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { SettingOperationStatus } from '@renderer/components/settings/setting-operation-status'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import {
@@ -41,6 +40,7 @@ import {
 import { Separator } from '@renderer/components/ui/separator'
 import { Switch } from '@renderer/components/ui/switch'
 import { cn } from '@renderer/lib/utils'
+import { formatVariantLabel } from '@renderer/lib/model-variant'
 import { useModelSelectionDraftStore } from '@renderer/stores/model-selection-draft-store'
 import { useModelsStore } from '@renderer/stores/models-store'
 import {
@@ -119,8 +119,7 @@ function findPreferredVariant(
 
 function formatVariantMetadata(variant: ModelCatalogVariant): string {
   return [
-    variant.deviceType,
-    variant.executionProvider,
+    formatVariantLabel(variant),
     variant.fileSizeMb === null ? null : `${Math.round(variant.fileSizeMb)} MB`,
   ]
     .filter((value): value is string => Boolean(value))
@@ -153,21 +152,14 @@ function FeatureToggle({
         <h3 className="text-sm font-semibold text-foreground">{name}</h3>
         <p className="text-xs leading-5 text-muted-foreground">{t(feature.descriptionKey)}</p>
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-1.5">
-        <Switch
-          id={switchId}
-          className="shrink-0"
-          checked={enabled}
-          disabled={isSaving}
-          onCheckedChange={onEnabledChange}
-          aria-label={name}
-        />
-        <SettingOperationStatus
-          status={operation.status}
-          error={operation.error}
-          className="max-w-40"
-        />
-      </div>
+      <Switch
+        id={switchId}
+        className="shrink-0"
+        checked={enabled}
+        disabled={isSaving}
+        onCheckedChange={onEnabledChange}
+        aria-label={name}
+      />
     </div>
   )
 }
@@ -187,6 +179,7 @@ export function HomePage(): React.JSX.Element {
   const refreshCatalog = useModelsStore((state) => state.refreshCatalog)
   const applyModel = useModelsStore((state) => state.applyModel)
   const unloadCurrentModel = useModelsStore((state) => state.unloadCurrentModel)
+  const removeCachedModel = useModelsStore((state) => state.removeCachedModel)
   const cancelCurrentDownload = useModelsStore((state) => state.cancelCurrentDownload)
   const clearCommandError = useModelsStore((state) => state.clearCommandError)
 
@@ -282,12 +275,19 @@ export function HomePage(): React.JSX.Element {
 
   const activeDownload =
     downloadSnapshot.status === 'preparing' || downloadSnapshot.status === 'downloading'
+  const isExecutionProviderBusy =
+    runtimeSnapshot.executionProviderStatus === 'preparing' ||
+    runtimeSnapshot.executionProviderStatus === 'downloading'
   const isCatalogRefreshing = catalogSnapshot.status === 'refreshing'
   const isRuntimeBusy = runtimeSnapshot.operation !== 'none'
   const isSavingSelection = modelSelectionOperation.status === 'saving'
   const isCommandRunning = modelCommand.status === 'running'
   const controlsDisabled =
-    isCatalogRefreshing || isRuntimeBusy || isSavingSelection || isCommandRunning
+    isExecutionProviderBusy ||
+    isCatalogRefreshing ||
+    isRuntimeBusy ||
+    isSavingSelection ||
+    isCommandRunning
   const isSelectedLoaded = Boolean(
     selectedModel &&
     selectedVariant &&
@@ -305,8 +305,30 @@ export function HomePage(): React.JSX.Element {
     modelCommand.error ??
     downloadSnapshot.error ??
     modelSelectionOperation.error ??
+    runtimeSnapshot.executionProviderError ??
     runtimeSnapshot.error ??
     catalogSnapshot.error
+
+  const executionProviderDescription = (() => {
+    if (runtimeSnapshot.executionProviderStatus !== 'downloading') {
+      return t('home.model.status.preparingExecutionProviders')
+    }
+
+    const provider = runtimeSnapshot.executionProviderName
+    const current = runtimeSnapshot.executionProviderIndex
+    const total = runtimeSnapshot.executionProviderTotal
+    const progress = runtimeSnapshot.executionProviderProgress
+    if (!provider || current === null || total === null || progress === null) {
+      return t('home.model.status.preparingExecutionProviders')
+    }
+
+    return t('home.model.status.executionProviderProgress', {
+      provider,
+      current,
+      total,
+      progress: Math.round(progress),
+    })
+  })()
 
   const catalogStatusValue = (() => {
     switch (catalogSnapshot.status) {
@@ -360,13 +382,13 @@ export function HomePage(): React.JSX.Element {
     {
       label: t('home.runtime.currentModel'),
       value:
-        loadedModel?.displayName ?? runtimeSnapshot.loadedModelId ?? t('home.runtime.notLoaded'),
+        loadedModel?.displayName ?? runtimeSnapshot.loadedModelId ?? t('home.runtime.notAvailable'),
       icon: Cpu,
     },
     {
       label: t('home.runtime.variant'),
       value:
-        loadedVariant?.displayName ??
+        (loadedVariant ? formatVariantLabel(loadedVariant) : null) ??
         runtimeSnapshot.loadedVariantId ??
         t('home.runtime.notAvailable'),
       icon: Sparkles,
@@ -376,6 +398,9 @@ export function HomePage(): React.JSX.Element {
   const modelReadinessTitle = (() => {
     if (operationError) {
       return t('home.model.status.operationFailed')
+    }
+    if (isExecutionProviderBusy) {
+      return t('home.model.status.downloadingExecutionProviders')
     }
     if (isCatalogRefreshing) {
       return t('home.model.status.refreshingCatalog')
@@ -401,17 +426,8 @@ export function HomePage(): React.JSX.Element {
     if (modelCommand.status === 'running' && modelCommand.action === 'apply') {
       return t('home.model.applying')
     }
-    if (!selectedModel || !selectedVariant) {
-      return t('home.model.apply')
-    }
     if (isSelectedLoaded && isSelectedApplied) {
       return t('home.model.applied')
-    }
-    if (!selectedVariant.cached) {
-      return t('home.model.downloadAndApply')
-    }
-    if (!isSelectedLoaded) {
-      return t('home.model.loadAndApply')
     }
     return t('home.model.apply')
   })()
@@ -449,18 +465,9 @@ export function HomePage(): React.JSX.Element {
     <>
       <section className="space-y-6 md:space-y-7">
         <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground md:text-[28px]">
-              {t('home.title')}
-            </h1>
-            <Badge
-              variant="secondary"
-              className="border border-green-600/15 bg-green-600/10 px-2.5 py-1 text-[11px] text-green-700"
-            >
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-green-600" />
-              {t('home.running')}
-            </Badge>
-          </div>
+          <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground md:text-[28px]">
+            {t('home.title')}
+          </h1>
           <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
             {t('home.description')}
           </p>
@@ -477,26 +484,19 @@ export function HomePage(): React.JSX.Element {
                 {t('home.assistantDescription')}
               </p>
             </div>
-            <div className="ml-auto flex shrink-0 flex-col items-end gap-1.5 pl-16 @lg/main:pl-0">
-              <div className="flex items-center gap-3">
-                <Switch
-                  id="assistant-enabled"
-                  checked={assistantEnabled}
-                  disabled={assistantOperation.status === 'saving'}
-                  onCheckedChange={(enabled: boolean) => {
-                    void saveAssistantEnabled(enabled).catch(() => undefined)
-                  }}
-                  aria-label={t('home.enableAssistant')}
-                />
-                <span className="w-7 text-xs font-semibold text-primary">
-                  {t(assistantEnabled ? 'home.on' : 'home.off')}
-                </span>
-              </div>
-              <SettingOperationStatus
-                status={assistantOperation.status}
-                error={assistantOperation.error}
-                className="max-w-52"
+            <div className="ml-auto flex shrink-0 items-center gap-3 pl-16 @lg/main:pl-0">
+              <Switch
+                id="assistant-enabled"
+                checked={assistantEnabled}
+                disabled={assistantOperation.status === 'saving'}
+                onCheckedChange={(enabled: boolean) => {
+                  void saveAssistantEnabled(enabled).catch(() => undefined)
+                }}
+                aria-label={t('home.enableAssistant')}
               />
+              <span className="w-7 text-xs font-semibold text-primary">
+                {t(assistantEnabled ? 'home.on' : 'home.off')}
+              </span>
             </div>
           </CardContent>
         </Card>
@@ -636,13 +636,25 @@ export function HomePage(): React.JSX.Element {
                     onValueChange={handleVariantChange}
                   >
                     <SelectTrigger id="variant-select" className="w-full">
-                      <SelectValue placeholder={t('home.model.selectVariantPlaceholder')} />
+                      {selectedVariant ? (
+                        <span
+                          data-slot="select-value"
+                          className="min-w-0 flex-1 truncate text-left"
+                          title={selectedVariant.displayName}
+                        >
+                          {formatVariantLabel(selectedVariant)}
+                        </span>
+                      ) : (
+                        <SelectValue placeholder={t('home.model.selectVariantPlaceholder')} />
+                      )}
                     </SelectTrigger>
                     <SelectContent>
                       {selectedModel?.variants.map((variant) => (
                         <SelectItem key={variant.variantId} value={variant.variantId}>
                           <span className="flex min-w-0 flex-1 items-center gap-2">
-                            <span className="truncate">{variant.displayName}</span>
+                            <span className="truncate" title={variant.displayName}>
+                              {formatVariantLabel(variant)}
+                            </span>
                             {variant.cached && (
                               <span className="ml-auto text-[10px] font-medium text-green-700">
                                 {t('home.model.cached')}
@@ -701,6 +713,10 @@ export function HomePage(): React.JSX.Element {
                       <p className="break-words text-[11px] leading-5 text-destructive">
                         {operationError}
                       </p>
+                    ) : isExecutionProviderBusy ? (
+                      <p className="text-[11px] leading-5 text-muted-foreground">
+                        {executionProviderDescription}
+                      </p>
                     ) : selectedVariant ? (
                       <p className="text-[11px] leading-5 text-muted-foreground">
                         {formatVariantMetadata(selectedVariant) ||
@@ -714,36 +730,49 @@ export function HomePage(): React.JSX.Element {
                       </p>
                     )}
                   </div>
+                  {activeDownload && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="shrink-0 text-destructive hover:text-destructive"
+                      onClick={() => {
+                        clearCommandError()
+                        void cancelCurrentDownload().catch(() => undefined)
+                      }}
+                    >
+                      <X aria-hidden="true" className="size-4" />
+                      {t('home.model.cancelDownload')}
+                    </Button>
+                  )}
+                  {!activeDownload && draftTarget && selectedVariant?.cached && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="shrink-0 text-destructive hover:text-destructive"
+                      disabled={controlsDisabled || isSelectedLoaded}
+                      onClick={() => {
+                        clearCommandError()
+                        void removeCachedModel(draftTarget).catch(() => undefined)
+                      }}
+                    >
+                      <Trash2 aria-hidden="true" className="size-4" />
+                      {t('home.modelManager.delete')}
+                    </Button>
+                  )}
                 </div>
               </div>
             </CardContent>
 
             <CardFooter className="flex flex-wrap items-center justify-end gap-2 border-t">
-              <Button type="button" variant="outline" onClick={() => setModelManagerOpen(true)}>
+              <Button
+                type="button"
+                variant="outline"
+                className="mr-auto"
+                onClick={() => setModelManagerOpen(true)}
+              >
                 <Database aria-hidden="true" className="size-4" />
                 {t('home.model.manageModels')}
               </Button>
-              <div className="mr-auto">
-                <SettingOperationStatus
-                  status={modelSelectionOperation.status}
-                  error={modelSelectionOperation.error}
-                  className="max-w-52"
-                />
-              </div>
-              {activeDownload && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="text-destructive hover:text-destructive"
-                  onClick={() => {
-                    clearCommandError()
-                    void cancelCurrentDownload().catch(() => undefined)
-                  }}
-                >
-                  <X aria-hidden="true" className="size-4" />
-                  {t('home.model.cancelDownload')}
-                </Button>
-              )}
               {runtimeSnapshot.loadedModelId && (
                 <Button
                   type="button"
@@ -754,11 +783,6 @@ export function HomePage(): React.JSX.Element {
                     void unloadCurrentModel().catch(() => undefined)
                   }}
                 >
-                  {modelCommand.status === 'running' && modelCommand.action === 'unload' ? (
-                    <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-                  ) : (
-                    <Power aria-hidden="true" className="size-4" />
-                  )}
                   {t('home.model.unload')}
                 </Button>
               )}
