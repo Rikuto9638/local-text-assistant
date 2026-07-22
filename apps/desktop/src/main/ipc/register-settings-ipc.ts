@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions } from 'electron'
+import { app, ipcMain } from 'electron'
 import { getSettingsService } from '@main/settings/instance'
 import type { PersistedSettings } from '@shared/contracts/settings'
 import { ipcChannels } from '@shared/ipc/channels'
@@ -15,7 +15,6 @@ const modelSelectionSchema = z.strictObject({
   modelId: z.string().min(1).nullable(),
   variantId: z.string().min(1).nullable(),
 })
-const modelStorageDirectorySchema = z.string().trim().min(1)
 
 function broadcastSettingsChanged(settings: PersistedSettings): void {
   broadcastToRendererWindows(ipcChannels.settings.changed, settings)
@@ -61,24 +60,5 @@ export function registerSettingsIpc(): void {
     const settings = await settingsService.setModelSelection(selection)
     broadcastSettingsChanged(settings)
     return settings
-  })
-
-  ipcMain.handle(ipcChannels.settings.setModelStorageDirectory, async (_event, input: unknown) => {
-    const directory = modelStorageDirectorySchema.parse(input)
-    const settings = await settingsService.setModelStorageDirectory(directory)
-    broadcastSettingsChanged(settings)
-    return settings
-  })
-
-  ipcMain.handle(ipcChannels.settings.selectModelDirectory, async (event) => {
-    const ownerWindow = BrowserWindow.fromWebContents(event.sender)
-    const options: OpenDialogOptions = {
-      properties: ['openDirectory', 'createDirectory'],
-    }
-    const result = ownerWindow
-      ? await dialog.showOpenDialog(ownerWindow, options)
-      : await dialog.showOpenDialog(options)
-
-    return result.canceled ? null : (result.filePaths[0] ?? null)
   })
 }

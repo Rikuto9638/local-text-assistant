@@ -1,9 +1,8 @@
-import { getRuntimePaths } from '@main/runtime-paths'
 import type { PersistedSettings } from '@shared/contracts/settings'
 
 export function createDefaultSettings(): PersistedSettings {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     language: 'en',
     assistant: {
       enabled: true,
@@ -18,7 +17,6 @@ export function createDefaultSettings(): PersistedSettings {
       selectedModelId: null,
       selectedVariantId: null,
       hasAppliedSelection: false,
-      storageDirectory: getRuntimePaths().models,
     },
   }
 }

@@ -1,12 +1,11 @@
-import { getSettingsService } from '@main/settings/instance'
+import { getRuntimePaths } from '@main/runtime-paths'
 import { FoundryService } from './service'
 
 let foundryService: FoundryService | undefined
 
 export function initializeFoundryService(): FoundryService {
   if (!foundryService) {
-    const settings = getSettingsService().getSnapshot()
-    foundryService = new FoundryService(settings.models.storageDirectory)
+    foundryService = new FoundryService(getRuntimePaths().appData)
   }
 
   return foundryService

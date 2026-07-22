@@ -12,6 +12,17 @@ const assistantSchema = z.strictObject({
 })
 
 export const persistedSettingsSchema = z.strictObject({
+  schemaVersion: z.literal(3),
+  language: z.enum(['en', 'ja']),
+  assistant: assistantSchema,
+  models: z.strictObject({
+    selectedModelId: z.string().min(1).nullable(),
+    selectedVariantId: z.string().min(1).nullable(),
+    hasAppliedSelection: z.boolean(),
+  }),
+}) satisfies z.ZodType<PersistedSettings>
+
+export const previousPersistedSettingsSchema = z.strictObject({
   schemaVersion: z.literal(2),
   language: z.enum(['en', 'ja']),
   assistant: assistantSchema,
@@ -21,7 +32,7 @@ export const persistedSettingsSchema = z.strictObject({
     hasAppliedSelection: z.boolean(),
     storageDirectory: z.string().min(1),
   }),
-}) satisfies z.ZodType<PersistedSettings>
+})
 
 export const legacyPersistedSettingsSchema = z.strictObject({
   schemaVersion: z.literal(1),
@@ -35,3 +46,4 @@ export const legacyPersistedSettingsSchema = z.strictObject({
 })
 
 export type LegacyPersistedSettings = z.infer<typeof legacyPersistedSettingsSchema>
+export type PreviousPersistedSettings = z.infer<typeof previousPersistedSettingsSchema>

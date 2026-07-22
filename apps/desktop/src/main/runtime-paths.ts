@@ -2,14 +2,9 @@ import { existsSync, mkdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { app } from 'electron'
 
-const DEFAULT_DEV_PROFILE = 'default'
-const DEV_PROFILE_ENV = 'LOCAL_TEXT_ASSISTANT_DEV_PROFILE'
-
 export type RuntimePaths = Readonly<{
-  root: string
   userData: string
-  models: string
-  temp: string
+  appData: string
 }>
 
 let runtimePaths: RuntimePaths | undefined
@@ -42,33 +37,15 @@ function findWorkspaceRoot(startPath: string): string {
   }
 }
 
-function getDevProfile(): string {
-  const profile = process.env[DEV_PROFILE_ENV]
-
-  if (profile === undefined) {
-    return DEFAULT_DEV_PROFILE
-  }
-
-  if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(profile) || profile.includes('..')) {
-    throw new Error(
-      `${DEV_PROFILE_ENV} must be a non-empty name containing only letters, numbers, underscores, or hyphens.`,
-    )
-  }
-
-  return profile
-}
-
-function createRuntimePaths(root: string, userData: string): RuntimePaths {
+function createRuntimePaths(appData: string, userData: string): RuntimePaths {
   return Object.freeze({
-    root,
     userData,
-    models: path.join(root, 'models'),
-    temp: path.join(root, 'temp'),
+    appData,
   })
 }
 
 function ensureRuntimeDirectories(paths: RuntimePaths): void {
-  for (const directory of [paths.userData, paths.models, paths.temp]) {
+  for (const directory of [paths.userData, paths.appData]) {
     mkdirSync(directory, { recursive: true })
   }
 }
@@ -83,17 +60,20 @@ export function initializeRuntimePaths(): RuntimePaths {
     runtimePaths = createRuntimePaths(userData, userData)
   } else {
     const workspaceRoot = findWorkspaceRoot(app.getAppPath())
-    const root = path.join(workspaceRoot, 'runtime', getDevProfile())
-    runtimePaths = createRuntimePaths(root, path.join(root, 'user-data'))
+    const runtimeDirectory = path.join(workspaceRoot, 'runtime')
+    runtimePaths = createRuntimePaths(
+      path.join(runtimeDirectory, 'app-data'),
+      path.join(runtimeDirectory, 'user-data'),
+    )
   }
 
   ensureRuntimeDirectories(runtimePaths)
+  app.setPath('appData', runtimePaths.appData)
 
   if (!app.isPackaged) {
     app.setPath('userData', runtimePaths.userData)
     app.setPath('sessionData', runtimePaths.userData)
   }
-  app.setPath('temp', runtimePaths.temp)
 
   return runtimePaths
 }
