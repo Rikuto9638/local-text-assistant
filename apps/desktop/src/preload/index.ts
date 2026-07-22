@@ -12,6 +12,7 @@ import { subscribe } from './subscribe'
 const rendererApi: RendererApi = {
   app: {
     bootstrap: () => ipcRenderer.invoke(ipcChannels.app.bootstrap),
+    restart: () => ipcRenderer.invoke(ipcChannels.app.restart),
   },
   settings: {
     getSnapshot: () => ipcRenderer.invoke(ipcChannels.settings.getSnapshot),

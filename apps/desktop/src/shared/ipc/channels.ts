@@ -1,6 +1,7 @@
 export const ipcChannels = {
   app: {
     bootstrap: 'app:bootstrap',
+    restart: 'app:restart',
   },
   settings: {
     getSnapshot: 'settings:get-snapshot',

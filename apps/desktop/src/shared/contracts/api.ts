@@ -52,6 +52,7 @@ export interface AssistantApi {
 export interface RendererApi {
   app: {
     bootstrap: () => Promise<AppBootstrapSnapshot>
+    restart: () => Promise<void>
   }
   settings: SettingsApi
   models: ModelsApi

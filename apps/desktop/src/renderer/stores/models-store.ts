@@ -91,6 +91,14 @@ function isRuntimeTarget(runtime: FoundryRuntimeSnapshot, target: ModelTarget): 
   return runtime.loadedModelId === target.modelId && runtime.loadedVariantId === target.variantId
 }
 
+function isCancelledDownload(snapshot: ModelDownloadSnapshot, target: ModelTarget): boolean {
+  return (
+    snapshot.status === 'cancelled' &&
+    snapshot.target?.modelId === target.modelId &&
+    snapshot.target.variantId === target.variantId
+  )
+}
+
 export const useModelsStore = create<ModelsStore>((set, get) => {
   const runCommand = (
     action: ModelCommandAction,
@@ -157,6 +165,8 @@ export const useModelsStore = create<ModelsStore>((set, get) => {
 
     downloadModel: async (target) => {
       await renderer.models.downloadModel(target)
+      const downloadSnapshot = await renderer.models.getDownloadSnapshot()
+      set({ downloadSnapshot })
     },
 
     loadModel: async (target) => {
@@ -187,6 +197,9 @@ export const useModelsStore = create<ModelsStore>((set, get) => {
 
         if (!variant.cached) {
           await get().downloadModel(resolvedTarget)
+          if (isCancelledDownload(get().downloadSnapshot, resolvedTarget)) {
+            return
+          }
         }
 
         const runtimeBeforeLoad = get().runtimeSnapshot

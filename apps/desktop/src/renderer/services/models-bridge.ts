@@ -15,8 +15,19 @@ let latestCatalogSnapshot: ModelCatalogSnapshot | null = null
 let latestRuntimeSnapshot: FoundryRuntimeSnapshot | null = null
 let latestDownloadSnapshot: ModelDownloadSnapshot | null = null
 
+function shouldKeepRenderedCatalogStable(snapshot: ModelCatalogSnapshot): boolean {
+  return (
+    snapshot.status === 'refreshing' &&
+    useModelsStore.getState().catalogSnapshot.status === 'ready'
+  )
+}
+
 function ensureSubscriptions(): void {
   unsubscribeFromCatalog ??= renderer.models.onCatalogChanged((snapshot) => {
+    if (shouldKeepRenderedCatalogStable(snapshot)) {
+      return
+    }
+
     latestCatalogSnapshot = snapshot
     useModelsStore.getState().replaceCatalogSnapshot(snapshot)
   })

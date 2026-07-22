@@ -1,4 +1,4 @@
-import { BrowserWindow, dialog, ipcMain, type OpenDialogOptions } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions } from 'electron'
 import { getSettingsService } from '@main/settings/instance'
 import type { PersistedSettings } from '@shared/contracts/settings'
 import { ipcChannels } from '@shared/ipc/channels'
@@ -27,6 +27,13 @@ export function registerSettingsIpc(): void {
   ipcMain.handle(ipcChannels.app.bootstrap, () => ({
     settings: settingsService.getSnapshot(),
   }))
+
+  ipcMain.handle(ipcChannels.app.restart, () => {
+    setImmediate(() => {
+      app.relaunch()
+      app.exit(0)
+    })
+  })
 
   ipcMain.handle(ipcChannels.settings.getSnapshot, () => settingsService.getSnapshot())
 

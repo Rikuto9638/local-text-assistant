@@ -1,8 +1,9 @@
 import {
-  AlertTriangle,
   FolderOpen,
   HardDrive,
   Languages,
+  LoaderCircle,
+  RefreshCw,
   RotateCcw,
   Save,
 } from 'lucide-react'
@@ -10,7 +11,6 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SettingOperationStatus } from '@renderer/components/settings/setting-operation-status'
-import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import {
   Card,
@@ -20,6 +20,14 @@ import {
   CardHeader,
   CardTitle,
 } from '@renderer/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@renderer/components/ui/dialog'
 import {
   InputGroup,
   InputGroupAddon,
@@ -34,11 +42,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@renderer/components/ui/select'
-import { useModelsStore } from '@renderer/stores/models-store'
 import { useSettingsStore } from '@renderer/stores/settings-store'
 import type { AppLanguage } from '@shared/contracts/settings'
 
 import { useModelDirectoryDraftStore } from '../model-directory-draft-store'
+
+type RestartRequest = {
+  previousDirectory: string
+  nextDirectory: string
+}
 
 function isAbsoluteWindowsPath(value: string): boolean {
   const directory = value.trim()
@@ -81,6 +93,8 @@ export function SettingsPage(): React.JSX.Element {
   const { t } = useTranslation()
   const [isSelectingDirectory, setIsSelectingDirectory] = useState(false)
   const [directoryError, setDirectoryError] = useState<string | null>(null)
+  const [restartRequest, setRestartRequest] = useState<RestartRequest | null>(null)
+  const [isRestarting, setIsRestarting] = useState(false)
   const committedSettings = useSettingsStore((state) => state.committedSettings)
   const languageOperation = useSettingsStore((state) => state.operations.language)
   const directoryOperation = useSettingsStore(
@@ -90,7 +104,6 @@ export function SettingsPage(): React.JSX.Element {
   const saveModelStorageDirectory = useSettingsStore(
     (state) => state.saveModelStorageDirectory,
   )
-  const runtimeDirectory = useModelsStore((state) => state.runtimeSnapshot.storageDirectory)
   const modelDirectory = useModelDirectoryDraftStore((state) => state.modelDirectory)
   const directoryDraftInitialized = useModelDirectoryDraftStore((state) => state.initialized)
   const initializeModelDirectory = useModelDirectoryDraftStore(
@@ -157,21 +170,40 @@ export function SettingsPage(): React.JSX.Element {
   const hasDirectoryChanges =
     directoryDraftInitialized &&
     !areWindowsPathsEquivalent(trimmedDraftDirectory, committedDirectory)
-  const restartRequired =
-    Boolean(runtimeDirectory) && !areWindowsPathsEquivalent(committedDirectory, runtimeDirectory)
 
-  const handleApplyDirectory = async (): Promise<void> => {
+  const handleApplyDirectory = (): void => {
     if (directoryValidationError || !hasDirectoryChanges) {
       return
     }
 
     setDirectoryError(null)
+    setRestartRequest({
+      previousDirectory: committedDirectory,
+      nextDirectory: trimmedDraftDirectory,
+    })
+  }
+
+  const handleDeclineRestart = (): void => {
+    const previousDirectory = restartRequest?.previousDirectory ?? committedDirectory
+    setRestartRequest(null)
+    resetModelDirectory(previousDirectory)
+    setDirectoryError(null)
+  }
+
+  const handleConfirmRestart = async (): Promise<void> => {
+    if (!restartRequest || isRestarting) {
+      return
+    }
+
+    setIsRestarting(true)
+    setDirectoryError(null)
 
     try {
-      const settings = await saveModelStorageDirectory(trimmedDraftDirectory)
+      const settings = await saveModelStorageDirectory(restartRequest.nextDirectory)
       resetModelDirectory(settings.models.storageDirectory)
+      await renderer.app.restart()
     } catch {
-      return
+      setIsRestarting(false)
     }
   }
 
@@ -181,182 +213,199 @@ export function SettingsPage(): React.JSX.Element {
   }
 
   return (
-    <section className="space-y-6">
-      <div className="space-y-1.5">
-        <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground md:text-[28px]">
-          {t('settings.title')}
-        </h1>
-        <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
-          {t('settings.description')}
-        </p>
-      </div>
+    <>
+      <section className="space-y-6">
+        <div className="space-y-1.5">
+          <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground md:text-[28px]">
+            {t('settings.title')}
+          </h1>
+          <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
+            {t('settings.description')}
+          </p>
+        </div>
 
-      <div className="grid gap-4">
-        <Card>
-          <CardHeader>
-            <div className="flex items-start gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <Languages aria-hidden="true" className="size-[18px]" />
-              </div>
-              <div className="space-y-1">
-                <CardTitle className="font-semibold">{t('settings.language.title')}</CardTitle>
-                <CardDescription>{t('settings.language.description')}</CardDescription>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="max-w-md space-y-2">
-              <Label htmlFor="language-select">{t('settings.language.label')}</Label>
-              <Select
-                value={language}
-                disabled={isSavingLanguage}
-                onValueChange={handleLanguageChange}
-              >
-                <SelectTrigger id="language-select" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="en">{t('settings.language.english')}</SelectItem>
-                  <SelectItem value="ja">{t('settings.language.japanese')}</SelectItem>
-                </SelectContent>
-              </Select>
-              <SettingOperationStatus
-                status={languageOperation.status}
-                error={languageOperation.error}
-                className="max-w-full"
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <div className="flex items-start gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-secondary-foreground">
-                <HardDrive aria-hidden="true" className="size-[18px]" />
-              </div>
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <CardTitle className="font-semibold">{t('settings.storage.title')}</CardTitle>
-                  {restartRequired && (
-                    <Badge variant="secondary" className="border border-amber-600/20 bg-amber-600/10 text-amber-700">
-                      {t('settings.storage.restartRequired')}
-                    </Badge>
-                  )}
+        <div className="grid gap-4">
+          <Card>
+            <CardHeader>
+              <div className="flex items-start gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <Languages aria-hidden="true" className="size-[18px]" />
                 </div>
-                <CardDescription>{t('settings.storage.description')}</CardDescription>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-5">
-            <div className="space-y-2">
-              <Label htmlFor="model-directory">{t('settings.storage.label')}</Label>
-              <InputGroup>
-                <InputGroupInput
-                  id="model-directory"
-                  value={modelDirectory}
-                  disabled={isSavingDirectory}
-                  onChange={(event) => {
-                    setDirectoryError(null)
-                    setModelDirectory(event.target.value)
-                  }}
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="font-mono text-xs"
-                  aria-invalid={Boolean(directoryValidationError || directoryError)}
-                />
-                <InputGroupAddon align="inline-end">
-                  <InputGroupButton
-                    size="icon-xs"
-                    onClick={() => void handleSelectDirectory()}
-                    disabled={isSelectingDirectory || isSavingDirectory}
-                    aria-label={t(
-                      isSelectingDirectory
-                        ? 'settings.storage.selectingDirectory'
-                        : 'settings.storage.chooseDirectory',
-                    )}
-                    title={t(
-                      isSelectingDirectory
-                        ? 'settings.storage.selectingDirectory'
-                        : 'settings.storage.chooseDirectory',
-                    )}
-                  >
-                    <FolderOpen aria-hidden="true" />
-                  </InputGroupButton>
-                </InputGroupAddon>
-              </InputGroup>
-              {directoryError || directoryValidationError ? (
-                <p role="alert" className="text-xs text-destructive">
-                  {directoryError ?? directoryValidationError}
-                </p>
-              ) : (
-                <p className="text-xs leading-5 text-muted-foreground">
-                  {t('settings.storage.pathHelp')}
-                </p>
-              )}
-            </div>
-
-            <div className="grid gap-3 @xl/main:grid-cols-2">
-              <div className="min-w-0 rounded-lg border border-border/70 bg-muted/45 p-3.5">
-                <p className="text-[11px] font-medium text-muted-foreground">
-                  {t('settings.storage.currentRuntimeDirectory')}
-                </p>
-                <p className="mt-1.5 break-all font-mono text-xs font-semibold text-foreground">
-                  {runtimeDirectory || t('settings.storage.notAvailable')}
-                </p>
-              </div>
-              <div className="min-w-0 rounded-lg border border-border/70 bg-muted/45 p-3.5">
-                <p className="text-[11px] font-medium text-muted-foreground">
-                  {t('settings.storage.nextStartupDirectory')}
-                </p>
-                <p className="mt-1.5 break-all font-mono text-xs font-semibold text-foreground">
-                  {committedDirectory}
-                </p>
-              </div>
-            </div>
-
-            {restartRequired && (
-              <div className="flex items-start gap-3 rounded-lg border border-amber-600/25 bg-amber-600/8 p-3.5">
-                <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-700" />
                 <div className="space-y-1">
-                  <p className="text-xs font-semibold text-foreground">
-                    {t('settings.storage.restartRequired')}
-                  </p>
-                  <p className="text-[11px] leading-5 text-muted-foreground">
-                    {t('settings.storage.restartDescription')}
-                  </p>
+                  <CardTitle className="font-semibold">{t('settings.language.title')}</CardTitle>
+                  <CardDescription>{t('settings.language.description')}</CardDescription>
                 </div>
               </div>
-            )}
-          </CardContent>
-          <CardFooter className="flex flex-wrap items-center gap-2 border-t">
-            <SettingOperationStatus
-              status={directoryOperation.status}
-              error={directoryOperation.error}
-              className="mr-auto max-w-full"
-            />
+            </CardHeader>
+            <CardContent>
+              <div className="max-w-md space-y-2">
+                <Label htmlFor="language-select">{t('settings.language.label')}</Label>
+                <Select
+                  value={language}
+                  disabled={isSavingLanguage}
+                  onValueChange={handleLanguageChange}
+                >
+                  <SelectTrigger id="language-select" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="en">{t('settings.language.english')}</SelectItem>
+                    <SelectItem value="ja">{t('settings.language.japanese')}</SelectItem>
+                  </SelectContent>
+                </Select>
+                <SettingOperationStatus
+                  status={languageOperation.status}
+                  error={languageOperation.error}
+                  className="max-w-full"
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex items-start gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-secondary-foreground">
+                  <HardDrive aria-hidden="true" className="size-[18px]" />
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <CardTitle className="font-semibold">{t('settings.storage.title')}</CardTitle>
+                  <CardDescription>{t('settings.storage.description')}</CardDescription>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2">
+                <Label htmlFor="model-directory">{t('settings.storage.label')}</Label>
+                <InputGroup>
+                  <InputGroupInput
+                    id="model-directory"
+                    value={modelDirectory}
+                    disabled={isSavingDirectory || isRestarting}
+                    onChange={(event) => {
+                      setDirectoryError(null)
+                      setModelDirectory(event.target.value)
+                    }}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="font-mono text-xs"
+                    aria-invalid={Boolean(directoryValidationError || directoryError)}
+                  />
+                  <InputGroupAddon align="inline-end">
+                    <InputGroupButton
+                      size="icon-xs"
+                      onClick={() => void handleSelectDirectory()}
+                      disabled={isSelectingDirectory || isSavingDirectory || isRestarting}
+                      aria-label={t(
+                        isSelectingDirectory
+                          ? 'settings.storage.selectingDirectory'
+                          : 'settings.storage.chooseDirectory',
+                      )}
+                      title={t(
+                        isSelectingDirectory
+                          ? 'settings.storage.selectingDirectory'
+                          : 'settings.storage.chooseDirectory',
+                      )}
+                    >
+                      <FolderOpen aria-hidden="true" />
+                    </InputGroupButton>
+                  </InputGroupAddon>
+                </InputGroup>
+                {directoryError || directoryValidationError ? (
+                  <p role="alert" className="text-xs text-destructive">
+                    {directoryError ?? directoryValidationError}
+                  </p>
+                ) : (
+                  <p className="text-xs leading-5 text-muted-foreground">
+                    {t('settings.storage.pathHelp')}
+                  </p>
+                )}
+              </div>
+            </CardContent>
+            <CardFooter className="flex flex-wrap items-center gap-2 border-t">
+              <SettingOperationStatus
+                status={directoryOperation.status}
+                error={directoryOperation.error}
+                className="mr-auto max-w-full"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!hasDirectoryChanges || isSavingDirectory || isRestarting}
+                onClick={handleResetDirectory}
+              >
+                <RotateCcw aria-hidden="true" className="size-4" />
+                {t('settings.storage.reset')}
+              </Button>
+              <Button
+                type="button"
+                disabled={
+                  !hasDirectoryChanges ||
+                  Boolean(directoryValidationError) ||
+                  isSavingDirectory ||
+                  isRestarting
+                }
+                onClick={handleApplyDirectory}
+              >
+                <Save aria-hidden="true" className="size-4" />
+                {t('settings.storage.apply')}
+              </Button>
+            </CardFooter>
+          </Card>
+        </div>
+      </section>
+
+      <Dialog
+        open={restartRequest !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !isRestarting) {
+            handleDeclineRestart()
+          }
+        }}
+      >
+        <DialogContent className="max-w-md" showCloseButton={!isRestarting}>
+          <DialogHeader>
+            <DialogTitle>{t('settings.storage.restartConfirm.title')}</DialogTitle>
+            <DialogDescription>
+              {t('settings.storage.restartConfirm.description')}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded-lg border bg-muted/45 p-3.5">
+            <p className="text-[11px] font-medium text-muted-foreground">
+              {t('settings.storage.restartConfirm.directory')}
+            </p>
+            <p className="mt-1.5 break-all font-mono text-xs font-semibold text-foreground">
+              {restartRequest?.nextDirectory ?? ''}
+            </p>
+          </div>
+          <DialogFooter>
             <Button
               type="button"
               variant="outline"
-              disabled={!hasDirectoryChanges || isSavingDirectory}
-              onClick={handleResetDirectory}
+              disabled={isRestarting}
+              onClick={handleDeclineRestart}
             >
-              <RotateCcw aria-hidden="true" className="size-4" />
-              {t('settings.storage.reset')}
+              {t('settings.storage.restartConfirm.cancel')}
             </Button>
             <Button
               type="button"
-              disabled={
-                !hasDirectoryChanges || Boolean(directoryValidationError) || isSavingDirectory
-              }
-              onClick={() => void handleApplyDirectory()}
+              disabled={isRestarting}
+              onClick={() => void handleConfirmRestart()}
             >
-              <Save aria-hidden="true" className="size-4" />
-              {t(isSavingDirectory ? 'settings.storage.applying' : 'settings.storage.apply')}
+              {isRestarting ? (
+                <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+              ) : (
+                <RefreshCw aria-hidden="true" className="size-4" />
+              )}
+              {t(
+                isRestarting
+                  ? 'settings.storage.restartConfirm.restarting'
+                  : 'settings.storage.restartConfirm.confirm',
+              )}
             </Button>
-          </CardFooter>
-        </Card>
-      </div>
-    </section>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

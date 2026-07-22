@@ -14,6 +14,7 @@ import {
   Server,
   Sparkles,
   Type,
+  X,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -186,6 +187,7 @@ export function HomePage(): React.JSX.Element {
   const refreshCatalog = useModelsStore((state) => state.refreshCatalog)
   const applyModel = useModelsStore((state) => state.applyModel)
   const unloadCurrentModel = useModelsStore((state) => state.unloadCurrentModel)
+  const cancelCurrentDownload = useModelsStore((state) => state.cancelCurrentDownload)
   const clearCommandError = useModelsStore((state) => state.clearCommandError)
 
   const draftTarget = useModelSelectionDraftStore((state) => state.target)
@@ -278,6 +280,8 @@ export function HomePage(): React.JSX.Element {
       ) ?? null
     : null
 
+  const activeDownload =
+    downloadSnapshot.status === 'preparing' || downloadSnapshot.status === 'downloading'
   const isCatalogRefreshing = catalogSnapshot.status === 'refreshing'
   const isRuntimeBusy = runtimeSnapshot.operation !== 'none'
   const isSavingSelection = modelSelectionOperation.status === 'saving'
@@ -577,10 +581,7 @@ export function HomePage(): React.JSX.Element {
                     void refreshCatalog().catch(() => undefined)
                   }}
                 >
-                  <RefreshCw
-                    aria-hidden="true"
-                    className={cn('size-3.5', isCatalogRefreshing && 'animate-spin')}
-                  />
+                  <RefreshCw aria-hidden="true" className="size-3.5" />
                   {t('home.model.refresh')}
                 </Button>
               </div>
@@ -724,6 +725,20 @@ export function HomePage(): React.JSX.Element {
                   className="max-w-52"
                 />
               </div>
+              {activeDownload && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="text-destructive hover:text-destructive"
+                  onClick={() => {
+                    clearCommandError()
+                    void cancelCurrentDownload().catch(() => undefined)
+                  }}
+                >
+                  <X aria-hidden="true" className="size-4" />
+                  {t('home.model.cancelDownload')}
+                </Button>
+              )}
               {runtimeSnapshot.loadedModelId && (
                 <Button
                   type="button"
