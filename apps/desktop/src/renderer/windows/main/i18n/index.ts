@@ -4,7 +4,7 @@ import { initReactI18next } from 'react-i18next'
 import { en } from './en'
 import { ja } from './ja'
 
-void i18n.use(initReactI18next).init({
+const i18nReady = i18n.use(initReactI18next).init({
   lng: 'en',
   fallbackLng: 'en',
   supportedLngs: ['en', 'ja'],
@@ -17,4 +17,4 @@ void i18n.use(initReactI18next).init({
   },
 })
 
-export { i18n }
+export { i18n, i18nReady }

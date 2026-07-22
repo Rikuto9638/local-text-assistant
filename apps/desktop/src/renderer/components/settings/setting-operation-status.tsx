@@ -1,7 +1,8 @@
 import { Check, CircleAlert, LoaderCircle } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
-import type { SaveStatus } from '@renderer/stores/settings-store'
 import { cn } from '@renderer/lib/utils'
+import type { SaveStatus } from '@renderer/stores/settings-store'
 
 type SettingOperationStatusProps = {
   status: SaveStatus
@@ -14,6 +15,8 @@ export function SettingOperationStatus({
   error,
   className,
 }: SettingOperationStatusProps): React.JSX.Element | null {
+  const { t } = useTranslation()
+
   if (status === 'idle') {
     return null
   }
@@ -29,7 +32,7 @@ export function SettingOperationStatus({
         )}
       >
         <LoaderCircle aria-hidden="true" className="size-3 shrink-0 animate-spin" />
-        <span>Saving…</span>
+        <span>{t('common.saveStatus.saving')}</span>
       </span>
     )
   }
@@ -45,12 +48,12 @@ export function SettingOperationStatus({
         )}
       >
         <Check aria-hidden="true" className="size-3 shrink-0" />
-        <span>Saved</span>
+        <span>{t('common.saveStatus.saved')}</span>
       </span>
     )
   }
 
-  const message = error ?? 'Failed to save.'
+  const message = error ?? t('common.saveStatus.error')
 
   return (
     <span

@@ -2,6 +2,13 @@ export const en = {
   app: {
     name: 'Local Text Assistant',
   },
+  common: {
+    saveStatus: {
+      saving: 'Saving…',
+      saved: 'Saved',
+      error: 'Failed to save.',
+    },
+  },
   sidebar: {
     toggle: 'Toggle navigation sidebar',
     resizeOrToggle: 'Drag to resize or click to toggle sidebar',
@@ -94,7 +101,6 @@ export const en = {
       selectingDirectory: 'Opening directory picker',
       selectError: 'The directory picker could not be opened. Please try again.',
     },
-    autoSave: 'Changes are saved automatically for this session.',
   },
   placeholder: {
     connected: 'This space is ready for the real controls and data when the feature is connected.',

@@ -1,7 +1,8 @@
-import { Check, FolderOpen, HardDrive, Languages } from 'lucide-react'
+import { FolderOpen, HardDrive, Languages } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { SettingOperationStatus } from '@renderer/components/settings/setting-operation-status'
 import {
   Card,
   CardContent,
@@ -23,17 +24,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@renderer/components/ui/select'
+import { useSettingsStore } from '@renderer/stores/settings-store'
+import type { AppLanguage } from '@shared/contracts/settings'
 
-import { type AppLanguage, useSettingsStore } from '../settings-store'
+import { useModelDirectoryDraftStore } from '../model-directory-draft-store'
 
 export function SettingsPage(): React.JSX.Element {
-  const { i18n, t } = useTranslation()
+  const { t } = useTranslation()
   const [isSelectingDirectory, setIsSelectingDirectory] = useState(false)
   const [directoryError, setDirectoryError] = useState<string | null>(null)
-  const language = useSettingsStore((state) => state.language)
-  const modelDirectory = useSettingsStore((state) => state.modelDirectory)
-  const setLanguage = useSettingsStore((state) => state.setLanguage)
-  const setModelDirectory = useSettingsStore((state) => state.setModelDirectory)
+  const committedSettings = useSettingsStore((state) => state.committedSettings)
+  const languageOperation = useSettingsStore((state) => state.operations.language)
+  const saveLanguage = useSettingsStore((state) => state.saveLanguage)
+  const modelDirectory = useModelDirectoryDraftStore((state) => state.modelDirectory)
+  const setModelDirectory = useModelDirectoryDraftStore((state) => state.setModelDirectory)
 
   const handleSelectDirectory = async (): Promise<void> => {
     setIsSelectingDirectory(true)
@@ -53,15 +57,25 @@ export function SettingsPage(): React.JSX.Element {
     }
   }
 
-  const handleLanguageChange = (value: string | null) => {
+  const handleLanguageChange = (value: string | null): void => {
     if (value !== 'en' && value !== 'ja') {
       return
     }
 
     const nextLanguage: AppLanguage = value
-    setLanguage(nextLanguage)
-    void i18n.changeLanguage(nextLanguage)
+    void saveLanguage(nextLanguage).catch(() => undefined)
   }
+
+  if (!committedSettings) {
+    return (
+      <section className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
+        Application settings are unavailable.
+      </section>
+    )
+  }
+
+  const language = committedSettings.language
+  const isSavingLanguage = languageOperation.status === 'saving'
 
   return (
     <section className="space-y-6">
@@ -90,7 +104,11 @@ export function SettingsPage(): React.JSX.Element {
           <CardContent>
             <div className="max-w-md space-y-2">
               <Label htmlFor="language-select">{t('settings.language.label')}</Label>
-              <Select value={language} onValueChange={handleLanguageChange}>
+              <Select
+                value={language}
+                disabled={isSavingLanguage}
+                onValueChange={handleLanguageChange}
+              >
                 <SelectTrigger id="language-select" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
@@ -99,6 +117,11 @@ export function SettingsPage(): React.JSX.Element {
                   <SelectItem value="ja">{t('settings.language.japanese')}</SelectItem>
                 </SelectContent>
               </Select>
+              <SettingOperationStatus
+                status={languageOperation.status}
+                error={languageOperation.error}
+                className="max-w-full"
+              />
             </div>
           </CardContent>
         </Card>
@@ -123,7 +146,6 @@ export function SettingsPage(): React.JSX.Element {
                   id="model-directory"
                   value={modelDirectory}
                   onChange={(event) => setModelDirectory(event.target.value)}
-                  aria-describedby="settings-auto-save"
                   autoComplete="off"
                   spellCheck={false}
                   className="font-mono text-xs"
@@ -157,13 +179,6 @@ export function SettingsPage(): React.JSX.Element {
           </CardContent>
         </Card>
       </div>
-
-      <p id="settings-auto-save" className="flex items-center gap-2 text-xs text-muted-foreground">
-        <span className="flex size-5 items-center justify-center rounded-full bg-green-600/10 text-green-600">
-          <Check aria-hidden="true" className="size-3" />
-        </span>
-        {t('settings.autoSave')}
-      </p>
     </section>
   )
 }

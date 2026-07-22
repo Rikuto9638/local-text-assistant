@@ -2,6 +2,13 @@ export const ja = {
   app: {
     name: 'Local Text Assistant',
   },
+  common: {
+    saveStatus: {
+      saving: '保存中…',
+      saved: '保存しました',
+      error: '保存できませんでした。',
+    },
+  },
   sidebar: {
     toggle: 'ナビゲーションサイドバーを切り替える',
     resizeOrToggle: 'ドラッグして幅を変更、またはクリックして開閉',
@@ -93,7 +100,6 @@ export const ja = {
       selectingDirectory: 'フォルダー選択を開いています',
       selectError: 'フォルダー選択を開けませんでした。もう一度お試しください。',
     },
-    autoSave: '変更はこのセッション中、自動的に保存されます。',
   },
   placeholder: {
     connected: '機能が接続されると、実際の操作項目とデータがここに表示されます。',
