@@ -16,15 +16,15 @@ let latestRuntimeSnapshot: FoundryRuntimeSnapshot | null = null
 let latestDownloadSnapshot: ModelDownloadSnapshot | null = null
 
 function ensureSubscriptions(): void {
-  unsubscribeFromCatalog ??= window.localTextAssistant.models.onCatalogChanged((snapshot) => {
+  unsubscribeFromCatalog ??= renderer.models.onCatalogChanged((snapshot) => {
     latestCatalogSnapshot = snapshot
     useModelsStore.getState().replaceCatalogSnapshot(snapshot)
   })
-  unsubscribeFromRuntime ??= window.localTextAssistant.models.onRuntimeChanged((snapshot) => {
+  unsubscribeFromRuntime ??= renderer.models.onRuntimeChanged((snapshot) => {
     latestRuntimeSnapshot = snapshot
     useModelsStore.getState().replaceRuntimeSnapshot(snapshot)
   })
-  unsubscribeFromDownload ??= window.localTextAssistant.models.onDownloadChanged((snapshot) => {
+  unsubscribeFromDownload ??= renderer.models.onDownloadChanged((snapshot) => {
     latestDownloadSnapshot = snapshot
     useModelsStore.getState().replaceDownloadSnapshot(snapshot)
   })
@@ -87,9 +87,9 @@ export function initializeModelsBridge(): Promise<void> {
   ensureSubscriptions()
   const version = lifecycleVersion
   const operation = Promise.all([
-    window.localTextAssistant.models.getCatalogSnapshot(),
-    window.localTextAssistant.models.getRuntimeSnapshot(),
-    window.localTextAssistant.models.getDownloadSnapshot(),
+    renderer.models.getCatalogSnapshot(),
+    renderer.models.getRuntimeSnapshot(),
+    renderer.models.getDownloadSnapshot(),
   ]).then(([catalogSnapshot, runtimeSnapshot, downloadSnapshot]) => {
     if (version !== lifecycleVersion) {
       return

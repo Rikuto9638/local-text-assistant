@@ -142,26 +142,22 @@ export const useSettingsStore = create<SettingsStore>((set) => {
     },
 
     saveLanguage: (language) =>
-      runSave('language', () => window.localTextAssistant.settings.setLanguage(language)),
+      runSave('language', () => renderer.settings.setLanguage(language)),
 
     saveAssistantEnabled: (enabled) =>
-      runSave('assistant.enabled', () =>
-        window.localTextAssistant.settings.setAssistantEnabled(enabled),
-      ),
+      runSave('assistant.enabled', () => renderer.settings.setAssistantEnabled(enabled)),
 
     saveFeatureEnabled: (feature, enabled) =>
       runSave(featureOperationKey(feature), () =>
-        window.localTextAssistant.settings.setFeatureEnabled(feature, enabled),
+        renderer.settings.setFeatureEnabled(feature, enabled),
       ),
 
     saveModelSelection: (selection) =>
-      runSave('models.selection', () =>
-        window.localTextAssistant.settings.setModelSelection(selection),
-      ),
+      runSave('models.selection', () => renderer.settings.setModelSelection(selection)),
 
     saveModelStorageDirectory: (directory) =>
       runSave('models.storageDirectory', () =>
-        window.localTextAssistant.settings.setModelStorageDirectory(directory),
+        renderer.settings.setModelStorageDirectory(directory),
       ),
   }
 })

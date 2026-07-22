@@ -112,7 +112,7 @@ export function SettingsPage(): React.JSX.Element {
     setDirectoryError(null)
 
     try {
-      const directory = await window.localTextAssistant.settings.selectModelDirectory()
+      const directory = await renderer.settings.selectModelDirectory()
 
       if (directory !== null) {
         setModelDirectory(directory)

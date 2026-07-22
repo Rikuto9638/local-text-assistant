@@ -45,15 +45,15 @@ export interface ModelsApi {
   onDownloadChanged: (listener: (snapshot: ModelDownloadSnapshot) => void) => () => void
 }
 
-export interface LocalTextAssistantApi {
+export interface AssistantApi {
+  infer: (prompt: string) => Promise<string>
+}
+
+export interface RendererApi {
   app: {
     bootstrap: () => Promise<AppBootstrapSnapshot>
   }
   settings: SettingsApi
   models: ModelsApi
-}
-
-export interface LegacyAssistantApi {
-  infer: (prompt: string) => Promise<string>
-  selectModelDirectory: () => Promise<string | null>
+  assistant: AssistantApi
 }

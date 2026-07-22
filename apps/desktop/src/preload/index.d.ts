@@ -1,9 +1,10 @@
-import type { LegacyAssistantApi, LocalTextAssistantApi } from '@shared/contracts/api'
+import type { RendererApi } from '@shared/contracts/api'
 
 declare global {
+  const renderer: RendererApi
+
   interface Window {
-    localTextAssistant: LocalTextAssistantApi
-    assistant: LegacyAssistantApi
+    renderer: RendererApi
   }
 }
 

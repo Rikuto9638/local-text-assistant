@@ -13,7 +13,7 @@ function ensureSettingsSubscription(): void {
     return
   }
 
-  unsubscribeFromSettings = window.localTextAssistant.settings.onChanged((settings) => {
+  unsubscribeFromSettings = renderer.settings.onChanged((settings) => {
     latestSettings = settings
 
     const store = useSettingsStore.getState()
@@ -32,7 +32,7 @@ export function initializeSettingsBridge(): Promise<void> {
   useSettingsStore.getState().beginBootstrap()
 
   const version = lifecycleVersion
-  const operation = window.localTextAssistant.app
+  const operation = renderer.app
     .bootstrap()
     .then(({ settings }) => {
       if (version !== lifecycleVersion) {

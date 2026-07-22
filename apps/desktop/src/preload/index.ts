@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { LegacyAssistantApi, LocalTextAssistantApi } from '@shared/contracts/api'
+import type { RendererApi } from '@shared/contracts/api'
 import type {
   FoundryRuntimeSnapshot,
   ModelCatalogSnapshot,
@@ -9,7 +9,7 @@ import type { PersistedSettings } from '@shared/contracts/settings'
 import { ipcChannels } from '@shared/ipc/channels'
 import { subscribe } from './subscribe'
 
-const localTextAssistantApi: LocalTextAssistantApi = {
+const rendererApi: RendererApi = {
   app: {
     bootstrap: () => ipcRenderer.invoke(ipcChannels.app.bootstrap),
   },
@@ -46,16 +46,13 @@ const localTextAssistantApi: LocalTextAssistantApi = {
     onDownloadChanged: (listener) =>
       subscribe<ModelDownloadSnapshot>(ipcChannels.models.downloadState.changed, listener),
   },
-}
-
-const legacyAssistantApi: LegacyAssistantApi = {
-  infer: (prompt) => ipcRenderer.invoke(ipcChannels.assistant.infer, prompt),
-  selectModelDirectory: localTextAssistantApi.settings.selectModelDirectory,
+  assistant: {
+    infer: (prompt) => ipcRenderer.invoke(ipcChannels.assistant.infer, prompt),
+  },
 }
 
 if (process.contextIsolated) {
-  contextBridge.exposeInMainWorld('localTextAssistant', localTextAssistantApi)
-  contextBridge.exposeInMainWorld('assistant', legacyAssistantApi)
+  contextBridge.exposeInMainWorld('renderer', rendererApi)
 } else {
   throw new Error('contextIsolation must be enabled')
 }

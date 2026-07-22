@@ -144,12 +144,10 @@ export const useModelsStore = create<ModelsStore>((set, get) => {
         return refreshOperation
       }
 
-      const operation = window.localTextAssistant.models
-        .refreshCatalog()
-        .then((catalogSnapshot) => {
-          set({ catalogSnapshot })
-          return catalogSnapshot
-        })
+      const operation = renderer.models.refreshCatalog().then((catalogSnapshot) => {
+        set({ catalogSnapshot })
+        return catalogSnapshot
+      })
       const wrappedOperation = operation.finally(() => {
         refreshOperation = null
       })
@@ -158,19 +156,19 @@ export const useModelsStore = create<ModelsStore>((set, get) => {
     },
 
     downloadModel: async (target) => {
-      await window.localTextAssistant.models.downloadModel(target)
+      await renderer.models.downloadModel(target)
     },
 
     loadModel: async (target) => {
-      await window.localTextAssistant.models.loadModel(target)
+      await renderer.models.loadModel(target)
     },
 
     unloadModel: async () => {
-      await window.localTextAssistant.models.unloadModel()
+      await renderer.models.unloadModel()
     },
 
     removeModelFromCache: async (target) => {
-      await window.localTextAssistant.models.removeCachedModel(target)
+      await renderer.models.removeCachedModel(target)
     },
 
     applyModel: (target) =>
@@ -234,11 +232,11 @@ export const useModelsStore = create<ModelsStore>((set, get) => {
     },
 
     cancelCurrentDownload: async () => {
-      await window.localTextAssistant.models.cancelDownload()
+      await renderer.models.cancelDownload()
     },
 
     openStorageDirectory: async () => {
-      await window.localTextAssistant.models.openStorageDirectory()
+      await renderer.models.openStorageDirectory()
     },
 
     clearCommandError: () => {
