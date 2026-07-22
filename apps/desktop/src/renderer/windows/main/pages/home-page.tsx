@@ -275,6 +275,15 @@ export function HomePage(): React.JSX.Element {
 
   const activeDownload =
     downloadSnapshot.status === 'preparing' || downloadSnapshot.status === 'downloading'
+  const downloadingModel = activeDownload
+    ? (catalogSnapshot.models.find((model) => model.modelId === downloadSnapshot.target?.modelId) ??
+      null)
+    : null
+  const downloadingVariant = downloadingModel
+    ? (downloadingModel.variants.find(
+        (variant) => variant.variantId === downloadSnapshot.target?.variantId,
+      ) ?? null)
+    : null
   const isExecutionProviderBusy =
     runtimeSnapshot.executionProviderStatus === 'preparing' ||
     runtimeSnapshot.executionProviderStatus === 'downloading'
@@ -375,7 +384,11 @@ export function HomePage(): React.JSX.Element {
     {
       label: t('home.runtime.currentModel'),
       value:
-        loadedModel?.displayName ?? runtimeSnapshot.loadedModelId ?? t('home.runtime.notAvailable'),
+        loadedModel?.displayName ??
+        runtimeSnapshot.loadedModelId ??
+        downloadingModel?.displayName ??
+        (activeDownload ? downloadSnapshot.target?.modelId : null) ??
+        t('home.runtime.notAvailable'),
       icon: Cpu,
     },
     {
@@ -383,6 +396,8 @@ export function HomePage(): React.JSX.Element {
       value:
         (loadedVariant ? formatVariantLabel(loadedVariant) : null) ??
         runtimeSnapshot.loadedVariantId ??
+        (downloadingVariant ? formatVariantLabel(downloadingVariant) : null) ??
+        (activeDownload ? downloadSnapshot.target?.variantId : null) ??
         t('home.runtime.notAvailable'),
       icon: Sparkles,
     },
@@ -761,6 +776,7 @@ export function HomePage(): React.JSX.Element {
                 type="button"
                 variant="outline"
                 className="mr-auto"
+                disabled={activeDownload}
                 onClick={() => setModelManagerOpen(true)}
               >
                 <Database aria-hidden="true" className="size-4" />

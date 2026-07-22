@@ -38,7 +38,7 @@ const initialDownloadSnapshot: ModelDownloadSnapshot = {
   error: null,
 }
 
-export type ModelCommandAction = 'apply' | 'download' | 'load' | 'unload' | 'remove'
+export type ModelCommandAction = 'apply' | 'unload' | 'remove'
 export type ModelCommandStatus = 'idle' | 'running' | 'error'
 
 export type ModelCommandState = {
@@ -63,8 +63,6 @@ type ModelsStore = {
   unloadModel: () => Promise<void>
   removeModelFromCache: (target: ModelTarget) => Promise<void>
   applyModel: (target: ModelTarget) => Promise<void>
-  downloadSelectedModel: (target: ModelTarget) => Promise<void>
-  loadSelectedModel: (target: ModelTarget) => Promise<void>
   removeCachedModel: (target: ModelTarget) => Promise<void>
   unloadCurrentModel: () => Promise<void>
   cancelCurrentDownload: () => Promise<void>
@@ -222,23 +220,6 @@ export const useModelsStore = create<ModelsStore>((set, get) => {
         }
 
         await useSettingsStore.getState().saveModelSelection(resolvedTarget)
-      }),
-
-    downloadSelectedModel: (target) =>
-      runCommand('download', target, () =>
-        get().downloadModel(resolveCatalogTarget(get().catalogSnapshot, target)),
-      ),
-
-    loadSelectedModel: (target) =>
-      runCommand('load', target, async () => {
-        const resolvedTarget = resolveCatalogTarget(get().catalogSnapshot, target)
-        const runtime = get().runtimeSnapshot
-        if (runtime.loadedModelId && !isRuntimeTarget(runtime, resolvedTarget)) {
-          await get().unloadModel()
-        }
-        if (!isRuntimeTarget(get().runtimeSnapshot, resolvedTarget)) {
-          await get().loadModel(resolvedTarget)
-        }
       }),
 
     removeCachedModel: (target) =>

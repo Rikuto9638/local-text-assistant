@@ -3,7 +3,6 @@ import {
   ChevronDown,
   ChevronRight,
   Database,
-  Download,
   FolderOpen,
   LoaderCircle,
   Power,
@@ -27,10 +26,10 @@ import {
   DialogTitle,
 } from '@renderer/components/ui/dialog'
 import { Input } from '@renderer/components/ui/input'
-import { Progress } from '@renderer/components/ui/progress'
 import { formatError } from '@renderer/lib/format-error'
 import { formatExecutionProvider, formatVariantLabel } from '@renderer/lib/model-variant'
 import { cn } from '@renderer/lib/utils'
+import { useModelSelectionDraftStore } from '@renderer/stores/model-selection-draft-store'
 import { useModelsStore } from '@renderer/stores/models-store'
 import { useSettingsStore } from '@renderer/stores/settings-store'
 import type { ModelCatalogItem, ModelCatalogVariant, ModelTarget } from '@shared/contracts/models'
@@ -72,30 +71,28 @@ export function ModelManagerDialog({
   const committedSettings = useSettingsStore((state) => state.committedSettings)
   const catalogSnapshot = useModelsStore((state) => state.catalogSnapshot)
   const runtimeSnapshot = useModelsStore((state) => state.runtimeSnapshot)
-  const downloadSnapshot = useModelsStore((state) => state.downloadSnapshot)
   const command = useModelsStore((state) => state.command)
   const refreshCatalog = useModelsStore((state) => state.refreshCatalog)
-  const downloadSelectedModel = useModelsStore((state) => state.downloadSelectedModel)
-  const loadSelectedModel = useModelsStore((state) => state.loadSelectedModel)
+  const applyModel = useModelsStore((state) => state.applyModel)
   const unloadCurrentModel = useModelsStore((state) => state.unloadCurrentModel)
   const removeCachedModel = useModelsStore((state) => state.removeCachedModel)
-  const cancelCurrentDownload = useModelsStore((state) => state.cancelCurrentDownload)
   const openAppDataDirectory = useModelsStore((state) => state.openAppDataDirectory)
   const clearCommandError = useModelsStore((state) => state.clearCommandError)
+  const replaceDraftTarget = useModelSelectionDraftStore((state) => state.replaceTarget)
 
-  const cachedVariants = catalogSnapshot.models.flatMap((model) =>
-    model.variants.filter((variant) => variant.cached),
-  )
+  const cachedModels = catalogSnapshot.models.flatMap((model) => {
+    const variants = model.variants.filter((variant) => variant.cached)
+    return variants.length > 0 ? [{ ...model, variants }] : []
+  })
+  const cachedVariants = cachedModels.flatMap((model) => model.variants)
   const cachedSizeMb = cachedVariants.reduce(
     (total, variant) => total + (variant.fileSizeMb ?? 0),
     0,
   )
   const appDataDirectory = runtimeSnapshot.appDataDirectory
-  const activeDownload =
-    downloadSnapshot.status === 'preparing' || downloadSnapshot.status === 'downloading'
   const normalizedSearchQuery = searchQuery.trim().toLocaleLowerCase()
   const filteredModels = normalizedSearchQuery
-    ? catalogSnapshot.models.flatMap((model) => {
+    ? cachedModels.flatMap((model) => {
         const modelMatches = [model.alias, model.displayName].some((value) =>
           value.toLocaleLowerCase().includes(normalizedSearchQuery),
         )
@@ -106,7 +103,7 @@ export function ModelManagerDialog({
             )
         return variants.length > 0 ? [{ ...model, variants }] : []
       })
-    : catalogSnapshot.models
+    : cachedModels
   const executionProvidersBusy =
     runtimeSnapshot.executionProviderStatus === 'preparing' ||
     runtimeSnapshot.executionProviderStatus === 'downloading'
@@ -210,7 +207,7 @@ export function ModelManagerDialog({
                 onChange={(event) => setSearchQuery(event.target.value)}
               />
             </div>
-            {catalogSnapshot.models.length === 0 ? (
+            {cachedModels.length === 0 ? (
               <div className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-xl border border-dashed text-center">
                 <Database aria-hidden="true" className="size-8 text-muted-foreground" />
                 <div className="space-y-1">
@@ -276,13 +273,6 @@ export function ModelManagerDialog({
                             const loaded =
                               runtimeSnapshot.loadedModelId === model.modelId &&
                               runtimeSnapshot.loadedVariantId === variant.variantId
-                            const applied = Boolean(
-                              committedSettings?.models.hasAppliedSelection &&
-                              committedSettings.models.selectedModelId === model.modelId &&
-                              committedSettings.models.selectedVariantId === variant.variantId,
-                            )
-                            const downloading =
-                              activeDownload && targetsMatch(downloadSnapshot.target, target)
                             const targetCommand =
                               command.status === 'running' && targetsMatch(command.target, target)
                             const metadata = [
@@ -290,12 +280,6 @@ export function ModelManagerDialog({
                               formatExecutionProvider(variant.executionProvider),
                               formatSize(variant.fileSizeMb),
                             ].filter((value): value is string => Boolean(value))
-                            const progress = downloadSnapshot.progress
-                            const downloadedSize =
-                              progress !== null && variant.fileSizeMb !== null
-                                ? formatSize((variant.fileSizeMb * progress) / 100)
-                                : null
-
                             return (
                               <div
                                 key={variant.variantId}
@@ -306,74 +290,23 @@ export function ModelManagerDialog({
                                     <p className="mr-1 truncate text-xs font-semibold text-foreground">
                                       {formatVariantLabel(variant)}
                                     </p>
-                                    {applied ? (
-                                      <Badge className="h-5 px-1.5 text-[10px]">
-                                        {t('home.modelManager.applied')}
-                                      </Badge>
-                                    ) : null}
+                                    <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
+                                      {t('home.modelManager.cached')}
+                                    </Badge>
                                     {loaded ? (
-                                      <Badge
-                                        variant="secondary"
-                                        className="h-5 px-1.5 text-[10px] text-blue-700"
-                                      >
+                                      <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
                                         {t('home.modelManager.loaded')}
                                       </Badge>
                                     ) : null}
-                                    {variant.cached ? (
-                                      <Badge
-                                        variant="secondary"
-                                        className="h-5 px-1.5 text-[10px] text-green-700"
-                                      >
-                                        {t('home.modelManager.cached')}
-                                      </Badge>
-                                    ) : (
-                                      <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
-                                        {t('home.modelManager.notCached')}
-                                      </Badge>
-                                    )}
                                   </div>
-                                  {downloading ? (
-                                    <div className="space-y-1.5">
-                                      <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
-                                        <LoaderCircle
-                                          aria-hidden="true"
-                                          className="size-3 animate-spin"
-                                        />
-                                        <span>
-                                          {downloadSnapshot.status === 'preparing'
-                                            ? t('home.modelManager.preparingDownload')
-                                            : t('home.modelManager.downloading', {
-                                                progress:
-                                                  progress === null ? '—' : Math.round(progress),
-                                              })}
-                                          {downloadedSize
-                                            ? ` · ${downloadedSize} / ${formatSize(variant.fileSizeMb)}`
-                                            : ''}
-                                        </span>
-                                      </div>
-                                      <Progress value={progress} className="gap-0" />
-                                    </div>
-                                  ) : (
-                                    <p className="truncate text-[10px] text-muted-foreground">
-                                      {metadata.join(' · ') ||
-                                        t('home.modelManager.metadataUnavailable')}
-                                    </p>
-                                  )}
+                                  <p className="truncate text-[10px] text-muted-foreground">
+                                    {metadata.join(' · ') ||
+                                      t('home.modelManager.metadataUnavailable')}
+                                  </p>
                                 </div>
 
                                 <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
-                                  {downloading ? (
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant="outline"
-                                      onClick={() =>
-                                        void cancelCurrentDownload().catch(() => undefined)
-                                      }
-                                    >
-                                      {t('home.modelManager.cancel')}
-                                    </Button>
-                                  ) : loaded ? (
+                                  {loaded ? (
                                     <Button
                                       type="button"
                                       size="sm"
@@ -394,7 +327,7 @@ export function ModelManagerDialog({
                                       )}
                                       {t('home.modelManager.unload')}
                                     </Button>
-                                  ) : variant.cached ? (
+                                  ) : (
                                     <>
                                       <Button
                                         type="button"
@@ -402,17 +335,18 @@ export function ModelManagerDialog({
                                         variant="outline"
                                         disabled={isBusy}
                                         onClick={() => {
+                                          replaceDraftTarget(target)
                                           clearCommandError()
-                                          void loadSelectedModel(target).catch(() => undefined)
+                                          void applyModel(target).catch(() => undefined)
                                         }}
                                       >
-                                        {targetCommand && command.action === 'load' ? (
+                                        {targetCommand && command.action === 'apply' ? (
                                           <LoaderCircle
                                             aria-hidden="true"
                                             className="size-3.5 animate-spin"
                                           />
                                         ) : null}
-                                        {t('home.modelManager.load')}
+                                        {t('home.model.apply')}
                                       </Button>
                                       <Button
                                         type="button"
@@ -426,27 +360,6 @@ export function ModelManagerDialog({
                                         {t('home.modelManager.delete')}
                                       </Button>
                                     </>
-                                  ) : (
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant="outline"
-                                      disabled={isBusy}
-                                      onClick={() => {
-                                        clearCommandError()
-                                        void downloadSelectedModel(target).catch(() => undefined)
-                                      }}
-                                    >
-                                      {targetCommand && command.action === 'download' ? (
-                                        <LoaderCircle
-                                          aria-hidden="true"
-                                          className="size-3.5 animate-spin"
-                                        />
-                                      ) : (
-                                        <Download aria-hidden="true" className="size-3.5" />
-                                      )}
-                                      {t('home.modelManager.download')}
-                                    </Button>
                                   )}
                                 </div>
                               </div>
