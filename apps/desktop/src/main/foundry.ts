@@ -3,6 +3,7 @@ import fs from 'fs'
 import { createRequire } from 'module'
 import path from 'path'
 import { FoundryLocalManager, type IModel } from 'foundry-local-sdk'
+import { getRuntimePaths } from './runtime-paths'
 
 const MODEL_ALIAS = 'phi-4-mini'
 const MAX_PROMPT_LENGTH = 8_000
@@ -76,6 +77,7 @@ async function initializeModel(): Promise<IModel> {
     appName: 'local-text-assistant',
     logLevel: 'info',
     libraryPath,
+    modelCacheDir: getRuntimePaths().models,
   })
 
   // Foundry Local detects the hardware and installs/registers suitable EPs.

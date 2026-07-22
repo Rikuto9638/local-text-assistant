@@ -3,10 +3,13 @@ import { app, BrowserWindow, dialog, ipcMain, shell, type OpenDialogOptions } fr
 import { join } from 'path'
 import icon from '../../resources/icon.png?asset'
 import { infer } from './foundry'
+import { initializeRuntimePaths } from './runtime-paths'
 
 type RendererWindow = 'main' | 'overlay'
 
 let overlayWindow: BrowserWindow | null = null
+
+initializeRuntimePaths()
 
 function loadRendererWindow(window: BrowserWindow, name: RendererWindow): void {
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
