@@ -238,9 +238,7 @@ export function HomePage(): React.JSX.Element {
 
     if (!model.variants.some((variant) => variant.variantId === draftTarget.variantId)) {
       const variant = findPreferredVariant(model, null, null)
-      replaceDraftTarget(
-        variant ? { modelId: model.modelId, variantId: variant.variantId } : null,
-      )
+      replaceDraftTarget(variant ? { modelId: model.modelId, variantId: variant.variantId } : null)
     }
   }, [
     catalogSnapshot.models,
@@ -266,18 +264,20 @@ export function HomePage(): React.JSX.Element {
   const assistantOperation = operations['assistant.enabled']
   const modelSelectionOperation = operations['models.selection']
   const selectedModel = draftTarget
-    ? catalogSnapshot.models.find((model) => model.modelId === draftTarget.modelId) ?? null
+    ? (catalogSnapshot.models.find((model) => model.modelId === draftTarget.modelId) ?? null)
     : null
   const selectedVariant = selectedModel
-    ? selectedModel.variants.find((variant) => variant.variantId === draftTarget?.variantId) ?? null
+    ? (selectedModel.variants.find((variant) => variant.variantId === draftTarget?.variantId) ??
+      null)
     : null
   const loadedModel = runtimeSnapshot.loadedModelId
-    ? catalogSnapshot.models.find((model) => model.modelId === runtimeSnapshot.loadedModelId) ?? null
+    ? (catalogSnapshot.models.find((model) => model.modelId === runtimeSnapshot.loadedModelId) ??
+      null)
     : null
   const loadedVariant = loadedModel
-    ? loadedModel.variants.find(
+    ? (loadedModel.variants.find(
         (variant) => variant.variantId === runtimeSnapshot.loadedVariantId,
-      ) ?? null
+      ) ?? null)
     : null
 
   const activeDownload =
@@ -290,16 +290,16 @@ export function HomePage(): React.JSX.Element {
     isCatalogRefreshing || isRuntimeBusy || isSavingSelection || isCommandRunning
   const isSelectedLoaded = Boolean(
     selectedModel &&
-      selectedVariant &&
-      runtimeSnapshot.loadedModelId === selectedModel.modelId &&
-      runtimeSnapshot.loadedVariantId === selectedVariant.variantId,
+    selectedVariant &&
+    runtimeSnapshot.loadedModelId === selectedModel.modelId &&
+    runtimeSnapshot.loadedVariantId === selectedVariant.variantId,
   )
   const isSelectedApplied = Boolean(
     selectedModel &&
-      selectedVariant &&
-      committedSettings.models.hasAppliedSelection &&
-      committedSettings.models.selectedModelId === selectedModel.modelId &&
-      committedSettings.models.selectedVariantId === selectedVariant.variantId,
+    selectedVariant &&
+    committedSettings.models.hasAppliedSelection &&
+    committedSettings.models.selectedModelId === selectedModel.modelId &&
+    committedSettings.models.selectedVariantId === selectedVariant.variantId,
   )
   const operationError =
     modelCommand.error ??
@@ -311,7 +311,9 @@ export function HomePage(): React.JSX.Element {
   const catalogStatusValue = (() => {
     switch (catalogSnapshot.status) {
       case 'refreshing':
-        return t('home.runtime.refreshing')
+        return catalogSnapshot.refreshedAt === null
+          ? t('home.runtime.notInitialized')
+          : t('home.runtime.ready')
       case 'ready':
         return t('home.runtime.ready')
       case 'error':
@@ -357,13 +359,16 @@ export function HomePage(): React.JSX.Element {
     { label: t('home.runtime.modelStatus'), value: modelStatusValue, icon: Gauge },
     {
       label: t('home.runtime.currentModel'),
-      value: loadedModel?.displayName ?? runtimeSnapshot.loadedModelId ?? t('home.runtime.notLoaded'),
+      value:
+        loadedModel?.displayName ?? runtimeSnapshot.loadedModelId ?? t('home.runtime.notLoaded'),
       icon: Cpu,
     },
     {
       label: t('home.runtime.variant'),
       value:
-        loadedVariant?.displayName ?? runtimeSnapshot.loadedVariantId ?? t('home.runtime.notAvailable'),
+        loadedVariant?.displayName ??
+        runtimeSnapshot.loadedVariantId ??
+        t('home.runtime.notAvailable'),
       icon: Sparkles,
     },
   ] as const
@@ -429,9 +434,7 @@ export function HomePage(): React.JSX.Element {
       null,
       runtimeSnapshot.loadedModelId === model.modelId ? runtimeSnapshot.loadedVariantId : null,
     )
-    replaceDraftTarget(
-      variant ? { modelId: model.modelId, variantId: variant.variantId } : null,
-    )
+    replaceDraftTarget(variant ? { modelId: model.modelId, variantId: variant.variantId } : null)
   }
 
   const handleVariantChange = (variantId: string | null): void => {
@@ -581,7 +584,10 @@ export function HomePage(): React.JSX.Element {
                     void refreshCatalog().catch(() => undefined)
                   }}
                 >
-                  <RefreshCw aria-hidden="true" className="size-3.5" />
+                  <RefreshCw
+                    aria-hidden="true"
+                    className={cn('size-3.5', isCatalogRefreshing && 'animate-spin')}
+                  />
                   {t('home.model.refresh')}
                 </Button>
               </div>
@@ -624,7 +630,9 @@ export function HomePage(): React.JSX.Element {
                   </Label>
                   <Select
                     value={draftTarget?.variantId ?? null}
-                    disabled={controlsDisabled || !selectedModel || selectedModel.variants.length === 0}
+                    disabled={
+                      controlsDisabled || !selectedModel || selectedModel.variants.length === 0
+                    }
                     onValueChange={handleVariantChange}
                   >
                     <SelectTrigger id="variant-select" className="w-full">
@@ -695,7 +703,8 @@ export function HomePage(): React.JSX.Element {
                       </p>
                     ) : selectedVariant ? (
                       <p className="text-[11px] leading-5 text-muted-foreground">
-                        {formatVariantMetadata(selectedVariant) || t('home.model.metadataUnavailable')}
+                        {formatVariantMetadata(selectedVariant) ||
+                          t('home.model.metadataUnavailable')}
                       </p>
                     ) : (
                       <p className="text-[11px] leading-5 text-muted-foreground">
@@ -710,11 +719,7 @@ export function HomePage(): React.JSX.Element {
             </CardContent>
 
             <CardFooter className="flex flex-wrap items-center justify-end gap-2 border-t">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setModelManagerOpen(true)}
-              >
+              <Button type="button" variant="outline" onClick={() => setModelManagerOpen(true)}>
                 <Database aria-hidden="true" className="size-4" />
                 {t('home.model.manageModels')}
               </Button>

@@ -1,10 +1,10 @@
+import { useModelsStore } from '@renderer/stores/models-store'
+import { useSettingsStore } from '@renderer/stores/settings-store'
 import type {
   FoundryRuntimeSnapshot,
   ModelCatalogSnapshot,
   ModelDownloadSnapshot,
 } from '@shared/contracts/models'
-import { useModelsStore } from '@renderer/stores/models-store'
-import { useSettingsStore } from '@renderer/stores/settings-store'
 
 let initializationPromise: Promise<void> | null = null
 let unsubscribeFromCatalog: (() => void) | null = null
@@ -15,19 +15,8 @@ let latestCatalogSnapshot: ModelCatalogSnapshot | null = null
 let latestRuntimeSnapshot: FoundryRuntimeSnapshot | null = null
 let latestDownloadSnapshot: ModelDownloadSnapshot | null = null
 
-function shouldKeepRenderedCatalogStable(snapshot: ModelCatalogSnapshot): boolean {
-  return (
-    snapshot.status === 'refreshing' &&
-    useModelsStore.getState().catalogSnapshot.status === 'ready'
-  )
-}
-
 function ensureSubscriptions(): void {
   unsubscribeFromCatalog ??= renderer.models.onCatalogChanged((snapshot) => {
-    if (shouldKeepRenderedCatalogStable(snapshot)) {
-      return
-    }
-
     latestCatalogSnapshot = snapshot
     useModelsStore.getState().replaceCatalogSnapshot(snapshot)
   })
@@ -56,8 +45,7 @@ function isAppliedModelCached(snapshot: ModelCatalogSnapshot): boolean {
 
   if (settings.models.selectedVariantId) {
     return model.variants.some(
-      (variant) =>
-        variant.variantId === settings.models.selectedVariantId && variant.cached,
+      (variant) => variant.variantId === settings.models.selectedVariantId && variant.cached,
     )
   }
 
