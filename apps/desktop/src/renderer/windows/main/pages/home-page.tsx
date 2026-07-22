@@ -10,9 +10,9 @@ import {
   Sparkles,
   Type,
 } from 'lucide-react'
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { SettingOperationStatus } from '@renderer/components/settings/setting-operation-status'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import {
@@ -35,15 +35,28 @@ import {
 import { Separator } from '@renderer/components/ui/separator'
 import { Switch } from '@renderer/components/ui/switch'
 import { cn } from '@renderer/lib/utils'
+import {
+  useSettingsStore,
+  type SettingOperationKey,
+  type SettingOperationState,
+} from '@renderer/stores/settings-store'
+import type { AssistantFeature } from '@shared/contracts/settings'
 
 import { mockAssistantState, mockModels, mockVariants } from '../mock-data'
 
 type Feature = {
-  id: keyof typeof mockAssistantState.featureEnabled
+  id: AssistantFeature
   nameKey: string
   descriptionKey: string
   icon: LucideIcon
   iconClassName: string
+}
+
+type FeatureToggleProps = {
+  feature: Feature
+  enabled: boolean
+  operation: SettingOperationState
+  onEnabledChange: (enabled: boolean) => void
 }
 
 const features: Feature[] = [
@@ -77,11 +90,21 @@ const features: Feature[] = [
   },
 ]
 
-function FeatureToggle({ feature }: { feature: Feature }): React.JSX.Element {
+function featureOperationKey(feature: AssistantFeature): SettingOperationKey {
+  return `assistant.features.${feature}`
+}
+
+function FeatureToggle({
+  feature,
+  enabled,
+  operation,
+  onEnabledChange,
+}: FeatureToggleProps): React.JSX.Element {
   const { t } = useTranslation()
   const Icon = feature.icon
   const name = t(feature.nameKey)
   const switchId = `feature-${feature.id}`
+  const isSaving = operation.status === 'saving'
 
   return (
     <div className="flex min-w-0 items-center gap-3 rounded-xl px-1 py-2.5">
@@ -97,19 +120,42 @@ function FeatureToggle({ feature }: { feature: Feature }): React.JSX.Element {
         <h3 className="text-sm font-semibold text-foreground">{name}</h3>
         <p className="text-xs leading-5 text-muted-foreground">{t(feature.descriptionKey)}</p>
       </div>
-      <Switch
-        id={switchId}
-        className="shrink-0"
-        defaultChecked={mockAssistantState.featureEnabled[feature.id]}
-        aria-label={name}
-      />
+      <div className="flex shrink-0 flex-col items-end gap-1.5">
+        <Switch
+          id={switchId}
+          className="shrink-0"
+          checked={enabled}
+          disabled={isSaving}
+          onCheckedChange={onEnabledChange}
+          aria-label={name}
+        />
+        <SettingOperationStatus
+          status={operation.status}
+          error={operation.error}
+          className="max-w-40"
+        />
+      </div>
     </div>
   )
 }
 
 export function HomePage(): React.JSX.Element {
   const { t } = useTranslation()
-  const [assistantEnabled, setAssistantEnabled] = useState<boolean>(mockAssistantState.enabled)
+  const committedSettings = useSettingsStore((state) => state.committedSettings)
+  const operations = useSettingsStore((state) => state.operations)
+  const saveAssistantEnabled = useSettingsStore((state) => state.saveAssistantEnabled)
+  const saveFeatureEnabled = useSettingsStore((state) => state.saveFeatureEnabled)
+
+  if (!committedSettings) {
+    return (
+      <section className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
+        Application settings are unavailable.
+      </section>
+    )
+  }
+
+  const assistantEnabled = committedSettings.assistant.enabled
+  const assistantOperation = operations['assistant.enabled']
   const currentModel =
     mockModels.find((model) => model.id === mockAssistantState.currentModelId) ?? mockModels[0]
   const currentVariant =
@@ -151,16 +197,26 @@ export function HomePage(): React.JSX.Element {
               {t('home.assistantDescription')}
             </p>
           </div>
-          <div className="ml-auto flex shrink-0 items-center gap-3 pl-16 @lg/main:pl-0">
-            <Switch
-              id="assistant-enabled"
-              checked={assistantEnabled}
-              onCheckedChange={setAssistantEnabled}
-              aria-label={t('home.enableAssistant')}
+          <div className="ml-auto flex shrink-0 flex-col items-end gap-1.5 pl-16 @lg/main:pl-0">
+            <div className="flex items-center gap-3">
+              <Switch
+                id="assistant-enabled"
+                checked={assistantEnabled}
+                disabled={assistantOperation.status === 'saving'}
+                onCheckedChange={(enabled) => {
+                  void saveAssistantEnabled(enabled).catch(() => undefined)
+                }}
+                aria-label={t('home.enableAssistant')}
+              />
+              <span className="w-7 text-xs font-semibold text-primary">
+                {t(assistantEnabled ? 'home.on' : 'home.off')}
+              </span>
+            </div>
+            <SettingOperationStatus
+              status={assistantOperation.status}
+              error={assistantOperation.error}
+              className="max-w-52"
             />
-            <span className="w-7 text-xs font-semibold text-primary">
-              {t(assistantEnabled ? 'home.on' : 'home.off')}
-            </span>
           </div>
         </CardContent>
       </Card>
@@ -173,9 +229,21 @@ export function HomePage(): React.JSX.Element {
           </CardDescription>
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-x-8 gap-y-1 @2xl/main:grid-cols-2">
-          {features.map((feature) => (
-            <FeatureToggle key={feature.id} feature={feature} />
-          ))}
+          {features.map((feature) => {
+            const operation = operations[featureOperationKey(feature.id)]
+
+            return (
+              <FeatureToggle
+                key={feature.id}
+                feature={feature}
+                enabled={committedSettings.assistant.features[feature.id]}
+                operation={operation}
+                onEnabledChange={(enabled) => {
+                  void saveFeatureEnabled(feature.id, enabled).catch(() => undefined)
+                }}
+              />
+            )
+          })}
         </CardContent>
       </Card>
 
