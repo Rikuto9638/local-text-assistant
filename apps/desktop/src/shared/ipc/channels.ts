@@ -22,9 +22,16 @@ export const ipcChannels = {
       getSnapshot: 'models:runtime:get-snapshot',
       changed: 'models:runtime:changed',
     },
+    downloadState: {
+      getSnapshot: 'models:download-state:get-snapshot',
+      changed: 'models:download-state:changed',
+    },
     download: 'models:download',
+    cancelDownload: 'models:cancel-download',
     load: 'models:load',
     unload: 'models:unload',
+    removeCached: 'models:remove-cached',
+    openStorageDirectory: 'models:open-storage-directory',
   },
   assistant: {
     infer: 'assistant:infer',

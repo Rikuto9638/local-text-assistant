@@ -1,6 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { LegacyAssistantApi, LocalTextAssistantApi } from '@shared/contracts/api'
-import type { FoundryRuntimeSnapshot, ModelCatalogSnapshot } from '@shared/contracts/models'
+import type {
+  FoundryRuntimeSnapshot,
+  ModelCatalogSnapshot,
+  ModelDownloadSnapshot,
+} from '@shared/contracts/models'
 import type { PersistedSettings } from '@shared/contracts/settings'
 import { ipcChannels } from '@shared/ipc/channels'
 import { subscribe } from './subscribe'
@@ -28,13 +32,19 @@ const localTextAssistantApi: LocalTextAssistantApi = {
     refreshCatalog: () => ipcRenderer.invoke(ipcChannels.models.catalog.refresh),
     getCatalogSnapshot: () => ipcRenderer.invoke(ipcChannels.models.catalog.getSnapshot),
     getRuntimeSnapshot: () => ipcRenderer.invoke(ipcChannels.models.runtime.getSnapshot),
+    getDownloadSnapshot: () => ipcRenderer.invoke(ipcChannels.models.downloadState.getSnapshot),
     downloadModel: (target) => ipcRenderer.invoke(ipcChannels.models.download, target),
+    cancelDownload: () => ipcRenderer.invoke(ipcChannels.models.cancelDownload),
     loadModel: (target) => ipcRenderer.invoke(ipcChannels.models.load, target),
     unloadModel: () => ipcRenderer.invoke(ipcChannels.models.unload),
+    removeCachedModel: (target) => ipcRenderer.invoke(ipcChannels.models.removeCached, target),
+    openStorageDirectory: () => ipcRenderer.invoke(ipcChannels.models.openStorageDirectory),
     onCatalogChanged: (listener) =>
       subscribe<ModelCatalogSnapshot>(ipcChannels.models.catalog.changed, listener),
     onRuntimeChanged: (listener) =>
       subscribe<FoundryRuntimeSnapshot>(ipcChannels.models.runtime.changed, listener),
+    onDownloadChanged: (listener) =>
+      subscribe<ModelDownloadSnapshot>(ipcChannels.models.downloadState.changed, listener),
   },
 }
 

@@ -5,6 +5,7 @@ import { useSettingsStore } from '@renderer/stores/settings-store'
 import type {
   FoundryRuntimeSnapshot,
   ModelCatalogSnapshot,
+  ModelDownloadSnapshot,
   ModelTarget,
 } from '@shared/contracts/models'
 
@@ -26,11 +27,19 @@ const initialRuntimeSnapshot: FoundryRuntimeSnapshot = {
   error: null,
 }
 
-export type ModelCommandAction = 'apply' | 'unload'
+const initialDownloadSnapshot: ModelDownloadSnapshot = {
+  status: 'idle',
+  target: null,
+  progress: null,
+  error: null,
+}
+
+export type ModelCommandAction = 'apply' | 'download' | 'load' | 'unload' | 'remove'
 export type ModelCommandStatus = 'idle' | 'running' | 'error'
 
 export type ModelCommandState = {
   action: ModelCommandAction | null
+  target: ModelTarget | null
   status: ModelCommandStatus
   error: string | null
 }
@@ -38,15 +47,23 @@ export type ModelCommandState = {
 type ModelsStore = {
   catalogSnapshot: ModelCatalogSnapshot
   runtimeSnapshot: FoundryRuntimeSnapshot
+  downloadSnapshot: ModelDownloadSnapshot
   command: ModelCommandState
   replaceCatalogSnapshot: (snapshot: ModelCatalogSnapshot) => void
   replaceRuntimeSnapshot: (snapshot: FoundryRuntimeSnapshot) => void
+  replaceDownloadSnapshot: (snapshot: ModelDownloadSnapshot) => void
   refreshCatalog: () => Promise<ModelCatalogSnapshot>
   downloadModel: (target: ModelTarget) => Promise<void>
   loadModel: (target: ModelTarget) => Promise<void>
   unloadModel: () => Promise<void>
+  removeModelFromCache: (target: ModelTarget) => Promise<void>
   applyModel: (target: ModelTarget) => Promise<void>
+  downloadSelectedModel: (target: ModelTarget) => Promise<void>
+  loadSelectedModel: (target: ModelTarget) => Promise<void>
+  removeCachedModel: (target: ModelTarget) => Promise<void>
   unloadCurrentModel: () => Promise<void>
+  cancelCurrentDownload: () => Promise<void>
+  openStorageDirectory: () => Promise<void>
   clearCommandError: () => void
 }
 
@@ -77,23 +94,25 @@ function isRuntimeTarget(runtime: FoundryRuntimeSnapshot, target: ModelTarget): 
 export const useModelsStore = create<ModelsStore>((set, get) => {
   const runCommand = (
     action: ModelCommandAction,
+    target: ModelTarget | null,
     request: () => Promise<void>,
   ): Promise<void> => {
     if (commandOperation) {
       return commandOperation
     }
 
-    set({ command: { action, status: 'running', error: null } })
+    set({ command: { action, target, status: 'running', error: null } })
 
     const operation = Promise.resolve()
       .then(request)
       .then(() => {
-        set({ command: { action: null, status: 'idle', error: null } })
+        set({ command: { action: null, target: null, status: 'idle', error: null } })
       })
       .catch((error: unknown) => {
         set({
           command: {
             action,
+            target,
             status: 'error',
             error: formatError(error, 'The model operation failed.'),
           },
@@ -113,10 +132,12 @@ export const useModelsStore = create<ModelsStore>((set, get) => {
   return {
     catalogSnapshot: initialCatalogSnapshot,
     runtimeSnapshot: initialRuntimeSnapshot,
-    command: { action: null, status: 'idle', error: null },
+    downloadSnapshot: initialDownloadSnapshot,
+    command: { action: null, target: null, status: 'idle', error: null },
 
     replaceCatalogSnapshot: (catalogSnapshot) => set({ catalogSnapshot }),
     replaceRuntimeSnapshot: (runtimeSnapshot) => set({ runtimeSnapshot }),
+    replaceDownloadSnapshot: (downloadSnapshot) => set({ downloadSnapshot }),
 
     refreshCatalog: () => {
       if (refreshOperation) {
@@ -148,8 +169,12 @@ export const useModelsStore = create<ModelsStore>((set, get) => {
       await window.localTextAssistant.models.unloadModel()
     },
 
+    removeModelFromCache: async (target) => {
+      await window.localTextAssistant.models.removeCachedModel(target)
+    },
+
     applyModel: (target) =>
-      runCommand('apply', async () => {
+      runCommand('apply', target, async () => {
         const resolvedTarget = resolveCatalogTarget(get().catalogSnapshot, target)
         const model = get().catalogSnapshot.models.find(
           (candidate) => candidate.modelId === resolvedTarget.modelId,
@@ -178,11 +203,47 @@ export const useModelsStore = create<ModelsStore>((set, get) => {
         await useSettingsStore.getState().saveModelSelection(resolvedTarget)
       }),
 
-    unloadCurrentModel: () => runCommand('unload', () => get().unloadModel()),
+    downloadSelectedModel: (target) =>
+      runCommand('download', target, () =>
+        get().downloadModel(resolveCatalogTarget(get().catalogSnapshot, target)),
+      ),
+
+    loadSelectedModel: (target) =>
+      runCommand('load', target, async () => {
+        const resolvedTarget = resolveCatalogTarget(get().catalogSnapshot, target)
+        const runtime = get().runtimeSnapshot
+        if (runtime.loadedModelId && !isRuntimeTarget(runtime, resolvedTarget)) {
+          await get().unloadModel()
+        }
+        if (!isRuntimeTarget(get().runtimeSnapshot, resolvedTarget)) {
+          await get().loadModel(resolvedTarget)
+        }
+      }),
+
+    removeCachedModel: (target) =>
+      runCommand('remove', target, () =>
+        get().removeModelFromCache(resolveCatalogTarget(get().catalogSnapshot, target)),
+      ),
+
+    unloadCurrentModel: () => {
+      const runtime = get().runtimeSnapshot
+      const target = runtime.loadedModelId
+        ? { modelId: runtime.loadedModelId, variantId: runtime.loadedVariantId }
+        : null
+      return runCommand('unload', target, () => get().unloadModel())
+    },
+
+    cancelCurrentDownload: async () => {
+      await window.localTextAssistant.models.cancelDownload()
+    },
+
+    openStorageDirectory: async () => {
+      await window.localTextAssistant.models.openStorageDirectory()
+    },
 
     clearCommandError: () => {
       if (get().command.status === 'error') {
-        set({ command: { action: null, status: 'idle', error: null } })
+        set({ command: { action: null, target: null, status: 'idle', error: null } })
       }
     },
   }

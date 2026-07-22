@@ -1,6 +1,7 @@
 import type {
   FoundryRuntimeSnapshot,
   ModelCatalogSnapshot,
+  ModelDownloadSnapshot,
 } from '@shared/contracts/models'
 import { useModelsStore } from '@renderer/stores/models-store'
 import { useSettingsStore } from '@renderer/stores/settings-store'
@@ -8,9 +9,11 @@ import { useSettingsStore } from '@renderer/stores/settings-store'
 let initializationPromise: Promise<void> | null = null
 let unsubscribeFromCatalog: (() => void) | null = null
 let unsubscribeFromRuntime: (() => void) | null = null
+let unsubscribeFromDownload: (() => void) | null = null
 let lifecycleVersion = 0
 let latestCatalogSnapshot: ModelCatalogSnapshot | null = null
 let latestRuntimeSnapshot: FoundryRuntimeSnapshot | null = null
+let latestDownloadSnapshot: ModelDownloadSnapshot | null = null
 
 function ensureSubscriptions(): void {
   unsubscribeFromCatalog ??= window.localTextAssistant.models.onCatalogChanged((snapshot) => {
@@ -20,6 +23,10 @@ function ensureSubscriptions(): void {
   unsubscribeFromRuntime ??= window.localTextAssistant.models.onRuntimeChanged((snapshot) => {
     latestRuntimeSnapshot = snapshot
     useModelsStore.getState().replaceRuntimeSnapshot(snapshot)
+  })
+  unsubscribeFromDownload ??= window.localTextAssistant.models.onDownloadChanged((snapshot) => {
+    latestDownloadSnapshot = snapshot
+    useModelsStore.getState().replaceDownloadSnapshot(snapshot)
   })
 }
 
@@ -82,7 +89,8 @@ export function initializeModelsBridge(): Promise<void> {
   const operation = Promise.all([
     window.localTextAssistant.models.getCatalogSnapshot(),
     window.localTextAssistant.models.getRuntimeSnapshot(),
-  ]).then(([catalogSnapshot, runtimeSnapshot]) => {
+    window.localTextAssistant.models.getDownloadSnapshot(),
+  ]).then(([catalogSnapshot, runtimeSnapshot, downloadSnapshot]) => {
     if (version !== lifecycleVersion) {
       return
     }
@@ -90,6 +98,7 @@ export function initializeModelsBridge(): Promise<void> {
     const store = useModelsStore.getState()
     store.replaceCatalogSnapshot(latestCatalogSnapshot ?? catalogSnapshot)
     store.replaceRuntimeSnapshot(latestRuntimeSnapshot ?? runtimeSnapshot)
+    store.replaceDownloadSnapshot(latestDownloadSnapshot ?? downloadSnapshot)
 
     void refreshCatalogAndRestoreAppliedModel(version)
   })
@@ -107,9 +116,12 @@ export function disposeModelsBridge(): void {
   lifecycleVersion += 1
   unsubscribeFromCatalog?.()
   unsubscribeFromRuntime?.()
+  unsubscribeFromDownload?.()
   unsubscribeFromCatalog = null
   unsubscribeFromRuntime = null
+  unsubscribeFromDownload = null
   initializationPromise = null
   latestCatalogSnapshot = null
   latestRuntimeSnapshot = null
+  latestDownloadSnapshot = null
 }

@@ -1,6 +1,7 @@
 import type {
   FoundryRuntimeSnapshot,
   ModelCatalogSnapshot,
+  ModelDownloadSnapshot,
   ModelTarget,
 } from './models'
 import type {
@@ -32,11 +33,16 @@ export interface ModelsApi {
   refreshCatalog: () => Promise<ModelCatalogSnapshot>
   getCatalogSnapshot: () => Promise<ModelCatalogSnapshot>
   getRuntimeSnapshot: () => Promise<FoundryRuntimeSnapshot>
+  getDownloadSnapshot: () => Promise<ModelDownloadSnapshot>
   downloadModel: (target: ModelTarget) => Promise<void>
+  cancelDownload: () => Promise<void>
   loadModel: (target: ModelTarget) => Promise<void>
   unloadModel: () => Promise<void>
+  removeCachedModel: (target: ModelTarget) => Promise<void>
+  openStorageDirectory: () => Promise<void>
   onCatalogChanged: (listener: (snapshot: ModelCatalogSnapshot) => void) => () => void
   onRuntimeChanged: (listener: (snapshot: FoundryRuntimeSnapshot) => void) => () => void
+  onDownloadChanged: (listener: (snapshot: ModelDownloadSnapshot) => void) => () => void
 }
 
 export interface LocalTextAssistantApi {

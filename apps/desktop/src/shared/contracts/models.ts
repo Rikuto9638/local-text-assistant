@@ -35,6 +35,21 @@ export type ModelCatalogSnapshot = {
   error: string | null
 }
 
+export type ModelDownloadStatus =
+  | 'idle'
+  | 'preparing'
+  | 'downloading'
+  | 'completed'
+  | 'cancelled'
+  | 'error'
+
+export type ModelDownloadSnapshot = {
+  status: ModelDownloadStatus
+  target: ModelTarget | null
+  progress: number | null
+  error: string | null
+}
+
 export type FoundryRuntimeStatus = 'idle' | 'ready' | 'paused' | 'error'
 export type FoundryRuntimeOperation =
   | 'none'
@@ -42,6 +57,7 @@ export type FoundryRuntimeOperation =
   | 'downloading'
   | 'loading'
   | 'unloading'
+  | 'removing'
 
 export type FoundryRuntimeSnapshot = {
   status: FoundryRuntimeStatus

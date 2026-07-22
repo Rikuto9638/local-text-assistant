@@ -3,6 +3,7 @@ import {
   CircleAlert,
   Clipboard,
   Cpu,
+  Database,
   Download,
   FileInput,
   Gauge,
@@ -14,7 +15,7 @@ import {
   Sparkles,
   Type,
 } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SettingOperationStatus } from '@renderer/components/settings/setting-operation-status'
@@ -48,6 +49,8 @@ import {
 } from '@renderer/stores/settings-store'
 import type { ModelCatalogItem, ModelCatalogVariant } from '@shared/contracts/models'
 import type { AssistantFeature } from '@shared/contracts/settings'
+
+import { ModelManagerDialog } from '../components/model-manager-dialog'
 
 type Feature = {
   id: AssistantFeature
@@ -170,6 +173,7 @@ function FeatureToggle({
 
 export function HomePage(): React.JSX.Element {
   const { t } = useTranslation()
+  const [modelManagerOpen, setModelManagerOpen] = useState(false)
   const committedSettings = useSettingsStore((state) => state.committedSettings)
   const operations = useSettingsStore((state) => state.operations)
   const saveAssistantEnabled = useSettingsStore((state) => state.saveAssistantEnabled)
@@ -177,6 +181,7 @@ export function HomePage(): React.JSX.Element {
 
   const catalogSnapshot = useModelsStore((state) => state.catalogSnapshot)
   const runtimeSnapshot = useModelsStore((state) => state.runtimeSnapshot)
+  const downloadSnapshot = useModelsStore((state) => state.downloadSnapshot)
   const modelCommand = useModelsStore((state) => state.command)
   const refreshCatalog = useModelsStore((state) => state.refreshCatalog)
   const applyModel = useModelsStore((state) => state.applyModel)
@@ -294,6 +299,7 @@ export function HomePage(): React.JSX.Element {
   )
   const operationError =
     modelCommand.error ??
+    downloadSnapshot.error ??
     modelSelectionOperation.error ??
     runtimeSnapshot.error ??
     catalogSnapshot.error
@@ -316,11 +322,15 @@ export function HomePage(): React.JSX.Element {
       case 'preparing':
         return t('home.runtime.preparing')
       case 'downloading':
-        return t('home.runtime.downloading')
+        return downloadSnapshot.progress === null
+          ? t('home.runtime.downloading')
+          : `${t('home.runtime.downloading')} · ${Math.round(downloadSnapshot.progress)}%`
       case 'loading':
         return t('home.runtime.loading')
       case 'unloading':
         return t('home.runtime.unloading')
+      case 'removing':
+        return t('home.runtime.removing')
       default:
         if (runtimeSnapshot.activeInferenceCount > 0) {
           return t('home.runtime.inferenceActive', {
@@ -425,330 +435,341 @@ export function HomePage(): React.JSX.Element {
     if (!selectedModel || !variantId) {
       return
     }
-
     replaceDraftTarget({ modelId: selectedModel.modelId, variantId })
   }
 
   return (
-    <section className="space-y-6 md:space-y-7">
-      <div className="space-y-1.5">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground md:text-[28px]">
-            {t('home.title')}
-          </h1>
-          <Badge
-            variant="secondary"
-            className="border border-green-600/15 bg-green-600/10 px-2.5 py-1 text-[11px] text-green-700"
-          >
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-green-600" />
-            {t('home.running')}
-          </Badge>
+    <>
+      <section className="space-y-6 md:space-y-7">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground md:text-[28px]">
+              {t('home.title')}
+            </h1>
+            <Badge
+              variant="secondary"
+              className="border border-green-600/15 bg-green-600/10 px-2.5 py-1 text-[11px] text-green-700"
+            >
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-green-600" />
+              {t('home.running')}
+            </Badge>
+          </div>
+          <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
+            {t('home.description')}
+          </p>
         </div>
-        <p className="max-w-2xl text-sm leading-6 text-muted-foreground">{t('home.description')}</p>
-      </div>
 
-      <Card>
-        <CardContent className="flex flex-wrap items-center gap-4 @lg/main:flex-nowrap @lg/main:px-7">
-          <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <Sparkles aria-hidden="true" className="size-6" />
-          </div>
-          <div className="min-w-0 flex-1 space-y-1">
-            <h2 className="text-base font-semibold text-foreground">{t('home.assistant')}</h2>
-            <p className="text-sm leading-6 text-muted-foreground">
-              {t('home.assistantDescription')}
-            </p>
-          </div>
-          <div className="ml-auto flex shrink-0 flex-col items-end gap-1.5 pl-16 @lg/main:pl-0">
-            <div className="flex items-center gap-3">
-              <Switch
-                id="assistant-enabled"
-                checked={assistantEnabled}
-                disabled={assistantOperation.status === 'saving'}
-                onCheckedChange={(enabled: boolean) => {
-                  void saveAssistantEnabled(enabled).catch(() => undefined)
-                }}
-                aria-label={t('home.enableAssistant')}
-              />
-              <span className="w-7 text-xs font-semibold text-primary">
-                {t(assistantEnabled ? 'home.on' : 'home.off')}
-              </span>
+        <Card>
+          <CardContent className="flex flex-wrap items-center gap-4 @lg/main:flex-nowrap @lg/main:px-7">
+            <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+              <Sparkles aria-hidden="true" className="size-6" />
             </div>
-            <SettingOperationStatus
-              status={assistantOperation.status}
-              error={assistantOperation.error}
-              className="max-w-52"
-            />
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="font-semibold">{t('home.featureToggles.title')}</CardTitle>
-          <CardDescription className="text-xs">
-            {t('home.featureToggles.description')}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid grid-cols-1 gap-x-8 gap-y-1 @2xl/main:grid-cols-2">
-          {features.map((feature) => {
-            const operation = operations[featureOperationKey(feature.id)]
-
-            return (
-              <FeatureToggle
-                key={feature.id}
-                feature={feature}
-                enabled={committedSettings.assistant.features[feature.id]}
-                operation={operation}
-                onEnabledChange={(enabled) => {
-                  void saveFeatureEnabled(feature.id, enabled).catch(() => undefined)
-                }}
+            <div className="min-w-0 flex-1 space-y-1">
+              <h2 className="text-base font-semibold text-foreground">{t('home.assistant')}</h2>
+              <p className="text-sm leading-6 text-muted-foreground">
+                {t('home.assistantDescription')}
+              </p>
+            </div>
+            <div className="ml-auto flex shrink-0 flex-col items-end gap-1.5 pl-16 @lg/main:pl-0">
+              <div className="flex items-center gap-3">
+                <Switch
+                  id="assistant-enabled"
+                  checked={assistantEnabled}
+                  disabled={assistantOperation.status === 'saving'}
+                  onCheckedChange={(enabled: boolean) => {
+                    void saveAssistantEnabled(enabled).catch(() => undefined)
+                  }}
+                  aria-label={t('home.enableAssistant')}
+                />
+                <span className="w-7 text-xs font-semibold text-primary">
+                  {t(assistantEnabled ? 'home.on' : 'home.off')}
+                </span>
+              </div>
+              <SettingOperationStatus
+                status={assistantOperation.status}
+                error={assistantOperation.error}
+                className="max-w-52"
               />
-            )
-          })}
-        </CardContent>
-      </Card>
+            </div>
+          </CardContent>
+        </Card>
 
-      <div className="grid grid-cols-1 gap-4 @4xl/main:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <Card>
           <CardHeader>
-            <div className="flex items-center gap-2.5">
-              <div className="flex size-9 items-center justify-center rounded-xl bg-green-600/10 text-green-600">
-                <Gauge aria-hidden="true" className="size-[18px]" />
-              </div>
-              <div>
-                <CardTitle className="font-semibold">{t('home.runtime.title')}</CardTitle>
-                <CardDescription className="mt-0.5 text-xs">
-                  {t('home.runtime.description')}
-                </CardDescription>
-              </div>
-            </div>
+            <CardTitle className="font-semibold">{t('home.featureToggles.title')}</CardTitle>
+            <CardDescription className="text-xs">
+              {t('home.featureToggles.description')}
+            </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-1">
-            {runtimeStatus.map((status, index) => {
-              const Icon = status.icon
-
+          <CardContent className="grid grid-cols-1 gap-x-8 gap-y-1 @2xl/main:grid-cols-2">
+            {features.map((feature) => {
+              const operation = operations[featureOperationKey(feature.id)]
               return (
-                <div key={status.label}>
-                  {index > 0 && <Separator className="my-1 bg-border/65" />}
-                  <div className="flex min-w-0 items-center gap-3 py-2.5">
-                    <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 flex-1 text-xs text-muted-foreground">
-                      {status.label}
-                    </span>
-                    <span className="truncate text-right text-xs font-semibold text-foreground">
-                      {status.value}
-                    </span>
-                  </div>
-                </div>
+                <FeatureToggle
+                  key={feature.id}
+                  feature={feature}
+                  enabled={committedSettings.assistant.features[feature.id]}
+                  operation={operation}
+                  onEnabledChange={(enabled) => {
+                    void saveFeatureEnabled(feature.id, enabled).catch(() => undefined)
+                  }}
+                />
               )
             })}
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <Cpu aria-hidden="true" className="size-[18px]" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <CardTitle className="font-semibold">{t('home.model.title')}</CardTitle>
-                <CardDescription className="mt-0.5 text-xs">
-                  {t('home.model.description')}
-                </CardDescription>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={controlsDisabled}
-                onClick={() => {
-                  clearCommandError()
-                  void refreshCatalog().catch(() => undefined)
-                }}
-              >
-                <RefreshCw
-                  aria-hidden="true"
-                  className={cn('size-3.5', isCatalogRefreshing && 'animate-spin')}
-                />
-                {t('home.model.refresh')}
-              </Button>
-            </div>
-          </CardHeader>
-
-          <CardContent className="space-y-5">
-            <div className="grid grid-cols-1 gap-4 @xl/main:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="model-select" className="text-xs">
-                  {t('home.model.modelLabel')}
-                </Label>
-                <Select
-                  value={draftTarget?.modelId ?? null}
-                  disabled={controlsDisabled || catalogSnapshot.models.length === 0}
-                  onValueChange={handleModelChange}
-                >
-                  <SelectTrigger id="model-select" className="w-full">
-                    <SelectValue placeholder={t('home.model.selectModelPlaceholder')} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {catalogSnapshot.models.map((model) => (
-                      <SelectItem key={model.modelId} value={model.modelId}>
-                        <span className="min-w-0">
-                          <span className="block truncate">{model.displayName}</span>
-                          {model.publisher && (
-                            <span className="block truncate text-[11px] text-muted-foreground">
-                              {model.publisher}
-                            </span>
-                          )}
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="variant-select" className="text-xs">
-                  {t('home.model.variantLabel')}
-                </Label>
-                <Select
-                  value={draftTarget?.variantId ?? null}
-                  disabled={controlsDisabled || !selectedModel || selectedModel.variants.length === 0}
-                  onValueChange={handleVariantChange}
-                >
-                  <SelectTrigger id="variant-select" className="w-full">
-                    <SelectValue placeholder={t('home.model.selectVariantPlaceholder')} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {selectedModel?.variants.map((variant) => (
-                      <SelectItem key={variant.variantId} value={variant.variantId}>
-                        <span className="flex min-w-0 flex-1 items-center gap-2">
-                          <span className="truncate">{variant.displayName}</span>
-                          {variant.cached && (
-                            <span className="ml-auto text-[10px] font-medium text-green-700">
-                              {t('home.model.cached')}
-                            </span>
-                          )}
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div
-              className={cn(
-                'rounded-lg border bg-muted/60 p-3.5',
-                operationError && 'border-destructive/35 bg-destructive/5',
-              )}
-            >
-              <div className="flex items-start gap-3">
-                <span
-                  className={cn(
-                    'mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary',
-                    operationError && 'bg-destructive/10 text-destructive',
-                  )}
-                >
-                  {operationError ? (
-                    <CircleAlert aria-hidden="true" className="size-3.5" />
-                  ) : controlsDisabled ? (
-                    <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
-                  ) : selectedVariant?.cached ? (
-                    <Sparkles aria-hidden="true" className="size-3.5" />
-                  ) : (
-                    <Download aria-hidden="true" className="size-3.5" />
-                  )}
-                </span>
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold text-foreground">
-                      {modelReadinessTitle}
-                    </span>
-                    {selectedVariant && (
-                      <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
-                        {selectedVariant.cached
-                          ? t('home.model.cached')
-                          : t('home.model.notCached')}
-                      </Badge>
-                    )}
-                    {isSelectedLoaded && (
-                      <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
-                        {t('home.model.loaded')}
-                      </Badge>
-                    )}
-                  </div>
-                  {operationError ? (
-                    <p className="break-words text-[11px] leading-5 text-destructive">
-                      {operationError}
-                    </p>
-                  ) : selectedVariant ? (
-                    <p className="text-[11px] leading-5 text-muted-foreground">
-                      {formatVariantMetadata(selectedVariant) || t('home.model.metadataUnavailable')}
-                    </p>
-                  ) : (
-                    <p className="text-[11px] leading-5 text-muted-foreground">
-                      {catalogSnapshot.models.length === 0
-                        ? t('home.model.catalogEmpty')
-                        : t('home.model.selectModelHelp')}
-                    </p>
-                  )}
+        <div className="grid grid-cols-1 gap-4 @4xl/main:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+          <Card>
+            <CardHeader>
+              <div className="flex items-center gap-2.5">
+                <div className="flex size-9 items-center justify-center rounded-xl bg-green-600/10 text-green-600">
+                  <Gauge aria-hidden="true" className="size-[18px]" />
+                </div>
+                <div>
+                  <CardTitle className="font-semibold">{t('home.runtime.title')}</CardTitle>
+                  <CardDescription className="mt-0.5 text-xs">
+                    {t('home.runtime.description')}
+                  </CardDescription>
                 </div>
               </div>
-            </div>
-          </CardContent>
+            </CardHeader>
+            <CardContent className="space-y-1">
+              {runtimeStatus.map((status, index) => {
+                const Icon = status.icon
+                return (
+                  <div key={status.label}>
+                    {index > 0 && <Separator className="my-1 bg-border/65" />}
+                    <div className="flex min-w-0 items-center gap-3 py-2.5">
+                      <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                      <span className="min-w-0 flex-1 text-xs text-muted-foreground">
+                        {status.label}
+                      </span>
+                      <span className="truncate text-right text-xs font-semibold text-foreground">
+                        {status.value}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </CardContent>
+          </Card>
 
-          <CardFooter className="flex flex-wrap items-center justify-end gap-2 border-t">
-            <div className="mr-auto">
-              <SettingOperationStatus
-                status={modelSelectionOperation.status}
-                error={modelSelectionOperation.error}
-                className="max-w-52"
-              />
-            </div>
-            {runtimeSnapshot.loadedModelId && (
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <Cpu aria-hidden="true" className="size-[18px]" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <CardTitle className="font-semibold">{t('home.model.title')}</CardTitle>
+                  <CardDescription className="mt-0.5 text-xs">
+                    {t('home.model.description')}
+                  </CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={controlsDisabled}
+                  onClick={() => {
+                    clearCommandError()
+                    void refreshCatalog().catch(() => undefined)
+                  }}
+                >
+                  <RefreshCw
+                    aria-hidden="true"
+                    className={cn('size-3.5', isCatalogRefreshing && 'animate-spin')}
+                  />
+                  {t('home.model.refresh')}
+                </Button>
+              </div>
+            </CardHeader>
+
+            <CardContent className="space-y-5">
+              <div className="grid grid-cols-1 gap-4 @xl/main:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="model-select" className="text-xs">
+                    {t('home.model.modelLabel')}
+                  </Label>
+                  <Select
+                    value={draftTarget?.modelId ?? null}
+                    disabled={controlsDisabled || catalogSnapshot.models.length === 0}
+                    onValueChange={handleModelChange}
+                  >
+                    <SelectTrigger id="model-select" className="w-full">
+                      <SelectValue placeholder={t('home.model.selectModelPlaceholder')} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {catalogSnapshot.models.map((model) => (
+                        <SelectItem key={model.modelId} value={model.modelId}>
+                          <span className="min-w-0">
+                            <span className="block truncate">{model.displayName}</span>
+                            {model.publisher && (
+                              <span className="block truncate text-[11px] text-muted-foreground">
+                                {model.publisher}
+                              </span>
+                            )}
+                          </span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="variant-select" className="text-xs">
+                    {t('home.model.variantLabel')}
+                  </Label>
+                  <Select
+                    value={draftTarget?.variantId ?? null}
+                    disabled={controlsDisabled || !selectedModel || selectedModel.variants.length === 0}
+                    onValueChange={handleVariantChange}
+                  >
+                    <SelectTrigger id="variant-select" className="w-full">
+                      <SelectValue placeholder={t('home.model.selectVariantPlaceholder')} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {selectedModel?.variants.map((variant) => (
+                        <SelectItem key={variant.variantId} value={variant.variantId}>
+                          <span className="flex min-w-0 flex-1 items-center gap-2">
+                            <span className="truncate">{variant.displayName}</span>
+                            {variant.cached && (
+                              <span className="ml-auto text-[10px] font-medium text-green-700">
+                                {t('home.model.cached')}
+                              </span>
+                            )}
+                          </span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div
+                className={cn(
+                  'rounded-lg border bg-muted/60 p-3.5',
+                  operationError && 'border-destructive/35 bg-destructive/5',
+                )}
+              >
+                <div className="flex items-start gap-3">
+                  <span
+                    className={cn(
+                      'mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary',
+                      operationError && 'bg-destructive/10 text-destructive',
+                    )}
+                  >
+                    {operationError ? (
+                      <CircleAlert aria-hidden="true" className="size-3.5" />
+                    ) : controlsDisabled ? (
+                      <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
+                    ) : selectedVariant?.cached ? (
+                      <Sparkles aria-hidden="true" className="size-3.5" />
+                    ) : (
+                      <Download aria-hidden="true" className="size-3.5" />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold text-foreground">
+                        {modelReadinessTitle}
+                      </span>
+                      {selectedVariant && (
+                        <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
+                          {selectedVariant.cached
+                            ? t('home.model.cached')
+                            : t('home.model.notCached')}
+                        </Badge>
+                      )}
+                      {isSelectedLoaded && (
+                        <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
+                          {t('home.model.loaded')}
+                        </Badge>
+                      )}
+                    </div>
+                    {operationError ? (
+                      <p className="break-words text-[11px] leading-5 text-destructive">
+                        {operationError}
+                      </p>
+                    ) : selectedVariant ? (
+                      <p className="text-[11px] leading-5 text-muted-foreground">
+                        {formatVariantMetadata(selectedVariant) || t('home.model.metadataUnavailable')}
+                      </p>
+                    ) : (
+                      <p className="text-[11px] leading-5 text-muted-foreground">
+                        {catalogSnapshot.models.length === 0
+                          ? t('home.model.catalogEmpty')
+                          : t('home.model.selectModelHelp')}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+
+            <CardFooter className="flex flex-wrap items-center justify-end gap-2 border-t">
               <Button
                 type="button"
                 variant="outline"
-                disabled={controlsDisabled}
+                onClick={() => setModelManagerOpen(true)}
+              >
+                <Database aria-hidden="true" className="size-4" />
+                {t('home.model.manageModels')}
+              </Button>
+              <div className="mr-auto">
+                <SettingOperationStatus
+                  status={modelSelectionOperation.status}
+                  error={modelSelectionOperation.error}
+                  className="max-w-52"
+                />
+              </div>
+              {runtimeSnapshot.loadedModelId && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={controlsDisabled}
+                  onClick={() => {
+                    clearCommandError()
+                    void unloadCurrentModel().catch(() => undefined)
+                  }}
+                >
+                  {modelCommand.status === 'running' && modelCommand.action === 'unload' ? (
+                    <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+                  ) : (
+                    <Power aria-hidden="true" className="size-4" />
+                  )}
+                  {t('home.model.unload')}
+                </Button>
+              )}
+              <Button
+                type="button"
+                disabled={
+                  controlsDisabled ||
+                  !draftTarget ||
+                  !selectedModel ||
+                  !selectedVariant ||
+                  (isSelectedLoaded && isSelectedApplied)
+                }
                 onClick={() => {
+                  if (!draftTarget) {
+                    return
+                  }
                   clearCommandError()
-                  void unloadCurrentModel().catch(() => undefined)
+                  void applyModel(draftTarget).catch(() => undefined)
                 }}
               >
-                {modelCommand.status === 'running' && modelCommand.action === 'unload' ? (
+                {modelCommand.status === 'running' && modelCommand.action === 'apply' && (
                   <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-                ) : (
-                  <Power aria-hidden="true" className="size-4" />
                 )}
-                {t('home.model.unload')}
+                {applyButtonLabel}
               </Button>
-            )}
-            <Button
-              type="button"
-              disabled={
-                controlsDisabled ||
-                !draftTarget ||
-                !selectedModel ||
-                !selectedVariant ||
-                (isSelectedLoaded && isSelectedApplied)
-              }
-              onClick={() => {
-                if (!draftTarget) {
-                  return
-                }
-                clearCommandError()
-                void applyModel(draftTarget).catch(() => undefined)
-              }}
-            >
-              {modelCommand.status === 'running' && modelCommand.action === 'apply' && (
-                <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-              )}
-              {applyButtonLabel}
-            </Button>
-          </CardFooter>
-        </Card>
-      </div>
-    </section>
+            </CardFooter>
+          </Card>
+        </div>
+      </section>
+
+      <ModelManagerDialog open={modelManagerOpen} onOpenChange={setModelManagerOpen} />
+    </>
   )
 }

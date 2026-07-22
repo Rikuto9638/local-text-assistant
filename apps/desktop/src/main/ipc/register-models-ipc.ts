@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { ipcMain, shell } from 'electron'
 import { getFoundryService } from '@main/foundry/instance'
 import { ipcChannels } from '@shared/ipc/channels'
 import { z } from 'zod'
@@ -18,6 +18,9 @@ export function registerModelsIpc(): void {
   foundryService.subscribeRuntime((snapshot) => {
     broadcastToRendererWindows(ipcChannels.models.runtime.changed, snapshot)
   })
+  foundryService.subscribeDownload((snapshot) => {
+    broadcastToRendererWindows(ipcChannels.models.downloadState.changed, snapshot)
+  })
 
   ipcMain.handle(ipcChannels.models.catalog.refresh, () => foundryService.refreshCatalog())
   ipcMain.handle(ipcChannels.models.catalog.getSnapshot, () =>
@@ -26,11 +29,25 @@ export function registerModelsIpc(): void {
   ipcMain.handle(ipcChannels.models.runtime.getSnapshot, () =>
     foundryService.getRuntimeSnapshot(),
   )
+  ipcMain.handle(ipcChannels.models.downloadState.getSnapshot, () =>
+    foundryService.getDownloadSnapshot(),
+  )
   ipcMain.handle(ipcChannels.models.download, (_event, input: unknown) =>
     foundryService.downloadModel(modelTargetSchema.parse(input)),
   )
+  ipcMain.handle(ipcChannels.models.cancelDownload, () => foundryService.cancelDownload())
   ipcMain.handle(ipcChannels.models.load, (_event, input: unknown) =>
     foundryService.loadModel(modelTargetSchema.parse(input)),
   )
   ipcMain.handle(ipcChannels.models.unload, () => foundryService.unloadModel())
+  ipcMain.handle(ipcChannels.models.removeCached, (_event, input: unknown) =>
+    foundryService.removeCachedModel(modelTargetSchema.parse(input)),
+  )
+  ipcMain.handle(ipcChannels.models.openStorageDirectory, async () => {
+    const directory = foundryService.getRuntimeSnapshot().storageDirectory
+    const error = await shell.openPath(directory)
+    if (error) {
+      throw new Error(error)
+    }
+  })
 }

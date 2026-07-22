@@ -5,6 +5,7 @@ import type {
   ModelCatalogItem,
   ModelCatalogSnapshot,
   ModelCatalogVariant,
+  ModelDownloadSnapshot,
   ModelTarget,
 } from '@shared/contracts/models'
 import {
@@ -42,6 +43,13 @@ function cloneRuntimeSnapshot(snapshot: FoundryRuntimeSnapshot): FoundryRuntimeS
   return { ...snapshot }
 }
 
+function cloneDownloadSnapshot(snapshot: ModelDownloadSnapshot): ModelDownloadSnapshot {
+  return {
+    ...snapshot,
+    target: snapshot.target ? { ...snapshot.target } : null,
+  }
+}
+
 function normalizeTarget(target: ModelTarget): ModelTarget {
   const modelId = target.modelId.trim()
   const variantId = target.variantId?.trim() || null
@@ -51,6 +59,10 @@ function normalizeTarget(target: ModelTarget): ModelTarget {
   }
 
   return { modelId, variantId }
+}
+
+function targetsMatch(left: ModelTarget | null, right: ModelTarget): boolean {
+  return left?.modelId === right.modelId && left.variantId === right.variantId
 }
 
 function uniqueVariants(model: IModel): IModel[] {
@@ -72,9 +84,12 @@ export class FoundryService {
   private loadedModel: IModel | null = null
   private operationQueue: Promise<void> = Promise.resolve()
   private refreshPromise: Promise<ModelCatalogSnapshot> | null = null
+  private downloadPromise: Promise<void> | null = null
+  private activeDownloadController: AbortController | null = null
   private idleWaiters = new Set<() => void>()
   private catalogListeners = new Set<SnapshotListener<ModelCatalogSnapshot>>()
   private runtimeListeners = new Set<SnapshotListener<FoundryRuntimeSnapshot>>()
+  private downloadListeners = new Set<SnapshotListener<ModelDownloadSnapshot>>()
 
   private catalogSnapshot: ModelCatalogSnapshot = {
     status: 'idle',
@@ -84,6 +99,12 @@ export class FoundryService {
   }
 
   private runtimeSnapshot: FoundryRuntimeSnapshot
+  private downloadSnapshot: ModelDownloadSnapshot = {
+    status: 'idle',
+    target: null,
+    progress: null,
+    error: null,
+  }
 
   constructor(private readonly storageDirectory: string) {
     if (!storageDirectory.trim() || !path.isAbsolute(storageDirectory)) {
@@ -110,6 +131,10 @@ export class FoundryService {
     return cloneRuntimeSnapshot(this.runtimeSnapshot)
   }
 
+  getDownloadSnapshot(): ModelDownloadSnapshot {
+    return cloneDownloadSnapshot(this.downloadSnapshot)
+  }
+
   subscribeCatalog(listener: SnapshotListener<ModelCatalogSnapshot>): () => void {
     this.catalogListeners.add(listener)
     return () => this.catalogListeners.delete(listener)
@@ -118,6 +143,11 @@ export class FoundryService {
   subscribeRuntime(listener: SnapshotListener<FoundryRuntimeSnapshot>): () => void {
     this.runtimeListeners.add(listener)
     return () => this.runtimeListeners.delete(listener)
+  }
+
+  subscribeDownload(listener: SnapshotListener<ModelDownloadSnapshot>): () => void {
+    this.downloadListeners.add(listener)
+    return () => this.downloadListeners.delete(listener)
   }
 
   refreshCatalog(): Promise<ModelCatalogSnapshot> {
@@ -153,8 +183,20 @@ export class FoundryService {
 
   downloadModel(target: ModelTarget): Promise<void> {
     const normalizedTarget = normalizeTarget(target)
+    if (this.downloadPromise) {
+      return Promise.reject(new Error('A model download is already in progress.'))
+    }
 
-    return this.enqueue(async () => {
+    const controller = new AbortController()
+    this.activeDownloadController = controller
+    this.setDownloadSnapshot({
+      status: 'preparing',
+      target: normalizedTarget,
+      progress: null,
+      error: null,
+    })
+
+    const operation = this.enqueue(async () => {
       this.patchRuntime({
         status: this.getRestingStatus(),
         operation: 'preparing',
@@ -167,14 +209,76 @@ export class FoundryService {
         const model = await this.resolveTarget(manager, normalizedTarget, false)
 
         this.patchRuntime({ operation: 'downloading' })
-        await model.download()
-        this.patchRuntime({ status: this.getRestingStatus(), operation: 'none' })
+        this.setDownloadSnapshot({
+          status: 'downloading',
+          target: normalizedTarget,
+          progress: 0,
+          error: null,
+        })
+        await model.download(
+          (progress) => {
+            if (!Number.isFinite(progress)) {
+              return
+            }
+            this.setDownloadSnapshot({
+              status: 'downloading',
+              target: normalizedTarget,
+              progress: Math.min(100, Math.max(0, progress)),
+              error: null,
+            })
+          },
+          controller.signal,
+        )
+
+        this.patchRuntime({ status: this.getRestingStatus(), operation: 'none', error: null })
+        this.setDownloadSnapshot({
+          status: 'completed',
+          target: normalizedTarget,
+          progress: 100,
+          error: null,
+        })
         this.setCatalogSnapshot(await this.collectCatalogSnapshot(manager))
       } catch (error) {
+        if (controller.signal.aborted) {
+          this.patchRuntime({ status: this.getRestingStatus(), operation: 'none', error: null })
+          this.setDownloadSnapshot({
+            status: 'cancelled',
+            target: normalizedTarget,
+            progress: this.downloadSnapshot.progress,
+            error: null,
+          })
+          if (this.manager) {
+            this.setCatalogSnapshot(await this.collectCatalogSnapshot(this.manager))
+          }
+          return
+        }
+
+        const message = getErrorMessage(error)
+        this.setDownloadSnapshot({
+          status: 'error',
+          target: normalizedTarget,
+          progress: this.downloadSnapshot.progress,
+          error: message,
+        })
         this.setRuntimeError(error)
         throw error
       }
     })
+
+    const wrappedOperation = operation.finally(() => {
+      if (this.activeDownloadController === controller) {
+        this.activeDownloadController = null
+      }
+      if (this.downloadPromise === wrappedOperation) {
+        this.downloadPromise = null
+      }
+    })
+    this.downloadPromise = wrappedOperation
+    return wrappedOperation
+  }
+
+  cancelDownload(): void {
+    this.activeDownloadController?.abort()
   }
 
   loadModel(target: ModelTarget): Promise<void> {
@@ -256,6 +360,42 @@ export class FoundryService {
         }
       } catch (error) {
         this.patchRuntime({ acceptingInference })
+        this.setRuntimeError(error)
+        throw error
+      }
+    })
+  }
+
+  removeCachedModel(target: ModelTarget): Promise<void> {
+    const normalizedTarget = normalizeTarget(target)
+    if (this.downloadPromise || this.runtimeSnapshot.operation !== 'none') {
+      return Promise.reject(new Error('The model cache cannot be changed during another operation.'))
+    }
+    if (
+      this.runtimeSnapshot.loadedModelId === normalizedTarget.modelId &&
+      (normalizedTarget.variantId === null ||
+        this.runtimeSnapshot.loadedVariantId === normalizedTarget.variantId)
+    ) {
+      return Promise.reject(new Error('Unload the model before removing it from the cache.'))
+    }
+
+    return this.enqueue(async () => {
+      this.patchRuntime({ operation: 'removing', error: null })
+
+      try {
+        const manager = await this.ensureManager()
+        const model = await this.resolveTarget(manager, normalizedTarget, true)
+        if (await model.isLoaded()) {
+          throw new Error('Unload the model before removing it from the cache.')
+        }
+        if (targetsMatch(this.downloadSnapshot.target, normalizedTarget) && this.downloadPromise) {
+          throw new Error('Cancel the model download before removing it from the cache.')
+        }
+
+        model.removeFromCache()
+        this.patchRuntime({ status: this.getRestingStatus(), operation: 'none', error: null })
+        this.setCatalogSnapshot(await this.collectCatalogSnapshot(manager))
+      } catch (error) {
         this.setRuntimeError(error)
         throw error
       }
@@ -516,6 +656,18 @@ export class FoundryService {
         listener(safeSnapshot)
       } catch (error) {
         console.error('Foundry runtime listener failed.', error)
+      }
+    }
+  }
+
+  private setDownloadSnapshot(snapshot: ModelDownloadSnapshot): void {
+    this.downloadSnapshot = cloneDownloadSnapshot(snapshot)
+    const safeSnapshot = this.getDownloadSnapshot()
+    for (const listener of this.downloadListeners) {
+      try {
+        listener(safeSnapshot)
+      } catch (error) {
+        console.error('Foundry download listener failed.', error)
       }
     }
   }
