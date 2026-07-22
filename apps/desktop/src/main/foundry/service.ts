@@ -15,7 +15,6 @@ import {
   FoundryModelNotCachedError,
   FoundryModelNotLoadedError,
 } from './errors'
-import { ensureFoundryLocalCore } from './native-runtime'
 import { normalizePrompt } from './prompt'
 
 type SnapshotListener<T> = (snapshot: T) => void
@@ -106,15 +105,21 @@ export class FoundryService {
     error: null,
   }
 
-  constructor(private readonly storageDirectory: string) {
-    if (!storageDirectory.trim() || !path.isAbsolute(storageDirectory)) {
-      throw new FoundryConfigurationError('The model storage directory must be an absolute path.')
+  constructor(private readonly appDataDirectory: string) {
+    if (!appDataDirectory.trim() || !path.isAbsolute(appDataDirectory)) {
+      throw new FoundryConfigurationError('The Foundry data directory must be an absolute path.')
     }
 
     this.runtimeSnapshot = {
       status: 'idle',
       operation: 'none',
-      storageDirectory,
+      executionProviderStatus: 'idle',
+      executionProviderName: null,
+      executionProviderIndex: null,
+      executionProviderTotal: null,
+      executionProviderProgress: null,
+      executionProviderError: null,
+      appDataDirectory,
       loadedModelId: null,
       loadedVariantId: null,
       activeInferenceCount: 0,
@@ -148,6 +153,13 @@ export class FoundryService {
   subscribeDownload(listener: SnapshotListener<ModelDownloadSnapshot>): () => void {
     this.downloadListeners.add(listener)
     return () => this.downloadListeners.delete(listener)
+  }
+
+  prepareExecutionProviders(): Promise<void> {
+    return this.enqueue(async () => {
+      const manager = await this.ensureManager()
+      await this.ensureExecutionProviders(manager)
+    })
   }
 
   refreshCatalog(): Promise<ModelCatalogSnapshot> {
@@ -215,20 +227,17 @@ export class FoundryService {
           progress: 0,
           error: null,
         })
-        await model.download(
-          (progress) => {
-            if (!Number.isFinite(progress)) {
-              return
-            }
-            this.setDownloadSnapshot({
-              status: 'downloading',
-              target: normalizedTarget,
-              progress: Math.min(100, Math.max(0, progress)),
-              error: null,
-            })
-          },
-          controller.signal,
-        )
+        await model.download((progress) => {
+          if (!Number.isFinite(progress)) {
+            return
+          }
+          this.setDownloadSnapshot({
+            status: 'downloading',
+            target: normalizedTarget,
+            progress: Math.min(100, Math.max(0, progress)),
+            error: null,
+          })
+        }, controller.signal)
 
         this.patchRuntime({ status: this.getRestingStatus(), operation: 'none', error: null })
         this.setDownloadSnapshot({
@@ -369,7 +378,9 @@ export class FoundryService {
   removeCachedModel(target: ModelTarget): Promise<void> {
     const normalizedTarget = normalizeTarget(target)
     if (this.downloadPromise || this.runtimeSnapshot.operation !== 'none') {
-      return Promise.reject(new Error('The model cache cannot be changed during another operation.'))
+      return Promise.reject(
+        new Error('The model cache cannot be changed during another operation.'),
+      )
     }
     if (
       this.runtimeSnapshot.loadedModelId === normalizedTarget.modelId &&
@@ -483,11 +494,12 @@ export class FoundryService {
     }
 
     const operation = Promise.resolve().then(async () => {
+      const foundryDataDirectory = path.join(this.appDataDirectory, 'foundry')
       const manager = await FoundryLocalManager.createAsync({
         appName: 'local-text-assistant',
+        appDataDir: foundryDataDirectory,
         logLevel: 'info',
-        libraryPath: ensureFoundryLocalCore(),
-        modelCacheDir: this.storageDirectory,
+        modelCacheDir: path.join(foundryDataDirectory, 'cache', 'models'),
       })
       this.manager = manager
       return manager
@@ -511,11 +523,60 @@ export class FoundryService {
       return this.executionProvidersPromise
     }
 
+    const executionProviderTotal = manager.discoverEps().length
+    let executionProviderIndex = 0
+    let currentExecutionProvider: string | null = null
+    let previousProgress: number | null = null
+
+    this.patchRuntime({
+      executionProviderStatus: 'preparing',
+      executionProviderName: null,
+      executionProviderIndex: null,
+      executionProviderTotal,
+      executionProviderProgress: null,
+      executionProviderError: null,
+    })
+
     const executionProvidersPromise = manager
-      .downloadAndRegisterEps()
-      .then(() => undefined)
+      .downloadAndRegisterEps((epName, percent) => {
+        if (
+          epName !== currentExecutionProvider ||
+          (previousProgress !== null && percent < previousProgress)
+        ) {
+          executionProviderIndex += 1
+          currentExecutionProvider = epName
+        }
+        previousProgress = percent
+
+        this.patchRuntime({
+          executionProviderStatus: 'downloading',
+          executionProviderName: epName,
+          executionProviderIndex,
+          executionProviderTotal,
+          executionProviderProgress: percent,
+          executionProviderError: null,
+        })
+      })
+      .then(() => {
+        this.patchRuntime({
+          executionProviderStatus: 'ready',
+          executionProviderName: null,
+          executionProviderIndex: null,
+          executionProviderTotal,
+          executionProviderProgress: null,
+          executionProviderError: null,
+        })
+      })
       .catch((error) => {
         this.executionProvidersPromise = null
+        this.patchRuntime({
+          executionProviderStatus: 'error',
+          executionProviderName: null,
+          executionProviderIndex: null,
+          executionProviderTotal,
+          executionProviderProgress: null,
+          executionProviderError: getErrorMessage(error),
+        })
         throw error
       })
     this.executionProvidersPromise = executionProvidersPromise
@@ -571,7 +632,7 @@ export class FoundryService {
     return {
       modelId: model.alias,
       alias: model.alias,
-      displayName: info.displayName ?? info.name ?? model.alias,
+      displayName: model.alias,
       publisher: info.publisher ?? null,
       task: info.task ?? null,
       variants,

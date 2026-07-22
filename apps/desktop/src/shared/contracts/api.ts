@@ -4,12 +4,7 @@ import type {
   ModelDownloadSnapshot,
   ModelTarget,
 } from './models'
-import type {
-  AppLanguage,
-  AssistantFeature,
-  ModelSelection,
-  PersistedSettings,
-} from './settings'
+import type { AppLanguage, AssistantFeature, ModelSelection, PersistedSettings } from './settings'
 
 export type AppBootstrapSnapshot = {
   settings: PersistedSettings
@@ -19,17 +14,13 @@ export interface SettingsApi {
   getSnapshot: () => Promise<PersistedSettings>
   setLanguage: (language: AppLanguage) => Promise<PersistedSettings>
   setAssistantEnabled: (enabled: boolean) => Promise<PersistedSettings>
-  setFeatureEnabled: (
-    feature: AssistantFeature,
-    enabled: boolean,
-  ) => Promise<PersistedSettings>
+  setFeatureEnabled: (feature: AssistantFeature, enabled: boolean) => Promise<PersistedSettings>
   setModelSelection: (selection: ModelSelection) => Promise<PersistedSettings>
-  setModelStorageDirectory: (directory: string) => Promise<PersistedSettings>
-  selectModelDirectory: () => Promise<string | null>
   onChanged: (listener: (settings: PersistedSettings) => void) => () => void
 }
 
 export interface ModelsApi {
+  prepareExecutionProviders: () => Promise<void>
   refreshCatalog: () => Promise<ModelCatalogSnapshot>
   getCatalogSnapshot: () => Promise<ModelCatalogSnapshot>
   getRuntimeSnapshot: () => Promise<FoundryRuntimeSnapshot>
@@ -39,7 +30,7 @@ export interface ModelsApi {
   loadModel: (target: ModelTarget) => Promise<void>
   unloadModel: () => Promise<void>
   removeCachedModel: (target: ModelTarget) => Promise<void>
-  openStorageDirectory: () => Promise<void>
+  openAppDataDirectory: () => Promise<void>
   onCatalogChanged: (listener: (snapshot: ModelCatalogSnapshot) => void) => () => void
   onRuntimeChanged: (listener: (snapshot: FoundryRuntimeSnapshot) => void) => () => void
   onDownloadChanged: (listener: (snapshot: ModelDownloadSnapshot) => void) => () => void

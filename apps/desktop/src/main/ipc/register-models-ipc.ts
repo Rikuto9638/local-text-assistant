@@ -22,13 +22,12 @@ export function registerModelsIpc(): void {
     broadcastToRendererWindows(ipcChannels.models.downloadState.changed, snapshot)
   })
 
+  ipcMain.handle(ipcChannels.models.executionProviders.prepare, () =>
+    foundryService.prepareExecutionProviders(),
+  )
   ipcMain.handle(ipcChannels.models.catalog.refresh, () => foundryService.refreshCatalog())
-  ipcMain.handle(ipcChannels.models.catalog.getSnapshot, () =>
-    foundryService.getCatalogSnapshot(),
-  )
-  ipcMain.handle(ipcChannels.models.runtime.getSnapshot, () =>
-    foundryService.getRuntimeSnapshot(),
-  )
+  ipcMain.handle(ipcChannels.models.catalog.getSnapshot, () => foundryService.getCatalogSnapshot())
+  ipcMain.handle(ipcChannels.models.runtime.getSnapshot, () => foundryService.getRuntimeSnapshot())
   ipcMain.handle(ipcChannels.models.downloadState.getSnapshot, () =>
     foundryService.getDownloadSnapshot(),
   )
@@ -43,8 +42,8 @@ export function registerModelsIpc(): void {
   ipcMain.handle(ipcChannels.models.removeCached, (_event, input: unknown) =>
     foundryService.removeCachedModel(modelTargetSchema.parse(input)),
   )
-  ipcMain.handle(ipcChannels.models.openStorageDirectory, async () => {
-    const directory = foundryService.getRuntimeSnapshot().storageDirectory
+  ipcMain.handle(ipcChannels.models.openAppDataDirectory, async () => {
+    const directory = foundryService.getRuntimeSnapshot().appDataDirectory
     const error = await shell.openPath(directory)
     if (error) {
       throw new Error(error)

@@ -9,11 +9,12 @@ export const ipcChannels = {
     setAssistantEnabled: 'settings:set-assistant-enabled',
     setFeatureEnabled: 'settings:set-feature-enabled',
     setModelSelection: 'settings:set-model-selection',
-    setModelStorageDirectory: 'settings:set-model-storage-directory',
-    selectModelDirectory: 'settings:select-model-directory',
     changed: 'settings:changed',
   },
   models: {
+    executionProviders: {
+      prepare: 'models:execution-providers:prepare',
+    },
     catalog: {
       refresh: 'models:catalog:refresh',
       getSnapshot: 'models:catalog:get-snapshot',
@@ -32,7 +33,7 @@ export const ipcChannels = {
     load: 'models:load',
     unload: 'models:unload',
     removeCached: 'models:remove-cached',
-    openStorageDirectory: 'models:open-storage-directory',
+    openAppDataDirectory: 'models:open-app-data-directory',
   },
   assistant: {
     infer: 'assistant:infer',

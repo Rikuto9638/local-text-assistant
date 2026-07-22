@@ -36,12 +36,7 @@ export type ModelCatalogSnapshot = {
 }
 
 export type ModelDownloadStatus =
-  | 'idle'
-  | 'preparing'
-  | 'downloading'
-  | 'completed'
-  | 'cancelled'
-  | 'error'
+  'idle' | 'preparing' | 'downloading' | 'completed' | 'cancelled' | 'error'
 
 export type ModelDownloadSnapshot = {
   status: ModelDownloadStatus
@@ -51,18 +46,20 @@ export type ModelDownloadSnapshot = {
 }
 
 export type FoundryRuntimeStatus = 'idle' | 'ready' | 'paused' | 'error'
+export type ExecutionProviderStatus = 'idle' | 'preparing' | 'downloading' | 'ready' | 'error'
 export type FoundryRuntimeOperation =
-  | 'none'
-  | 'preparing'
-  | 'downloading'
-  | 'loading'
-  | 'unloading'
-  | 'removing'
+  'none' | 'preparing' | 'downloading' | 'loading' | 'unloading' | 'removing'
 
 export type FoundryRuntimeSnapshot = {
   status: FoundryRuntimeStatus
   operation: FoundryRuntimeOperation
-  storageDirectory: string
+  executionProviderStatus: ExecutionProviderStatus
+  executionProviderName: string | null
+  executionProviderIndex: number | null
+  executionProviderTotal: number | null
+  executionProviderProgress: number | null
+  executionProviderError: string | null
+  appDataDirectory: string
   loadedModelId: string | null
   loadedVariantId: string | null
   activeInferenceCount: number

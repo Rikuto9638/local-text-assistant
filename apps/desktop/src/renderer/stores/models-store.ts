@@ -19,7 +19,13 @@ const initialCatalogSnapshot: ModelCatalogSnapshot = {
 const initialRuntimeSnapshot: FoundryRuntimeSnapshot = {
   status: 'idle',
   operation: 'none',
-  storageDirectory: '',
+  executionProviderStatus: 'idle',
+  executionProviderName: null,
+  executionProviderIndex: null,
+  executionProviderTotal: null,
+  executionProviderProgress: null,
+  executionProviderError: null,
+  appDataDirectory: '',
   loadedModelId: null,
   loadedVariantId: null,
   activeInferenceCount: 0,
@@ -52,6 +58,7 @@ type ModelsStore = {
   replaceCatalogSnapshot: (snapshot: ModelCatalogSnapshot) => void
   replaceRuntimeSnapshot: (snapshot: FoundryRuntimeSnapshot) => void
   replaceDownloadSnapshot: (snapshot: ModelDownloadSnapshot) => void
+  prepareExecutionProviders: () => Promise<void>
   refreshCatalog: () => Promise<ModelCatalogSnapshot>
   downloadModel: (target: ModelTarget) => Promise<void>
   loadModel: (target: ModelTarget) => Promise<void>
@@ -63,7 +70,7 @@ type ModelsStore = {
   removeCachedModel: (target: ModelTarget) => Promise<void>
   unloadCurrentModel: () => Promise<void>
   cancelCurrentDownload: () => Promise<void>
-  openStorageDirectory: () => Promise<void>
+  openAppDataDirectory: () => Promise<void>
   clearCommandError: () => void
 }
 
@@ -147,6 +154,8 @@ export const useModelsStore = create<ModelsStore>((set, get) => {
     replaceRuntimeSnapshot: (runtimeSnapshot) => set({ runtimeSnapshot }),
     replaceDownloadSnapshot: (downloadSnapshot) => set({ downloadSnapshot }),
 
+    prepareExecutionProviders: () => renderer.models.prepareExecutionProviders(),
+
     refreshCatalog: () => {
       if (refreshOperation) {
         return refreshOperation
@@ -203,7 +212,10 @@ export const useModelsStore = create<ModelsStore>((set, get) => {
         }
 
         const runtimeBeforeLoad = get().runtimeSnapshot
-        if (runtimeBeforeLoad.loadedModelId && !isRuntimeTarget(runtimeBeforeLoad, resolvedTarget)) {
+        if (
+          runtimeBeforeLoad.loadedModelId &&
+          !isRuntimeTarget(runtimeBeforeLoad, resolvedTarget)
+        ) {
           await get().unloadModel()
         }
 
@@ -248,8 +260,8 @@ export const useModelsStore = create<ModelsStore>((set, get) => {
       await renderer.models.cancelDownload()
     },
 
-    openStorageDirectory: async () => {
-      await renderer.models.openStorageDirectory()
+    openAppDataDirectory: async () => {
+      await renderer.models.openAppDataDirectory()
     },
 
     clearCommandError: () => {

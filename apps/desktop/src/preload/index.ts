@@ -23,13 +23,11 @@ const rendererApi: RendererApi = {
       ipcRenderer.invoke(ipcChannels.settings.setFeatureEnabled, { feature, enabled }),
     setModelSelection: (selection) =>
       ipcRenderer.invoke(ipcChannels.settings.setModelSelection, selection),
-    setModelStorageDirectory: (directory) =>
-      ipcRenderer.invoke(ipcChannels.settings.setModelStorageDirectory, directory),
-    selectModelDirectory: () => ipcRenderer.invoke(ipcChannels.settings.selectModelDirectory),
-    onChanged: (listener) =>
-      subscribe<PersistedSettings>(ipcChannels.settings.changed, listener),
+    onChanged: (listener) => subscribe<PersistedSettings>(ipcChannels.settings.changed, listener),
   },
   models: {
+    prepareExecutionProviders: () =>
+      ipcRenderer.invoke(ipcChannels.models.executionProviders.prepare),
     refreshCatalog: () => ipcRenderer.invoke(ipcChannels.models.catalog.refresh),
     getCatalogSnapshot: () => ipcRenderer.invoke(ipcChannels.models.catalog.getSnapshot),
     getRuntimeSnapshot: () => ipcRenderer.invoke(ipcChannels.models.runtime.getSnapshot),
@@ -39,7 +37,7 @@ const rendererApi: RendererApi = {
     loadModel: (target) => ipcRenderer.invoke(ipcChannels.models.load, target),
     unloadModel: () => ipcRenderer.invoke(ipcChannels.models.unload),
     removeCachedModel: (target) => ipcRenderer.invoke(ipcChannels.models.removeCached, target),
-    openStorageDirectory: () => ipcRenderer.invoke(ipcChannels.models.openStorageDirectory),
+    openAppDataDirectory: () => ipcRenderer.invoke(ipcChannels.models.openAppDataDirectory),
     onCatalogChanged: (listener) =>
       subscribe<ModelCatalogSnapshot>(ipcChannels.models.catalog.changed, listener),
     onRuntimeChanged: (listener) =>

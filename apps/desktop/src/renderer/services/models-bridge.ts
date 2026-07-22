@@ -78,6 +78,21 @@ async function refreshCatalogAndRestoreAppliedModel(version: number): Promise<vo
   }
 }
 
+async function prepareExecutionProvidersAndRefreshCatalog(version: number): Promise<void> {
+  try {
+    await useModelsStore.getState().prepareExecutionProviders()
+  } catch (error) {
+    console.error('Failed to prepare Foundry Local execution providers.', error)
+    return
+  }
+
+  if (version !== lifecycleVersion) {
+    return
+  }
+
+  await refreshCatalogAndRestoreAppliedModel(version)
+}
+
 export function initializeModelsBridge(): Promise<void> {
   if (initializationPromise) {
     return initializationPromise
@@ -99,7 +114,7 @@ export function initializeModelsBridge(): Promise<void> {
     store.replaceRuntimeSnapshot(latestRuntimeSnapshot ?? runtimeSnapshot)
     store.replaceDownloadSnapshot(latestDownloadSnapshot ?? downloadSnapshot)
 
-    void refreshCatalogAndRestoreAppliedModel(version)
+    void prepareExecutionProvidersAndRefreshCatalog(version)
   })
 
   initializationPromise = operation.catch((error: unknown) => {
