@@ -3,7 +3,7 @@ import type { PersistedSettings } from '@shared/contracts/settings'
 
 export function createDefaultSettings(): PersistedSettings {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     language: 'en',
     assistant: {
       enabled: true,
@@ -15,8 +15,9 @@ export function createDefaultSettings(): PersistedSettings {
       },
     },
     models: {
-      selectedModelId: 'phi-4-mini',
+      selectedModelId: null,
       selectedVariantId: null,
+      hasAppliedSelection: false,
       storageDirectory: getRuntimePaths().models,
     },
   }

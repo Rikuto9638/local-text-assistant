@@ -1,4 +1,9 @@
 import type {
+  FoundryRuntimeSnapshot,
+  ModelCatalogSnapshot,
+  ModelTarget,
+} from './models'
+import type {
   AppLanguage,
   AssistantFeature,
   ModelSelection,
@@ -22,11 +27,23 @@ export interface SettingsApi {
   onChanged: (listener: (settings: PersistedSettings) => void) => () => void
 }
 
+export interface ModelsApi {
+  refreshCatalog: () => Promise<ModelCatalogSnapshot>
+  getCatalogSnapshot: () => Promise<ModelCatalogSnapshot>
+  getRuntimeSnapshot: () => Promise<FoundryRuntimeSnapshot>
+  downloadModel: (target: ModelTarget) => Promise<void>
+  loadModel: (target: ModelTarget) => Promise<void>
+  unloadModel: () => Promise<void>
+  onCatalogChanged: (listener: (snapshot: ModelCatalogSnapshot) => void) => () => void
+  onRuntimeChanged: (listener: (snapshot: FoundryRuntimeSnapshot) => void) => () => void
+}
+
 export interface LocalTextAssistantApi {
   app: {
     bootstrap: () => Promise<AppBootstrapSnapshot>
   }
   settings: SettingsApi
+  models: ModelsApi
 }
 
 export interface LegacyAssistantApi {

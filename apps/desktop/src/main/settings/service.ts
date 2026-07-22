@@ -34,7 +34,6 @@ export class SettingsService {
     this.initialization ??= this.repository.load().then((settings) => {
       this.committedSnapshot = cloneSettings(settings)
     })
-
     await this.initialization
     return this.getSnapshot()
   }
@@ -43,7 +42,6 @@ export class SettingsService {
     if (!this.committedSnapshot) {
       throw new Error('SettingsService has not been initialized.')
     }
-
     return cloneSettings(this.committedSnapshot)
   }
 
@@ -51,7 +49,6 @@ export class SettingsService {
     if (language !== 'en' && language !== 'ja') {
       throw new TypeError('language must be either en or ja.')
     }
-
     return this.commit((settings) => ({ ...settings, language }))
   }
 
@@ -81,18 +78,27 @@ export class SettingsService {
   async setModelSelection(selection: ModelSelection): Promise<PersistedSettings> {
     if (
       !selection ||
-      (selection.modelId !== null && typeof selection.modelId !== 'string') ||
-      (selection.variantId !== null && typeof selection.variantId !== 'string')
+      (selection.modelId !== null &&
+        (typeof selection.modelId !== 'string' || !selection.modelId.trim())) ||
+      (selection.variantId !== null &&
+        (typeof selection.variantId !== 'string' || !selection.variantId.trim()))
     ) {
-      throw new TypeError('modelId and variantId must be strings or null.')
+      throw new TypeError('modelId and variantId must be non-empty strings or null.')
     }
+    if (selection.modelId === null && selection.variantId !== null) {
+      throw new TypeError('variantId cannot be set without modelId.')
+    }
+
+    const modelId = selection.modelId?.trim() ?? null
+    const variantId = modelId ? (selection.variantId?.trim() ?? null) : null
 
     return this.commit((settings) => ({
       ...settings,
       models: {
         ...settings.models,
-        selectedModelId: selection.modelId,
-        selectedVariantId: selection.variantId,
+        selectedModelId: modelId,
+        selectedVariantId: variantId,
+        hasAppliedSelection: modelId !== null,
       },
     }))
   }

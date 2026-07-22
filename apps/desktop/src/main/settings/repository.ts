@@ -3,7 +3,8 @@ import path from 'node:path'
 import { getRuntimePaths } from '@main/runtime-paths'
 import type { PersistedSettings } from '@shared/contracts/settings'
 import { createDefaultSettings } from './defaults'
-import { persistedSettingsSchema } from './schema'
+import { migrateLegacySettings } from './migrations'
+import { legacyPersistedSettingsSchema, persistedSettingsSchema } from './schema'
 
 export interface SettingsRepository {
   load(): Promise<PersistedSettings>
@@ -57,14 +58,32 @@ export class FileSettingsRepository implements SettingsRepository {
       throw error
     }
 
+    let parsed: unknown
     try {
-      return persistedSettingsSchema.parse(JSON.parse(source))
-    } catch (error) {
+      parsed = JSON.parse(source)
+    } catch {
       const corruptPath = await this.moveCorruptSettings()
-      const reason = error instanceof SyntaxError ? 'invalid JSON' : 'schema validation failed'
-      this.logger.error(`Settings file contained ${reason} and was moved to: ${corruptPath}`)
+      this.logger.error(`Settings file contained invalid JSON and was moved to: ${corruptPath}`)
       return createDefaultSettings()
     }
+
+    const currentResult = persistedSettingsSchema.safeParse(parsed)
+    if (currentResult.success) {
+      return currentResult.data
+    }
+
+    const legacyResult = legacyPersistedSettingsSchema.safeParse(parsed)
+    if (legacyResult.success) {
+      const migrated = migrateLegacySettings(legacyResult.data)
+      await this.save(migrated)
+      return migrated
+    }
+
+    const corruptPath = await this.moveCorruptSettings()
+    this.logger.error(
+      `Settings file contained schema validation errors and was moved to: ${corruptPath}`,
+    )
+    return createDefaultSettings()
   }
 
   async save(settings: PersistedSettings): Promise<void> {

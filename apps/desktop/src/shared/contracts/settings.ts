@@ -8,7 +8,7 @@ export type ModelSelection = {
 }
 
 export type PersistedSettings = {
-  schemaVersion: 1
+  schemaVersion: 2
   language: AppLanguage
   assistant: {
     enabled: boolean
@@ -17,6 +17,7 @@ export type PersistedSettings = {
   models: {
     selectedModelId: string | null
     selectedVariantId: string | null
+    hasAppliedSelection: boolean
     storageDirectory: string
   }
 }

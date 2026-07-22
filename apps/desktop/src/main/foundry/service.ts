@@ -1,0 +1,537 @@
+import path from 'node:path'
+import { FoundryLocalManager, type IModel } from 'foundry-local-sdk'
+import type {
+  FoundryRuntimeSnapshot,
+  ModelCatalogItem,
+  ModelCatalogSnapshot,
+  ModelCatalogVariant,
+  ModelTarget,
+} from '@shared/contracts/models'
+import {
+  FoundryConfigurationError,
+  FoundryInferencePausedError,
+  FoundryModelAlreadyLoadedError,
+  FoundryModelNotCachedError,
+  FoundryModelNotLoadedError,
+} from './errors'
+import { ensureFoundryLocalCore } from './native-runtime'
+import { normalizePrompt } from './prompt'
+
+type SnapshotListener<T> = (snapshot: T) => void
+
+type RefreshableCatalog = FoundryLocalManager['catalog'] & {
+  refresh?: () => Promise<void> | void
+  invalidateCache?: () => void
+}
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function cloneCatalogSnapshot(snapshot: ModelCatalogSnapshot): ModelCatalogSnapshot {
+  return {
+    ...snapshot,
+    models: snapshot.models.map((model) => ({
+      ...model,
+      variants: model.variants.map((variant) => ({ ...variant })),
+    })),
+  }
+}
+
+function cloneRuntimeSnapshot(snapshot: FoundryRuntimeSnapshot): FoundryRuntimeSnapshot {
+  return { ...snapshot }
+}
+
+function normalizeTarget(target: ModelTarget): ModelTarget {
+  const modelId = target.modelId.trim()
+  const variantId = target.variantId?.trim() || null
+
+  if (!modelId) {
+    throw new FoundryConfigurationError('modelId must be a non-empty string.')
+  }
+
+  return { modelId, variantId }
+}
+
+function uniqueVariants(model: IModel): IModel[] {
+  const variants = model.variants.length > 0 ? model.variants : [model]
+  const seen = new Set<string>()
+  return variants.filter((variant) => {
+    if (seen.has(variant.id)) {
+      return false
+    }
+    seen.add(variant.id)
+    return true
+  })
+}
+
+export class FoundryService {
+  private manager: FoundryLocalManager | null = null
+  private managerPromise: Promise<FoundryLocalManager> | null = null
+  private executionProvidersPromise: Promise<void> | null = null
+  private loadedModel: IModel | null = null
+  private operationQueue: Promise<void> = Promise.resolve()
+  private refreshPromise: Promise<ModelCatalogSnapshot> | null = null
+  private idleWaiters = new Set<() => void>()
+  private catalogListeners = new Set<SnapshotListener<ModelCatalogSnapshot>>()
+  private runtimeListeners = new Set<SnapshotListener<FoundryRuntimeSnapshot>>()
+
+  private catalogSnapshot: ModelCatalogSnapshot = {
+    status: 'idle',
+    models: [],
+    refreshedAt: null,
+    error: null,
+  }
+
+  private runtimeSnapshot: FoundryRuntimeSnapshot
+
+  constructor(private readonly storageDirectory: string) {
+    if (!storageDirectory.trim() || !path.isAbsolute(storageDirectory)) {
+      throw new FoundryConfigurationError('The model storage directory must be an absolute path.')
+    }
+
+    this.runtimeSnapshot = {
+      status: 'idle',
+      operation: 'none',
+      storageDirectory,
+      loadedModelId: null,
+      loadedVariantId: null,
+      activeInferenceCount: 0,
+      acceptingInference: true,
+      error: null,
+    }
+  }
+
+  getCatalogSnapshot(): ModelCatalogSnapshot {
+    return cloneCatalogSnapshot(this.catalogSnapshot)
+  }
+
+  getRuntimeSnapshot(): FoundryRuntimeSnapshot {
+    return cloneRuntimeSnapshot(this.runtimeSnapshot)
+  }
+
+  subscribeCatalog(listener: SnapshotListener<ModelCatalogSnapshot>): () => void {
+    this.catalogListeners.add(listener)
+    return () => this.catalogListeners.delete(listener)
+  }
+
+  subscribeRuntime(listener: SnapshotListener<FoundryRuntimeSnapshot>): () => void {
+    this.runtimeListeners.add(listener)
+    return () => this.runtimeListeners.delete(listener)
+  }
+
+  refreshCatalog(): Promise<ModelCatalogSnapshot> {
+    if (this.refreshPromise) {
+      return this.refreshPromise
+    }
+
+    const operation = this.enqueue(async () => {
+      this.setCatalogSnapshot({ ...this.catalogSnapshot, status: 'refreshing', error: null })
+
+      try {
+        const manager = await this.ensureManager()
+        await this.forceCatalogRefresh(manager)
+        const snapshot = await this.collectCatalogSnapshot(manager)
+        this.setCatalogSnapshot(snapshot)
+        return this.getCatalogSnapshot()
+      } catch (error) {
+        this.setCatalogSnapshot({
+          ...this.catalogSnapshot,
+          status: 'error',
+          error: getErrorMessage(error),
+        })
+        throw error
+      }
+    })
+
+    const wrappedOperation = operation.finally(() => {
+      this.refreshPromise = null
+    })
+    this.refreshPromise = wrappedOperation
+    return wrappedOperation
+  }
+
+  downloadModel(target: ModelTarget): Promise<void> {
+    const normalizedTarget = normalizeTarget(target)
+
+    return this.enqueue(async () => {
+      this.patchRuntime({
+        status: this.getRestingStatus(),
+        operation: 'preparing',
+        error: null,
+      })
+
+      try {
+        const manager = await this.ensureManager()
+        await this.ensureExecutionProviders(manager)
+        const model = await this.resolveTarget(manager, normalizedTarget, false)
+
+        this.patchRuntime({ operation: 'downloading' })
+        await model.download()
+        this.patchRuntime({ status: this.getRestingStatus(), operation: 'none' })
+        this.setCatalogSnapshot(await this.collectCatalogSnapshot(manager))
+      } catch (error) {
+        this.setRuntimeError(error)
+        throw error
+      }
+    })
+  }
+
+  loadModel(target: ModelTarget): Promise<void> {
+    const normalizedTarget = normalizeTarget(target)
+
+    return this.enqueue(async () => {
+      if (
+        this.loadedModel &&
+        this.runtimeSnapshot.loadedModelId === normalizedTarget.modelId &&
+        (normalizedTarget.variantId === null ||
+          this.runtimeSnapshot.loadedVariantId === normalizedTarget.variantId)
+      ) {
+        return
+      }
+
+      if (this.loadedModel) {
+        throw new FoundryModelAlreadyLoadedError()
+      }
+
+      this.patchRuntime({
+        status: this.getRestingStatus(),
+        operation: 'preparing',
+        error: null,
+      })
+
+      try {
+        const manager = await this.ensureManager()
+        await this.ensureExecutionProviders(manager)
+        const model = await this.resolveTarget(manager, normalizedTarget, true)
+
+        this.patchRuntime({ operation: 'loading' })
+        if (!(await model.isLoaded())) {
+          await model.load()
+        }
+
+        this.loadedModel = model
+        this.patchRuntime({
+          status: this.runtimeSnapshot.acceptingInference ? 'ready' : 'paused',
+          operation: 'none',
+          loadedModelId: model.alias,
+          loadedVariantId: model.id,
+          error: null,
+        })
+        this.setCatalogSnapshot(await this.collectCatalogSnapshot(manager))
+      } catch (error) {
+        this.setRuntimeError(error)
+        throw error
+      }
+    })
+  }
+
+  unloadModel(): Promise<void> {
+    return this.enqueue(async () => {
+      if (!this.loadedModel) {
+        return
+      }
+
+      const acceptingInference = this.runtimeSnapshot.acceptingInference
+      this.patchRuntime({ acceptingInference: false, operation: 'unloading', error: null })
+      await this.waitForIdle()
+
+      const model = this.loadedModel
+      try {
+        if (await model.isLoaded()) {
+          await model.unload()
+        }
+        this.loadedModel = null
+        this.patchRuntime({
+          status: acceptingInference ? 'idle' : 'paused',
+          operation: 'none',
+          loadedModelId: null,
+          loadedVariantId: null,
+          acceptingInference,
+          error: null,
+        })
+
+        if (this.manager) {
+          this.setCatalogSnapshot(await this.collectCatalogSnapshot(this.manager))
+        }
+      } catch (error) {
+        this.patchRuntime({ acceptingInference })
+        this.setRuntimeError(error)
+        throw error
+      }
+    })
+  }
+
+  pauseInference(): void {
+    this.patchRuntime({ acceptingInference: false, status: 'paused' })
+  }
+
+  resumeInference(): void {
+    this.patchRuntime({
+      acceptingInference: true,
+      status: this.loadedModel ? 'ready' : 'idle',
+      error: null,
+    })
+  }
+
+  waitForIdle(): Promise<void> {
+    if (this.runtimeSnapshot.activeInferenceCount === 0) {
+      return Promise.resolve()
+    }
+
+    return new Promise((resolve) => {
+      this.idleWaiters.add(resolve)
+    })
+  }
+
+  async infer(prompt: string): Promise<string> {
+    const normalizedPrompt = normalizePrompt(prompt)
+
+    if (!this.runtimeSnapshot.acceptingInference) {
+      throw new FoundryInferencePausedError()
+    }
+    if (!this.loadedModel) {
+      throw new FoundryModelNotLoadedError()
+    }
+
+    const model = this.loadedModel
+    this.patchRuntime({ activeInferenceCount: this.runtimeSnapshot.activeInferenceCount + 1 })
+
+    try {
+      const chatClient = model.createChatClient()
+      chatClient.settings.maxTokens = 512
+      chatClient.settings.temperature = 0.7
+
+      const completion = await chatClient.completeChat([
+        { role: 'system', content: "You are a helpful assistant. Reply in the user's language." },
+        { role: 'user', content: normalizedPrompt },
+      ])
+      const content = completion?.choices?.[0]?.message?.content
+
+      if (typeof content !== 'string' || !content.trim()) {
+        throw new Error('モデルから有効な応答を取得できませんでした。')
+      }
+
+      return content
+    } finally {
+      const activeInferenceCount = Math.max(0, this.runtimeSnapshot.activeInferenceCount - 1)
+      this.patchRuntime({ activeInferenceCount })
+      if (activeInferenceCount === 0) {
+        for (const resolve of this.idleWaiters) {
+          resolve()
+        }
+        this.idleWaiters.clear()
+      }
+    }
+  }
+
+  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.operationQueue.then(operation)
+    this.operationQueue = result.then(
+      () => undefined,
+      () => undefined,
+    )
+    return result
+  }
+
+  private ensureManager(): Promise<FoundryLocalManager> {
+    if (this.manager) {
+      return Promise.resolve(this.manager)
+    }
+    if (this.managerPromise) {
+      return this.managerPromise
+    }
+
+    const operation = Promise.resolve().then(async () => {
+      const manager = await FoundryLocalManager.createAsync({
+        appName: 'local-text-assistant',
+        logLevel: 'info',
+        libraryPath: ensureFoundryLocalCore(),
+        modelCacheDir: this.storageDirectory,
+      })
+      this.manager = manager
+      return manager
+    })
+
+    const managerPromise = operation
+      .catch((error) => {
+        this.manager = null
+        throw error
+      })
+      .finally(() => {
+        this.managerPromise = null
+      })
+
+    this.managerPromise = managerPromise
+    return managerPromise
+  }
+
+  private ensureExecutionProviders(manager: FoundryLocalManager): Promise<void> {
+    if (this.executionProvidersPromise) {
+      return this.executionProvidersPromise
+    }
+
+    const executionProvidersPromise = manager
+      .downloadAndRegisterEps()
+      .then(() => undefined)
+      .catch((error) => {
+        this.executionProvidersPromise = null
+        throw error
+      })
+    this.executionProvidersPromise = executionProvidersPromise
+    return executionProvidersPromise
+  }
+
+  private async forceCatalogRefresh(manager: FoundryLocalManager): Promise<void> {
+    const catalog = manager.catalog as RefreshableCatalog
+
+    if (typeof catalog.refresh === 'function') {
+      await catalog.refresh.call(catalog)
+      return
+    }
+
+    if (typeof catalog.invalidateCache === 'function') {
+      catalog.invalidateCache.call(catalog)
+    }
+  }
+
+  private async collectCatalogSnapshot(
+    manager: FoundryLocalManager,
+  ): Promise<ModelCatalogSnapshot> {
+    const models = await manager.catalog.getModels()
+    const [cachedModels, loadedModels] = await Promise.all([
+      manager.catalog.getCachedModels(),
+      manager.catalog.getLoadedModels(),
+    ])
+    const cachedIds = new Set(cachedModels.map((model) => model.id))
+    const loadedIds = new Set(loadedModels.map((model) => model.id))
+
+    const serializedModels = models
+      .map((model) => this.serializeCatalogModel(model, cachedIds, loadedIds))
+      .sort((left, right) => left.displayName.localeCompare(right.displayName))
+
+    return {
+      status: 'ready',
+      models: serializedModels,
+      refreshedAt: new Date().toISOString(),
+      error: null,
+    }
+  }
+
+  private serializeCatalogModel(
+    model: IModel,
+    cachedIds: ReadonlySet<string>,
+    loadedIds: ReadonlySet<string>,
+  ): ModelCatalogItem {
+    const variants = uniqueVariants(model).map((variant) =>
+      this.serializeCatalogVariant(variant, cachedIds, loadedIds),
+    )
+    const info = model.info
+
+    return {
+      modelId: model.alias,
+      alias: model.alias,
+      displayName: info.displayName ?? info.name ?? model.alias,
+      publisher: info.publisher ?? null,
+      task: info.task ?? null,
+      variants,
+    }
+  }
+
+  private serializeCatalogVariant(
+    model: IModel,
+    cachedIds: ReadonlySet<string>,
+    loadedIds: ReadonlySet<string>,
+  ): ModelCatalogVariant {
+    const info = model.info
+
+    return {
+      variantId: model.id,
+      displayName: info.displayName ?? info.name ?? model.id,
+      version: info.version,
+      cached: cachedIds.has(model.id) || model.isCached,
+      loaded: loadedIds.has(model.id),
+      task: info.task ?? null,
+      deviceType: info.runtime?.deviceType ?? null,
+      executionProvider: info.runtime?.executionProvider ?? null,
+      fileSizeMb: info.fileSizeMb ?? null,
+      contextLength: info.contextLength ?? null,
+      supportsToolCalling: info.supportsToolCalling ?? null,
+    }
+  }
+
+  private async resolveTarget(
+    manager: FoundryLocalManager,
+    target: ModelTarget,
+    requireCached: boolean,
+  ): Promise<IModel> {
+    const baseModel = await manager.catalog.getModel(target.modelId)
+
+    if (target.variantId) {
+      const variant = await manager.catalog.getModelVariant(target.variantId)
+      if (variant.alias !== baseModel.alias) {
+        throw new FoundryConfigurationError(
+          `Model variant '${target.variantId}' does not belong to '${target.modelId}'.`,
+        )
+      }
+      if (requireCached && !variant.isCached) {
+        throw new FoundryModelNotCachedError(target.modelId, target.variantId)
+      }
+      return variant
+    }
+
+    if (!requireCached) {
+      return baseModel
+    }
+
+    const cachedIds = new Set((await manager.catalog.getCachedModels()).map((model) => model.id))
+    const cachedVariant = uniqueVariants(baseModel).find(
+      (variant) => cachedIds.has(variant.id) || variant.isCached,
+    )
+
+    if (!cachedVariant) {
+      throw new FoundryModelNotCachedError(target.modelId, null)
+    }
+
+    return cachedVariant
+  }
+
+  private setCatalogSnapshot(snapshot: ModelCatalogSnapshot): void {
+    this.catalogSnapshot = cloneCatalogSnapshot(snapshot)
+    const safeSnapshot = this.getCatalogSnapshot()
+    for (const listener of this.catalogListeners) {
+      try {
+        listener(safeSnapshot)
+      } catch (error) {
+        console.error('Foundry catalog listener failed.', error)
+      }
+    }
+  }
+
+  private patchRuntime(patch: Partial<FoundryRuntimeSnapshot>): void {
+    this.runtimeSnapshot = { ...this.runtimeSnapshot, ...patch }
+    const safeSnapshot = this.getRuntimeSnapshot()
+    for (const listener of this.runtimeListeners) {
+      try {
+        listener(safeSnapshot)
+      } catch (error) {
+        console.error('Foundry runtime listener failed.', error)
+      }
+    }
+  }
+
+  private getRestingStatus(): FoundryRuntimeSnapshot['status'] {
+    if (!this.runtimeSnapshot.acceptingInference) {
+      return 'paused'
+    }
+    return this.loadedModel ? 'ready' : 'idle'
+  }
+
+  private setRuntimeError(error: unknown): void {
+    this.patchRuntime({
+      status: 'error',
+      operation: 'none',
+      error: getErrorMessage(error),
+    })
+  }
+}
