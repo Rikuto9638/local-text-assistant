@@ -13,6 +13,7 @@ import {
   FoundryModelAlreadyLoadedError,
   FoundryModelNotCachedError,
 } from './errors'
+import { preloadWindowsCudaRuntime } from './windows-cuda-runtime'
 
 type SnapshotListener<T> = (snapshot: T) => void
 
@@ -485,6 +486,7 @@ export class FoundryService {
         })
       })
       .then(() => {
+        preloadWindowsCudaRuntime(path.join(this.appDataDirectory, 'foundry'))
         this.patchRuntime({
           executionProviderStatus: 'ready',
           executionProviderName: null,
