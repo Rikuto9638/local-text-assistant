@@ -1,0 +1,17 @@
+export type AppLanguage = 'en' | 'ja'
+
+export type AssistantFeature = 'autocomplete' | 'selectedText' | 'clipboard' | 'formFilling'
+
+export type PersistedSettings = {
+  schemaVersion: 1
+  language: AppLanguage
+  assistant: {
+    enabled: boolean
+    features: Record<AssistantFeature, boolean>
+  }
+  models: {
+    selectedModelId: string | null
+    selectedVariantId: string | null
+    storageDirectory: string
+  }
+}
