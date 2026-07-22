@@ -1,17 +1,3 @@
-export class FoundryInferencePausedError extends Error {
-  constructor() {
-    super('Model inference is paused.')
-    this.name = 'FoundryInferencePausedError'
-  }
-}
-
-export class FoundryModelNotLoadedError extends Error {
-  constructor() {
-    super('No model is loaded. Load a cached model before starting inference.')
-    this.name = 'FoundryModelNotLoadedError'
-  }
-}
-
 export class FoundryModelNotCachedError extends Error {
   constructor(modelId: string, variantId: string | null) {
     super(

@@ -38,7 +38,4 @@ export const ipcChannels = {
     removeCached: 'models:remove-cached',
     openAppDataDirectory: 'models:open-app-data-directory',
   },
-  assistant: {
-    infer: 'assistant:infer',
-  },
 } as const

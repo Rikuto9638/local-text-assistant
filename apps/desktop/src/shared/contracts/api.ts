@@ -36,10 +36,6 @@ export interface ModelsApi {
   onDownloadChanged: (listener: (snapshot: ModelDownloadSnapshot) => void) => () => void
 }
 
-export interface AssistantApi {
-  infer: (prompt: string) => Promise<string>
-}
-
 export interface RendererApi {
   app: {
     bootstrap: () => Promise<AppBootstrapSnapshot>
@@ -50,5 +46,4 @@ export interface RendererApi {
   }
   settings: SettingsApi
   models: ModelsApi
-  assistant: AssistantApi
 }

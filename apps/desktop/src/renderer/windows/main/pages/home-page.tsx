@@ -360,15 +360,8 @@ export function HomePage(): React.JSX.Element {
       case 'removing':
         return t('home.runtime.removing')
       default:
-        if (runtimeSnapshot.activeInferenceCount > 0) {
-          return t('home.runtime.inferenceActive', {
-            count: runtimeSnapshot.activeInferenceCount,
-          })
-        }
         if (runtimeSnapshot.loadedModelId) {
-          return runtimeSnapshot.acceptingInference
-            ? t('home.runtime.loaded')
-            : t('home.runtime.paused')
+          return t('home.runtime.loaded')
         }
         return runtimeSnapshot.status === 'error'
           ? t('home.runtime.error')

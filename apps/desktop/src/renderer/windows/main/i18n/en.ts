@@ -59,8 +59,6 @@ export const en = {
       loading: 'Loading',
       unloading: 'Unloading',
       removing: 'Removing cached model',
-      inferenceActive: '{{count}} inference running',
-      paused: 'Paused',
       notLoaded: 'Not loaded',
       notAvailable: '—',
     },

@@ -28,8 +28,6 @@ const initialRuntimeSnapshot: FoundryRuntimeSnapshot = {
   appDataDirectory: '',
   loadedModelId: null,
   loadedVariantId: null,
-  activeInferenceCount: 0,
-  acceptingInference: true,
   error: null,
 }
 

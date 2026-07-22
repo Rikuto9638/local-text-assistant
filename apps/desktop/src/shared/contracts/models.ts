@@ -45,7 +45,7 @@ export type ModelDownloadSnapshot = {
   error: string | null
 }
 
-export type FoundryRuntimeStatus = 'idle' | 'ready' | 'paused' | 'error'
+export type FoundryRuntimeStatus = 'idle' | 'ready' | 'error'
 export type ExecutionProviderStatus = 'idle' | 'preparing' | 'downloading' | 'ready' | 'error'
 export type FoundryRuntimeOperation =
   'none' | 'preparing' | 'downloading' | 'loading' | 'unloading' | 'removing'
@@ -62,7 +62,5 @@ export type FoundryRuntimeSnapshot = {
   appDataDirectory: string
   loadedModelId: string | null
   loadedVariantId: string | null
-  activeInferenceCount: number
-  acceptingInference: boolean
   error: string | null
 }

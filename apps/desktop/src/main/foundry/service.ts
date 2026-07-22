@@ -10,12 +10,9 @@ import type {
 } from '@shared/contracts/models'
 import {
   FoundryConfigurationError,
-  FoundryInferencePausedError,
   FoundryModelAlreadyLoadedError,
   FoundryModelNotCachedError,
-  FoundryModelNotLoadedError,
 } from './errors'
-import { normalizePrompt } from './prompt'
 
 type SnapshotListener<T> = (snapshot: T) => void
 
@@ -85,7 +82,6 @@ export class FoundryService {
   private refreshPromise: Promise<ModelCatalogSnapshot> | null = null
   private downloadPromise: Promise<void> | null = null
   private activeDownloadController: AbortController | null = null
-  private idleWaiters = new Set<() => void>()
   private catalogListeners = new Set<SnapshotListener<ModelCatalogSnapshot>>()
   private runtimeListeners = new Set<SnapshotListener<FoundryRuntimeSnapshot>>()
   private downloadListeners = new Set<SnapshotListener<ModelDownloadSnapshot>>()
@@ -122,8 +118,6 @@ export class FoundryService {
       appDataDirectory,
       loadedModelId: null,
       loadedVariantId: null,
-      activeInferenceCount: 0,
-      acceptingInference: true,
       error: null,
     }
   }
@@ -325,7 +319,7 @@ export class FoundryService {
 
         this.loadedModel = model
         this.patchRuntime({
-          status: this.runtimeSnapshot.acceptingInference ? 'ready' : 'paused',
+          status: 'ready',
           operation: 'none',
           loadedModelId: model.alias,
           loadedVariantId: model.id,
@@ -345,9 +339,7 @@ export class FoundryService {
         return
       }
 
-      const acceptingInference = this.runtimeSnapshot.acceptingInference
-      this.patchRuntime({ acceptingInference: false, operation: 'unloading', error: null })
-      await this.waitForIdle()
+      this.patchRuntime({ operation: 'unloading', error: null })
 
       const model = this.loadedModel
       try {
@@ -356,11 +348,10 @@ export class FoundryService {
         }
         this.loadedModel = null
         this.patchRuntime({
-          status: acceptingInference ? 'idle' : 'paused',
+          status: 'idle',
           operation: 'none',
           loadedModelId: null,
           loadedVariantId: null,
-          acceptingInference,
           error: null,
         })
 
@@ -368,7 +359,6 @@ export class FoundryService {
           this.setCatalogSnapshot(await this.collectCatalogSnapshot(this.manager))
         }
       } catch (error) {
-        this.patchRuntime({ acceptingInference })
         this.setRuntimeError(error)
         throw error
       }
@@ -411,69 +401,6 @@ export class FoundryService {
         throw error
       }
     })
-  }
-
-  pauseInference(): void {
-    this.patchRuntime({ acceptingInference: false, status: 'paused' })
-  }
-
-  resumeInference(): void {
-    this.patchRuntime({
-      acceptingInference: true,
-      status: this.loadedModel ? 'ready' : 'idle',
-      error: null,
-    })
-  }
-
-  waitForIdle(): Promise<void> {
-    if (this.runtimeSnapshot.activeInferenceCount === 0) {
-      return Promise.resolve()
-    }
-
-    return new Promise((resolve) => {
-      this.idleWaiters.add(resolve)
-    })
-  }
-
-  async infer(prompt: string): Promise<string> {
-    const normalizedPrompt = normalizePrompt(prompt)
-
-    if (!this.runtimeSnapshot.acceptingInference) {
-      throw new FoundryInferencePausedError()
-    }
-    if (!this.loadedModel) {
-      throw new FoundryModelNotLoadedError()
-    }
-
-    const model = this.loadedModel
-    this.patchRuntime({ activeInferenceCount: this.runtimeSnapshot.activeInferenceCount + 1 })
-
-    try {
-      const chatClient = model.createChatClient()
-      chatClient.settings.maxTokens = 512
-      chatClient.settings.temperature = 0.7
-
-      const completion = await chatClient.completeChat([
-        { role: 'system', content: "You are a helpful assistant. Reply in the user's language." },
-        { role: 'user', content: normalizedPrompt },
-      ])
-      const content = completion?.choices?.[0]?.message?.content
-
-      if (typeof content !== 'string' || !content.trim()) {
-        throw new Error('モデルから有効な応答を取得できませんでした。')
-      }
-
-      return content
-    } finally {
-      const activeInferenceCount = Math.max(0, this.runtimeSnapshot.activeInferenceCount - 1)
-      this.patchRuntime({ activeInferenceCount })
-      if (activeInferenceCount === 0) {
-        for (const resolve of this.idleWaiters) {
-          resolve()
-        }
-        this.idleWaiters.clear()
-      }
-    }
   }
 
   private enqueue<T>(operation: () => Promise<T>): Promise<T> {
@@ -734,9 +661,6 @@ export class FoundryService {
   }
 
   private getRestingStatus(): FoundryRuntimeSnapshot['status'] {
-    if (!this.runtimeSnapshot.acceptingInference) {
-      return 'paused'
-    }
     return this.loadedModel ? 'ready' : 'idle'
   }
 

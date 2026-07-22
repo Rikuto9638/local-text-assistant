@@ -59,8 +59,6 @@ export const ja = {
       loading: 'ロード中',
       unloading: 'アンロード中',
       removing: 'キャッシュを削除中',
-      inferenceActive: '{{count}} 件の推論を実行中',
-      paused: '一時停止中',
       notLoaded: '未ロード',
       notAvailable: '—',
     },

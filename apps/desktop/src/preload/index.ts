@@ -50,9 +50,6 @@ const rendererApi: RendererApi = {
     onDownloadChanged: (listener) =>
       subscribe<ModelDownloadSnapshot>(ipcChannels.models.downloadState.changed, listener),
   },
-  assistant: {
-    infer: (prompt) => ipcRenderer.invoke(ipcChannels.assistant.infer, prompt),
-  },
 }
 
 if (process.contextIsolated) {
