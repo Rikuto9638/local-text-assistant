@@ -1,10 +1,10 @@
-export interface AssistantApi {
-  infer: (prompt: string) => Promise<string>
-  selectModelDirectory: () => Promise<string | null>
-}
+import type { LegacyAssistantApi, LocalTextAssistantApi } from '@shared/contracts/api'
 
 declare global {
   interface Window {
-    assistant: AssistantApi
+    localTextAssistant: LocalTextAssistantApi
+    assistant: LegacyAssistantApi
   }
 }
+
+export {}

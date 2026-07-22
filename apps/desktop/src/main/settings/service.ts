@@ -1,4 +1,9 @@
-import type { AppLanguage, AssistantFeature, PersistedSettings } from '@shared/contracts/settings'
+import type {
+  AppLanguage,
+  AssistantFeature,
+  ModelSelection,
+  PersistedSettings,
+} from '@shared/contracts/settings'
 import type { SettingsRepository } from './repository'
 
 function cloneSettings(settings: PersistedSettings): PersistedSettings {
@@ -73,10 +78,7 @@ export class SettingsService {
     }))
   }
 
-  async setModelSelection(selection: {
-    modelId: string | null
-    variantId: string | null
-  }): Promise<PersistedSettings> {
+  async setModelSelection(selection: ModelSelection): Promise<PersistedSettings> {
     if (
       !selection ||
       (selection.modelId !== null && typeof selection.modelId !== 'string') ||

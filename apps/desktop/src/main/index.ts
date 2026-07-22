@@ -1,8 +1,8 @@
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
-import { app, BrowserWindow, dialog, ipcMain, shell, type OpenDialogOptions } from 'electron'
+import { app, BrowserWindow, shell } from 'electron'
 import { join } from 'path'
 import icon from '../../resources/icon.png?asset'
-import { infer } from './foundry'
+import { registerIpcHandlers } from './ipc/register-ipc-handlers'
 import { initializeRuntimePaths } from './runtime-paths'
 import { initializeSettingsService } from './settings/instance'
 
@@ -54,7 +54,7 @@ function createMainWindow(): void {
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    void shell.openExternal(details.url)
     return { action: 'deny' }
   })
 
@@ -94,59 +94,25 @@ export function showOverlayWindow(): BrowserWindow {
   return overlayWindow
 }
 
-// This method will be called when Electron has finished
-// initialization and is ready to create browser windows.
-// Some APIs can only be used after this event occurs.
 app.whenReady().then(async () => {
   await initializeSettingsService()
+  registerIpcHandlers()
 
-  // Set app user model id for windows
   electronApp.setAppUserModelId('com.electron')
 
-  // Default open or close DevTools by F12 in development
-  // and ignore CommandOrControl + R in production.
-  // see https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
-  })
-
-  ipcMain.handle('assistant:infer', (_event, prompt: unknown) => {
-    if (typeof prompt !== 'string') {
-      throw new TypeError('プロンプトは文字列で指定してください。')
-    }
-
-    return infer(prompt)
-  })
-
-  ipcMain.handle('settings:select-model-directory', async (event) => {
-    const ownerWindow = BrowserWindow.fromWebContents(event.sender)
-    const options: OpenDialogOptions = {
-      properties: ['openDirectory', 'createDirectory'],
-    }
-    const result = ownerWindow
-      ? await dialog.showOpenDialog(ownerWindow, options)
-      : await dialog.showOpenDialog(options)
-
-    return result.canceled ? null : (result.filePaths[0] ?? null)
   })
 
   createMainWindow()
 
   app.on('activate', function () {
-    // On macOS it's common to re-create a window in the app when the
-    // dock icon is clicked and there are no other windows open.
     if (BrowserWindow.getAllWindows().length === 0) createMainWindow()
   })
 })
 
-// Quit when all windows are closed, except on macOS. There, it's common
-// for applications and their menu bar to stay active until the user quits
-// explicitly with Cmd + Q.
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit()
   }
 })
-
-// In this file you can include the rest of your app's specific main process
-// code. You can also put them in separate files and require them here.

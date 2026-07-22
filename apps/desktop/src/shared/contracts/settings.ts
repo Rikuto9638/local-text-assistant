@@ -2,6 +2,11 @@ export type AppLanguage = 'en' | 'ja'
 
 export type AssistantFeature = 'autocomplete' | 'selectedText' | 'clipboard' | 'formFilling'
 
+export type ModelSelection = {
+  modelId: string | null
+  variantId: string | null
+}
+
 export type PersistedSettings = {
   schemaVersion: 1
   language: AppLanguage
