@@ -1,15 +1,20 @@
 import type { LucideIcon } from 'lucide-react'
 import {
-  Check,
+  CircleAlert,
   Clipboard,
   Cpu,
+  Download,
   FileInput,
   Gauge,
+  LoaderCircle,
   MousePointer2,
+  Power,
+  RefreshCw,
   Server,
   Sparkles,
   Type,
 } from 'lucide-react'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SettingOperationStatus } from '@renderer/components/settings/setting-operation-status'
@@ -24,7 +29,6 @@ import {
   CardTitle,
 } from '@renderer/components/ui/card'
 import { Label } from '@renderer/components/ui/label'
-import { Progress } from '@renderer/components/ui/progress'
 import {
   Select,
   SelectContent,
@@ -35,14 +39,15 @@ import {
 import { Separator } from '@renderer/components/ui/separator'
 import { Switch } from '@renderer/components/ui/switch'
 import { cn } from '@renderer/lib/utils'
+import { useModelSelectionDraftStore } from '@renderer/stores/model-selection-draft-store'
+import { useModelsStore } from '@renderer/stores/models-store'
 import {
   useSettingsStore,
   type SettingOperationKey,
   type SettingOperationState,
 } from '@renderer/stores/settings-store'
+import type { ModelCatalogItem, ModelCatalogVariant } from '@shared/contracts/models'
 import type { AssistantFeature } from '@shared/contracts/settings'
-
-import { mockAssistantState, mockModels, mockVariants } from '../mock-data'
 
 type Feature = {
   id: AssistantFeature
@@ -92,6 +97,30 @@ const features: Feature[] = [
 
 function featureOperationKey(feature: AssistantFeature): SettingOperationKey {
   return `assistant.features.${feature}`
+}
+
+function findPreferredVariant(
+  model: ModelCatalogItem,
+  preferredVariantId: string | null,
+  loadedVariantId: string | null,
+): ModelCatalogVariant | null {
+  return (
+    model.variants.find((variant) => variant.variantId === preferredVariantId) ??
+    model.variants.find((variant) => variant.variantId === loadedVariantId) ??
+    model.variants.find((variant) => variant.cached) ??
+    model.variants[0] ??
+    null
+  )
+}
+
+function formatVariantMetadata(variant: ModelCatalogVariant): string {
+  return [
+    variant.deviceType,
+    variant.executionProvider,
+    variant.fileSizeMb === null ? null : `${Math.round(variant.fileSizeMb)} MB`,
+  ]
+    .filter((value): value is string => Boolean(value))
+    .join(' · ')
 }
 
 function FeatureToggle({
@@ -146,6 +175,78 @@ export function HomePage(): React.JSX.Element {
   const saveAssistantEnabled = useSettingsStore((state) => state.saveAssistantEnabled)
   const saveFeatureEnabled = useSettingsStore((state) => state.saveFeatureEnabled)
 
+  const catalogSnapshot = useModelsStore((state) => state.catalogSnapshot)
+  const runtimeSnapshot = useModelsStore((state) => state.runtimeSnapshot)
+  const modelCommand = useModelsStore((state) => state.command)
+  const refreshCatalog = useModelsStore((state) => state.refreshCatalog)
+  const applyModel = useModelsStore((state) => state.applyModel)
+  const unloadCurrentModel = useModelsStore((state) => state.unloadCurrentModel)
+  const clearCommandError = useModelsStore((state) => state.clearCommandError)
+
+  const draftTarget = useModelSelectionDraftStore((state) => state.target)
+  const draftInitialized = useModelSelectionDraftStore((state) => state.initialized)
+  const initializeDraftTarget = useModelSelectionDraftStore((state) => state.initializeTarget)
+  const replaceDraftTarget = useModelSelectionDraftStore((state) => state.replaceTarget)
+
+  useEffect(() => {
+    if (!committedSettings || catalogSnapshot.status !== 'ready') {
+      return
+    }
+
+    if (!draftInitialized) {
+      const appliedModel = committedSettings.models.hasAppliedSelection
+        ? catalogSnapshot.models.find(
+            (model) => model.modelId === committedSettings.models.selectedModelId,
+          )
+        : null
+      const appliedVariant = appliedModel
+        ? findPreferredVariant(
+            appliedModel,
+            committedSettings.models.selectedVariantId,
+            runtimeSnapshot.loadedModelId === appliedModel.modelId
+              ? runtimeSnapshot.loadedVariantId
+              : null,
+          )
+        : null
+
+      initializeDraftTarget(
+        appliedModel && appliedVariant
+          ? { modelId: appliedModel.modelId, variantId: appliedVariant.variantId }
+          : null,
+      )
+      return
+    }
+
+    if (!draftTarget) {
+      return
+    }
+
+    const model = catalogSnapshot.models.find(
+      (candidate) => candidate.modelId === draftTarget.modelId,
+    )
+    if (!model) {
+      replaceDraftTarget(null)
+      return
+    }
+
+    if (!model.variants.some((variant) => variant.variantId === draftTarget.variantId)) {
+      const variant = findPreferredVariant(model, null, null)
+      replaceDraftTarget(
+        variant ? { modelId: model.modelId, variantId: variant.variantId } : null,
+      )
+    }
+  }, [
+    catalogSnapshot.models,
+    catalogSnapshot.status,
+    committedSettings,
+    draftInitialized,
+    draftTarget,
+    initializeDraftTarget,
+    replaceDraftTarget,
+    runtimeSnapshot.loadedModelId,
+    runtimeSnapshot.loadedVariantId,
+  ])
+
   if (!committedSettings) {
     return (
       <section className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
@@ -156,17 +257,177 @@ export function HomePage(): React.JSX.Element {
 
   const assistantEnabled = committedSettings.assistant.enabled
   const assistantOperation = operations['assistant.enabled']
-  const currentModel =
-    mockModels.find((model) => model.id === mockAssistantState.currentModelId) ?? mockModels[0]
-  const currentVariant =
-    mockVariants.find((variant) => variant.id === mockAssistantState.currentVariantId) ??
-    mockVariants[0]
+  const modelSelectionOperation = operations['models.selection']
+  const selectedModel = draftTarget
+    ? catalogSnapshot.models.find((model) => model.modelId === draftTarget.modelId) ?? null
+    : null
+  const selectedVariant = selectedModel
+    ? selectedModel.variants.find((variant) => variant.variantId === draftTarget?.variantId) ?? null
+    : null
+  const loadedModel = runtimeSnapshot.loadedModelId
+    ? catalogSnapshot.models.find((model) => model.modelId === runtimeSnapshot.loadedModelId) ?? null
+    : null
+  const loadedVariant = loadedModel
+    ? loadedModel.variants.find(
+        (variant) => variant.variantId === runtimeSnapshot.loadedVariantId,
+      ) ?? null
+    : null
+
+  const isCatalogRefreshing = catalogSnapshot.status === 'refreshing'
+  const isRuntimeBusy = runtimeSnapshot.operation !== 'none'
+  const isSavingSelection = modelSelectionOperation.status === 'saving'
+  const isCommandRunning = modelCommand.status === 'running'
+  const controlsDisabled =
+    isCatalogRefreshing || isRuntimeBusy || isSavingSelection || isCommandRunning
+  const isSelectedLoaded = Boolean(
+    selectedModel &&
+      selectedVariant &&
+      runtimeSnapshot.loadedModelId === selectedModel.modelId &&
+      runtimeSnapshot.loadedVariantId === selectedVariant.variantId,
+  )
+  const isSelectedApplied = Boolean(
+    selectedModel &&
+      selectedVariant &&
+      committedSettings.models.hasAppliedSelection &&
+      committedSettings.models.selectedModelId === selectedModel.modelId &&
+      committedSettings.models.selectedVariantId === selectedVariant.variantId,
+  )
+  const operationError =
+    modelCommand.error ??
+    modelSelectionOperation.error ??
+    runtimeSnapshot.error ??
+    catalogSnapshot.error
+
+  const catalogStatusValue = (() => {
+    switch (catalogSnapshot.status) {
+      case 'refreshing':
+        return t('home.runtime.refreshing')
+      case 'ready':
+        return t('home.runtime.ready')
+      case 'error':
+        return t('home.runtime.error')
+      default:
+        return t('home.runtime.notInitialized')
+    }
+  })()
+
+  const modelStatusValue = (() => {
+    switch (runtimeSnapshot.operation) {
+      case 'preparing':
+        return t('home.runtime.preparing')
+      case 'downloading':
+        return t('home.runtime.downloading')
+      case 'loading':
+        return t('home.runtime.loading')
+      case 'unloading':
+        return t('home.runtime.unloading')
+      default:
+        if (runtimeSnapshot.activeInferenceCount > 0) {
+          return t('home.runtime.inferenceActive', {
+            count: runtimeSnapshot.activeInferenceCount,
+          })
+        }
+        if (runtimeSnapshot.loadedModelId) {
+          return runtimeSnapshot.acceptingInference
+            ? t('home.runtime.loaded')
+            : t('home.runtime.paused')
+        }
+        return runtimeSnapshot.status === 'error'
+          ? t('home.runtime.error')
+          : t('home.runtime.notLoaded')
+    }
+  })()
+
   const runtimeStatus = [
-    { label: t('home.runtime.foundryLocal'), value: t('home.runtime.ready'), icon: Server },
-    { label: t('home.runtime.modelStatus'), value: t('home.runtime.loaded'), icon: Gauge },
-    { label: t('home.runtime.currentModel'), value: currentModel.name, icon: Cpu },
-    { label: t('home.runtime.variant'), value: currentVariant.name, icon: Sparkles },
+    { label: t('home.runtime.foundryLocal'), value: catalogStatusValue, icon: Server },
+    { label: t('home.runtime.modelStatus'), value: modelStatusValue, icon: Gauge },
+    {
+      label: t('home.runtime.currentModel'),
+      value: loadedModel?.displayName ?? runtimeSnapshot.loadedModelId ?? t('home.runtime.notLoaded'),
+      icon: Cpu,
+    },
+    {
+      label: t('home.runtime.variant'),
+      value:
+        loadedVariant?.displayName ?? runtimeSnapshot.loadedVariantId ?? t('home.runtime.notAvailable'),
+      icon: Sparkles,
+    },
   ] as const
+
+  const modelReadinessTitle = (() => {
+    if (operationError) {
+      return t('home.model.status.operationFailed')
+    }
+    if (isCatalogRefreshing) {
+      return t('home.model.status.refreshingCatalog')
+    }
+    if (runtimeSnapshot.operation !== 'none') {
+      return modelStatusValue
+    }
+    if (isSavingSelection) {
+      return t('home.model.status.savingSelection')
+    }
+    if (!selectedModel || !selectedVariant) {
+      return t('home.model.status.selectModel')
+    }
+    if (isSelectedLoaded && isSelectedApplied) {
+      return t('home.model.status.applied')
+    }
+    return selectedVariant.cached
+      ? t('home.model.status.availableLocally')
+      : t('home.model.status.downloadRequired')
+  })()
+
+  const applyButtonLabel = (() => {
+    if (modelCommand.status === 'running' && modelCommand.action === 'apply') {
+      return t('home.model.applying')
+    }
+    if (!selectedModel || !selectedVariant) {
+      return t('home.model.apply')
+    }
+    if (isSelectedLoaded && isSelectedApplied) {
+      return t('home.model.applied')
+    }
+    if (!selectedVariant.cached) {
+      return t('home.model.downloadAndApply')
+    }
+    if (!isSelectedLoaded) {
+      return t('home.model.loadAndApply')
+    }
+    return t('home.model.apply')
+  })()
+
+  const handleModelChange = (modelId: string | null): void => {
+    clearCommandError()
+    if (!modelId) {
+      replaceDraftTarget(null)
+      return
+    }
+
+    const model = catalogSnapshot.models.find((candidate) => candidate.modelId === modelId)
+    if (!model) {
+      replaceDraftTarget(null)
+      return
+    }
+
+    const variant = findPreferredVariant(
+      model,
+      null,
+      runtimeSnapshot.loadedModelId === model.modelId ? runtimeSnapshot.loadedVariantId : null,
+    )
+    replaceDraftTarget(
+      variant ? { modelId: model.modelId, variantId: variant.variantId } : null,
+    )
+  }
+
+  const handleVariantChange = (variantId: string | null): void => {
+    clearCommandError()
+    if (!selectedModel || !variantId) {
+      return
+    }
+
+    replaceDraftTarget({ modelId: selectedModel.modelId, variantId })
+  }
 
   return (
     <section className="space-y-6 md:space-y-7">
@@ -203,7 +464,7 @@ export function HomePage(): React.JSX.Element {
                 id="assistant-enabled"
                 checked={assistantEnabled}
                 disabled={assistantOperation.status === 'saving'}
-                onCheckedChange={(enabled) => {
+                onCheckedChange={(enabled: boolean) => {
                   void saveAssistantEnabled(enabled).catch(() => undefined)
                 }}
                 aria-label={t('home.enableAssistant')}
@@ -286,16 +547,32 @@ export function HomePage(): React.JSX.Element {
 
         <Card>
           <CardHeader>
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-3">
               <div className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
                 <Cpu aria-hidden="true" className="size-[18px]" />
               </div>
-              <div>
+              <div className="min-w-0 flex-1">
                 <CardTitle className="font-semibold">{t('home.model.title')}</CardTitle>
                 <CardDescription className="mt-0.5 text-xs">
                   {t('home.model.description')}
                 </CardDescription>
               </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={controlsDisabled}
+                onClick={() => {
+                  clearCommandError()
+                  void refreshCatalog().catch(() => undefined)
+                }}
+              >
+                <RefreshCw
+                  aria-hidden="true"
+                  className={cn('size-3.5', isCatalogRefreshing && 'animate-spin')}
+                />
+                {t('home.model.refresh')}
+              </Button>
             </div>
           </CardHeader>
 
@@ -305,14 +582,25 @@ export function HomePage(): React.JSX.Element {
                 <Label htmlFor="model-select" className="text-xs">
                   {t('home.model.modelLabel')}
                 </Label>
-                <Select defaultValue={mockAssistantState.currentModelId}>
+                <Select
+                  value={draftTarget?.modelId ?? null}
+                  disabled={controlsDisabled || catalogSnapshot.models.length === 0}
+                  onValueChange={handleModelChange}
+                >
                   <SelectTrigger id="model-select" className="w-full">
-                    <SelectValue />
+                    <SelectValue placeholder={t('home.model.selectModelPlaceholder')} />
                   </SelectTrigger>
                   <SelectContent>
-                    {mockModels.map((model) => (
-                      <SelectItem key={model.id} value={model.id}>
-                        {model.name}
+                    {catalogSnapshot.models.map((model) => (
+                      <SelectItem key={model.modelId} value={model.modelId}>
+                        <span className="min-w-0">
+                          <span className="block truncate">{model.displayName}</span>
+                          {model.publisher && (
+                            <span className="block truncate text-[11px] text-muted-foreground">
+                              {model.publisher}
+                            </span>
+                          )}
+                        </span>
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -323,14 +611,25 @@ export function HomePage(): React.JSX.Element {
                 <Label htmlFor="variant-select" className="text-xs">
                   {t('home.model.variantLabel')}
                 </Label>
-                <Select defaultValue={mockAssistantState.currentVariantId}>
+                <Select
+                  value={draftTarget?.variantId ?? null}
+                  disabled={controlsDisabled || !selectedModel || selectedModel.variants.length === 0}
+                  onValueChange={handleVariantChange}
+                >
                   <SelectTrigger id="variant-select" className="w-full">
-                    <SelectValue />
+                    <SelectValue placeholder={t('home.model.selectVariantPlaceholder')} />
                   </SelectTrigger>
                   <SelectContent>
-                    {mockVariants.map((variant) => (
-                      <SelectItem key={variant.id} value={variant.id}>
-                        {variant.name}
+                    {selectedModel?.variants.map((variant) => (
+                      <SelectItem key={variant.variantId} value={variant.variantId}>
+                        <span className="flex min-w-0 flex-1 items-center gap-2">
+                          <span className="truncate">{variant.displayName}</span>
+                          {variant.cached && (
+                            <span className="ml-auto text-[10px] font-medium text-green-700">
+                              {t('home.model.cached')}
+                            </span>
+                          )}
+                        </span>
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -338,33 +637,115 @@ export function HomePage(): React.JSX.Element {
               </div>
             </div>
 
-            <div className="rounded-lg bg-muted p-3.5">
-              <div className="mb-3 flex items-center gap-2 text-xs">
-                <span className="flex size-5 items-center justify-center rounded-full bg-green-600/12 text-green-600">
-                  <Check aria-hidden="true" className="size-3" />
+            <div
+              className={cn(
+                'rounded-lg border bg-muted/60 p-3.5',
+                operationError && 'border-destructive/35 bg-destructive/5',
+              )}
+            >
+              <div className="flex items-start gap-3">
+                <span
+                  className={cn(
+                    'mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary',
+                    operationError && 'bg-destructive/10 text-destructive',
+                  )}
+                >
+                  {operationError ? (
+                    <CircleAlert aria-hidden="true" className="size-3.5" />
+                  ) : controlsDisabled ? (
+                    <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
+                  ) : selectedVariant?.cached ? (
+                    <Sparkles aria-hidden="true" className="size-3.5" />
+                  ) : (
+                    <Download aria-hidden="true" className="size-3.5" />
+                  )}
                 </span>
-                <span className="font-semibold text-foreground">
-                  {t('home.model.readyToApply')}
-                </span>
-                <span className="ml-auto text-muted-foreground">
-                  {mockAssistantState.readiness}%
-                </span>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-foreground">
+                      {modelReadinessTitle}
+                    </span>
+                    {selectedVariant && (
+                      <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
+                        {selectedVariant.cached
+                          ? t('home.model.cached')
+                          : t('home.model.notCached')}
+                      </Badge>
+                    )}
+                    {isSelectedLoaded && (
+                      <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
+                        {t('home.model.loaded')}
+                      </Badge>
+                    )}
+                  </div>
+                  {operationError ? (
+                    <p className="break-words text-[11px] leading-5 text-destructive">
+                      {operationError}
+                    </p>
+                  ) : selectedVariant ? (
+                    <p className="text-[11px] leading-5 text-muted-foreground">
+                      {formatVariantMetadata(selectedVariant) || t('home.model.metadataUnavailable')}
+                    </p>
+                  ) : (
+                    <p className="text-[11px] leading-5 text-muted-foreground">
+                      {catalogSnapshot.models.length === 0
+                        ? t('home.model.catalogEmpty')
+                        : t('home.model.selectModelHelp')}
+                    </p>
+                  )}
+                </div>
               </div>
-              <Progress
-                value={mockAssistantState.readiness}
-                aria-label={t('home.model.readiness', { percent: mockAssistantState.readiness })}
-              />
-              <p className="mt-2.5 text-[11px] leading-5 text-muted-foreground">
-                {t('home.model.available')}
-              </p>
             </div>
           </CardContent>
 
-          <CardFooter className="flex flex-wrap justify-end gap-2 border-t">
-            <Button type="button" variant="outline">
-              {t('home.model.manage')}
+          <CardFooter className="flex flex-wrap items-center justify-end gap-2 border-t">
+            <div className="mr-auto">
+              <SettingOperationStatus
+                status={modelSelectionOperation.status}
+                error={modelSelectionOperation.error}
+                className="max-w-52"
+              />
+            </div>
+            {runtimeSnapshot.loadedModelId && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={controlsDisabled}
+                onClick={() => {
+                  clearCommandError()
+                  void unloadCurrentModel().catch(() => undefined)
+                }}
+              >
+                {modelCommand.status === 'running' && modelCommand.action === 'unload' ? (
+                  <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+                ) : (
+                  <Power aria-hidden="true" className="size-4" />
+                )}
+                {t('home.model.unload')}
+              </Button>
+            )}
+            <Button
+              type="button"
+              disabled={
+                controlsDisabled ||
+                !draftTarget ||
+                !selectedModel ||
+                !selectedVariant ||
+                (isSelectedLoaded && isSelectedApplied)
+              }
+              onClick={() => {
+                if (!draftTarget) {
+                  return
+                }
+                clearCommandError()
+                void applyModel(draftTarget).catch(() => undefined)
+              }}
+            >
+              {modelCommand.status === 'running' && modelCommand.action === 'apply' && (
+                <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+              )}
+              {applyButtonLabel}
             </Button>
-            <Button type="button">{t('home.model.apply')}</Button>
           </CardFooter>
         </Card>
       </div>
