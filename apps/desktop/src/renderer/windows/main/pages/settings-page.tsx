@@ -75,7 +75,7 @@ export function SettingsPage(): React.JSX.Element {
       </div>
 
       <div className="grid gap-4">
-        <Card className="rounded-2xl border border-border/75 bg-card shadow-[0_8px_24px_rgb(51_65_85/0.035)] ring-0">
+        <Card>
           <CardHeader>
             <div className="flex items-start gap-3">
               <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -91,7 +91,7 @@ export function SettingsPage(): React.JSX.Element {
             <div className="max-w-md space-y-2">
               <Label htmlFor="language-select">{t('settings.language.label')}</Label>
               <Select value={language} onValueChange={handleLanguageChange}>
-                <SelectTrigger id="language-select" className="w-full bg-background">
+                <SelectTrigger id="language-select" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -103,7 +103,7 @@ export function SettingsPage(): React.JSX.Element {
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl border border-border/75 bg-card shadow-[0_8px_24px_rgb(51_65_85/0.035)] ring-0">
+        <Card>
           <CardHeader>
             <div className="flex items-start gap-3">
               <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-secondary-foreground">
@@ -118,7 +118,7 @@ export function SettingsPage(): React.JSX.Element {
           <CardContent>
             <div className="space-y-2">
               <Label htmlFor="model-directory">{t('settings.storage.label')}</Label>
-              <InputGroup className="bg-background">
+              <InputGroup>
                 <InputGroupInput
                   id="model-directory"
                   value={modelDirectory}

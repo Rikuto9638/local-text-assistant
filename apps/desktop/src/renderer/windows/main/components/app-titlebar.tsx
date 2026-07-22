@@ -16,7 +16,7 @@ export function AppTitlebar(): React.JSX.Element {
     <header className="app-titlebar z-30 h-12 shrink-0 bg-titlebar backdrop-blur-md">
       <div className="app-titlebar-safe-area flex h-12 min-w-0 items-center gap-3 px-3 sm:px-4">
         <div className="flex min-w-0 shrink-0 items-center gap-2.5">
-          <div className="flex size-8 items-center justify-center rounded-[11px] bg-primary text-primary-foreground shadow-[0_3px_12px_oklch(0.585_0.2_276/0.2)]">
+          <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
             <Sparkles aria-hidden="true" className="size-4.5" />
           </div>
           <span className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground">

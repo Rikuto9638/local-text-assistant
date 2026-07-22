@@ -16,8 +16,15 @@ export const ja = {
     title: 'ホーム',
     description: 'ローカル文章アシスタントを操作し、現在の実行状態を確認します。',
     assistant: 'アシスタント',
+    assistantDescription: 'アシスタント全体を有効または無効にします。',
     running: '実行中',
     enableAssistant: 'アシスタントを有効にする',
+    on: 'オン',
+    off: 'オフ',
+    featureToggles: {
+      title: '機能',
+      description: 'アシスタントの各機能を個別に切り替えます。',
+    },
     features: {
       autocomplete: {
         name: 'テキスト補完',

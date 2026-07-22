@@ -16,8 +16,15 @@ export const en = {
     title: 'Home',
     description: 'Control your local writing assistant and review its current runtime status.',
     assistant: 'Assistant',
+    assistantDescription: 'Enable or disable the assistant globally.',
     running: 'Running',
     enableAssistant: 'Enable assistant',
+    on: 'ON',
+    off: 'OFF',
+    featureToggles: {
+      title: 'Features',
+      description: 'Turn individual assistant capabilities on or off.',
+    },
     features: {
       autocomplete: {
         name: 'Text Autocomplete',

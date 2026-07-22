@@ -10,13 +10,13 @@ import {
   Sparkles,
   Type,
 } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import {
   Card,
-  CardAction,
   CardContent,
   CardDescription,
   CardFooter,
@@ -77,47 +77,39 @@ const features: Feature[] = [
   },
 ]
 
-function FeatureCard({ feature }: { feature: Feature }): React.JSX.Element {
+function FeatureToggle({ feature }: { feature: Feature }): React.JSX.Element {
   const { t } = useTranslation()
   const Icon = feature.icon
   const name = t(feature.nameKey)
   const switchId = `feature-${feature.id}`
 
   return (
-    <Card className="h-full rounded-2xl border border-border/70 bg-card shadow-[0_7px_20px_rgb(51_65_85/0.03)] ring-0">
-      <CardHeader className="gap-4">
-        <div
-          className={cn(
-            'flex size-10 items-center justify-center rounded-xl',
-            feature.iconClassName,
-          )}
-        >
-          <Icon aria-hidden="true" className="size-[18px]" />
-        </div>
-        <CardAction>
-          <Switch
-            id={switchId}
-            defaultChecked={mockAssistantState.featureEnabled[feature.id]}
-            aria-label={name}
-          />
-        </CardAction>
-        <div className="space-y-1.5">
-          <CardTitle>
-            <Label htmlFor={switchId} className="cursor-pointer text-sm font-semibold">
-              {name}
-            </Label>
-          </CardTitle>
-          <CardDescription className="min-h-10 text-xs leading-5">
-            {t(feature.descriptionKey)}
-          </CardDescription>
-        </div>
-      </CardHeader>
-    </Card>
+    <div className="flex min-w-0 items-center gap-3 rounded-xl px-1 py-2.5">
+      <div
+        className={cn(
+          'flex size-11 shrink-0 items-center justify-center rounded-xl',
+          feature.iconClassName,
+        )}
+      >
+        <Icon aria-hidden="true" className="size-[18px]" />
+      </div>
+      <div className="min-w-0 flex-1 space-y-1">
+        <h3 className="text-sm font-semibold text-foreground">{name}</h3>
+        <p className="text-xs leading-5 text-muted-foreground">{t(feature.descriptionKey)}</p>
+      </div>
+      <Switch
+        id={switchId}
+        className="shrink-0"
+        defaultChecked={mockAssistantState.featureEnabled[feature.id]}
+        aria-label={name}
+      />
+    </div>
   )
 }
 
 export function HomePage(): React.JSX.Element {
   const { t } = useTranslation()
+  const [assistantEnabled, setAssistantEnabled] = useState<boolean>(mockAssistantState.enabled)
   const currentModel =
     mockModels.find((model) => model.id === mockAssistantState.currentModelId) ?? mockModels[0]
   const currentVariant =
@@ -132,45 +124,63 @@ export function HomePage(): React.JSX.Element {
 
   return (
     <section className="space-y-6 md:space-y-7">
-      <div className="flex flex-col gap-4 @lg/main:flex-row @lg/main:items-center @lg/main:justify-between">
-        <div className="space-y-1.5">
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground md:text-[28px]">
             {t('home.title')}
           </h1>
-          <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
-            {t('home.description')}
-          </p>
+          <Badge
+            variant="secondary"
+            className="border border-green-600/15 bg-green-600/10 px-2.5 py-1 text-[11px] text-green-700"
+          >
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-green-600" />
+            {t('home.running')}
+          </Badge>
         </div>
+        <p className="max-w-2xl text-sm leading-6 text-muted-foreground">{t('home.description')}</p>
+      </div>
 
-        <div className="flex w-fit items-center gap-3 rounded-2xl border border-border/75 bg-white/72 px-3.5 py-2.5">
-          <div className="min-w-0">
-            <Label htmlFor="assistant-enabled" className="text-xs font-semibold">
-              {t('home.assistant')}
-            </Label>
-            <Badge
-              variant="secondary"
-              className="mt-1 border border-green-600/15 bg-green-600/10 text-[10px] text-green-600"
-            >
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-green-600" />
-              {t('home.running')}
-            </Badge>
+      <Card>
+        <CardContent className="flex flex-wrap items-center gap-4 @lg/main:flex-nowrap @lg/main:px-7">
+          <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+            <Sparkles aria-hidden="true" className="size-6" />
           </div>
-          <Switch
-            id="assistant-enabled"
-            defaultChecked={mockAssistantState.enabled}
-            aria-label={t('home.enableAssistant')}
-          />
-        </div>
-      </div>
+          <div className="min-w-0 flex-1 space-y-1">
+            <h2 className="text-base font-semibold text-foreground">{t('home.assistant')}</h2>
+            <p className="text-sm leading-6 text-muted-foreground">
+              {t('home.assistantDescription')}
+            </p>
+          </div>
+          <div className="ml-auto flex shrink-0 items-center gap-3 pl-16 @lg/main:pl-0">
+            <Switch
+              id="assistant-enabled"
+              checked={assistantEnabled}
+              onCheckedChange={setAssistantEnabled}
+              aria-label={t('home.enableAssistant')}
+            />
+            <span className="w-7 text-xs font-semibold text-primary">
+              {t(assistantEnabled ? 'home.on' : 'home.off')}
+            </span>
+          </div>
+        </CardContent>
+      </Card>
 
-      <div className="grid grid-cols-1 gap-3.5 @md/main:grid-cols-2 @4xl/main:grid-cols-4">
-        {features.map((feature) => (
-          <FeatureCard key={feature.id} feature={feature} />
-        ))}
-      </div>
+      <Card>
+        <CardHeader>
+          <CardTitle className="font-semibold">{t('home.featureToggles.title')}</CardTitle>
+          <CardDescription className="text-xs">
+            {t('home.featureToggles.description')}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-x-8 gap-y-1 @2xl/main:grid-cols-2">
+          {features.map((feature) => (
+            <FeatureToggle key={feature.id} feature={feature} />
+          ))}
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 gap-4 @4xl/main:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <Card className="rounded-2xl border border-border/75 bg-card shadow-[0_8px_24px_rgb(51_65_85/0.035)] ring-0">
+        <Card>
           <CardHeader>
             <div className="flex items-center gap-2.5">
               <div className="flex size-9 items-center justify-center rounded-xl bg-green-600/10 text-green-600">
@@ -206,7 +216,7 @@ export function HomePage(): React.JSX.Element {
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl border border-border/75 bg-card shadow-[0_8px_24px_rgb(51_65_85/0.035)] ring-0">
+        <Card>
           <CardHeader>
             <div className="flex items-center gap-2.5">
               <div className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -228,7 +238,7 @@ export function HomePage(): React.JSX.Element {
                   {t('home.model.modelLabel')}
                 </Label>
                 <Select defaultValue={mockAssistantState.currentModelId}>
-                  <SelectTrigger id="model-select" className="w-full bg-white/80">
+                  <SelectTrigger id="model-select" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -246,7 +256,7 @@ export function HomePage(): React.JSX.Element {
                   {t('home.model.variantLabel')}
                 </Label>
                 <Select defaultValue={mockAssistantState.currentVariantId}>
-                  <SelectTrigger id="variant-select" className="w-full bg-white/80">
+                  <SelectTrigger id="variant-select" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -260,7 +270,7 @@ export function HomePage(): React.JSX.Element {
               </div>
             </div>
 
-            <div className="rounded-xl border border-primary/12 bg-primary/[0.045] p-3.5">
+            <div className="rounded-lg bg-muted p-3.5">
               <div className="mb-3 flex items-center gap-2 text-xs">
                 <span className="flex size-5 items-center justify-center rounded-full bg-green-600/12 text-green-600">
                   <Check aria-hidden="true" className="size-3" />
@@ -282,13 +292,11 @@ export function HomePage(): React.JSX.Element {
             </div>
           </CardContent>
 
-          <CardFooter className="flex flex-wrap justify-end gap-2 border-t border-border/60 pt-4">
-            <Button type="button" variant="outline" className="rounded-lg bg-white/70 shadow-none">
+          <CardFooter className="flex flex-wrap justify-end gap-2 border-t">
+            <Button type="button" variant="outline">
               {t('home.model.manage')}
             </Button>
-            <Button type="button" className="rounded-lg px-4 shadow-sm">
-              {t('home.model.apply')}
-            </Button>
+            <Button type="button">{t('home.model.apply')}</Button>
           </CardFooter>
         </Card>
       </div>

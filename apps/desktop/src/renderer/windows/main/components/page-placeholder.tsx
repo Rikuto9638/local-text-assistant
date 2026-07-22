@@ -27,7 +27,7 @@ export function PagePlaceholder({
         <p className="max-w-2xl text-sm leading-6 text-muted-foreground">{description}</p>
       </div>
 
-      <Card className="min-h-72 justify-center rounded-2xl border border-border/75 bg-card shadow-[0_8px_24px_rgb(51_65_85/0.035)] ring-0">
+      <Card className="min-h-72 justify-center">
         <CardContent className="flex flex-col items-center justify-center px-6 py-14 text-center">
           <div className="mb-4 flex size-12 items-center justify-center rounded-2xl bg-accent text-primary">
             <Icon aria-hidden="true" className="size-5" />
