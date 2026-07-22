@@ -9,8 +9,8 @@ export function createDefaultSettings(): PersistedSettings {
       features: {
         autocomplete: true,
         selectedText: true,
-        clipboard: false,
-        formFilling: false,
+        clipboard: true,
+        formFilling: true,
       },
     },
     models: {
