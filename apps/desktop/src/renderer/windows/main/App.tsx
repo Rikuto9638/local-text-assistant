@@ -2,6 +2,7 @@ import { Outlet } from '@tanstack/react-router'
 
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
 import { SidebarInset, SidebarProvider } from '@renderer/components/ui/sidebar'
+import { Toaster } from '@renderer/components/ui/sonner'
 import { TooltipProvider } from '@renderer/components/ui/tooltip'
 
 import { AppSidebar } from './components/app-sidebar'
@@ -22,6 +23,7 @@ function App(): React.JSX.Element {
             </ScrollArea>
           </SidebarInset>
         </div>
+        <Toaster position="bottom-right" />
       </SidebarProvider>
     </TooltipProvider>
   )

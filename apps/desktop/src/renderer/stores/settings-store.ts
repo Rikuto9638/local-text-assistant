@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { toast } from 'sonner'
 
 import { formatError } from '@renderer/lib/format-error'
 import type {
@@ -9,7 +10,7 @@ import type {
 } from '@shared/contracts/settings'
 
 export type BootstrapStatus = 'idle' | 'loading' | 'ready' | 'error'
-export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
+export type SaveStatus = 'idle' | 'saving' | 'error'
 
 export const settingOperationKeys = [
   'language',
@@ -19,7 +20,6 @@ export const settingOperationKeys = [
   'assistant.features.clipboard',
   'assistant.features.formFilling',
   'models.selection',
-  'models.storageDirectory',
 ] as const
 
 export type SettingOperationKey = (typeof settingOperationKeys)[number]
@@ -42,12 +42,8 @@ type SettingsStore = {
 
   saveLanguage: (language: AppLanguage) => Promise<PersistedSettings>
   saveAssistantEnabled: (enabled: boolean) => Promise<PersistedSettings>
-  saveFeatureEnabled: (
-    feature: AssistantFeature,
-    enabled: boolean,
-  ) => Promise<PersistedSettings>
+  saveFeatureEnabled: (feature: AssistantFeature, enabled: boolean) => Promise<PersistedSettings>
   saveModelSelection: (selection: ModelSelection) => Promise<PersistedSettings>
-  saveModelStorageDirectory: (directory: string) => Promise<PersistedSettings>
 }
 
 const inFlightOperations = new Map<SettingOperationKey, Promise<PersistedSettings>>()
@@ -63,10 +59,7 @@ function featureOperationKey(feature: AssistantFeature): SettingOperationKey {
 }
 
 export const useSettingsStore = create<SettingsStore>((set) => {
-  const setOperation = (
-    key: SettingOperationKey,
-    operation: SettingOperationState,
-  ): void => {
+  const setOperation = (key: SettingOperationKey, operation: SettingOperationState): void => {
     set((state) => ({
       operations: {
         ...state.operations,
@@ -93,16 +86,18 @@ export const useSettingsStore = create<SettingsStore>((set) => {
           committedSettings: settings,
           operations: {
             ...state.operations,
-            [key]: { status: 'saved', error: null },
+            [key]: { status: 'idle', error: null },
           },
         }))
         return settings
       })
       .catch((error: unknown) => {
+        const message = formatError(error, 'Failed to save the setting.')
         setOperation(key, {
           status: 'error',
-          error: formatError(error, 'Failed to save the setting.'),
+          error: message,
         })
+        toast.error(message)
         throw error
       })
       .finally(() => {
@@ -141,8 +136,7 @@ export const useSettingsStore = create<SettingsStore>((set) => {
       set({ committedSettings: settings })
     },
 
-    saveLanguage: (language) =>
-      runSave('language', () => renderer.settings.setLanguage(language)),
+    saveLanguage: (language) => runSave('language', () => renderer.settings.setLanguage(language)),
 
     saveAssistantEnabled: (enabled) =>
       runSave('assistant.enabled', () => renderer.settings.setAssistantEnabled(enabled)),
@@ -154,10 +148,5 @@ export const useSettingsStore = create<SettingsStore>((set) => {
 
     saveModelSelection: (selection) =>
       runSave('models.selection', () => renderer.settings.setModelSelection(selection)),
-
-    saveModelStorageDirectory: (directory) =>
-      runSave('models.storageDirectory', () =>
-        renderer.settings.setModelStorageDirectory(directory),
-      ),
   }
 })
