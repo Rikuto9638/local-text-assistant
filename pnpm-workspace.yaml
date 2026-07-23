@@ -3,4 +3,7 @@ packages:
 
 allowBuilds:
   electron: true
+  electron-winstaller: true
   esbuild: true
+  foundry-local-sdk: true
+  foundry-local-sdk-winml: true

@@ -2,7 +2,6 @@
   "name": "local-text-assistant",
   "version": "0.1.0",
   "private": true,
-  "packageManager": "pnpm@10.17.1",
   "scripts": {
     "dev": "pnpm --filter app dev",
     "build": "pnpm --filter app build",
@@ -16,8 +15,15 @@
   },
   "devDependencies": {
     "husky": "^9.1.7",
-    "lint-staged": "^17.0.8",
-    "oxlint": "^1.74.0",
-    "prettier": "^3.9.5"
+    "lint-staged": "^17.1.0",
+    "oxlint": "^1.75.0",
+    "prettier": "^3.9.6"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": ">=11.0.0",
+      "onFail": "download"
+    }
   }
 }
