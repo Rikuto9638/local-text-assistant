@@ -171,6 +171,7 @@ export function HomePage(): React.JSX.Element {
   const operations = useSettingsStore((state) => state.operations)
   const saveAssistantEnabled = useSettingsStore((state) => state.saveAssistantEnabled)
   const saveFeatureEnabled = useSettingsStore((state) => state.saveFeatureEnabled)
+  const clearSettingOperationError = useSettingsStore((state) => state.clearOperationError)
 
   const catalogSnapshot = useModelsStore((state) => state.catalogSnapshot)
   const runtimeSnapshot = useModelsStore((state) => state.runtimeSnapshot)
@@ -182,6 +183,7 @@ export function HomePage(): React.JSX.Element {
   const removeCachedModel = useModelsStore((state) => state.removeCachedModel)
   const cancelCurrentDownload = useModelsStore((state) => state.cancelCurrentDownload)
   const clearCommandError = useModelsStore((state) => state.clearCommandError)
+  const clearModelErrors = useModelsStore((state) => state.clearErrors)
 
   const draftTarget = useModelSelectionDraftStore((state) => state.target)
   const draftInitialized = useModelSelectionDraftStore((state) => state.initialized)
@@ -441,7 +443,8 @@ export function HomePage(): React.JSX.Element {
   })()
 
   const handleModelChange = (modelId: string | null): void => {
-    clearCommandError()
+    clearModelErrors()
+    clearSettingOperationError('models.selection')
     if (!modelId) {
       replaceDraftTarget(null)
       return
@@ -462,7 +465,8 @@ export function HomePage(): React.JSX.Element {
   }
 
   const handleVariantChange = (variantId: string | null): void => {
-    clearCommandError()
+    clearModelErrors()
+    clearSettingOperationError('models.selection')
     if (!selectedModel || !variantId) {
       return
     }
@@ -776,7 +780,7 @@ export function HomePage(): React.JSX.Element {
                 type="button"
                 variant="outline"
                 className="mr-auto"
-                disabled={activeDownload}
+                disabled={activeDownload || isExecutionProviderBusy}
                 onClick={() => setModelManagerOpen(true)}
               >
                 <Database aria-hidden="true" className="size-4" />

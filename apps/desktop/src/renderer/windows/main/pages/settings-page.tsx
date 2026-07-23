@@ -163,7 +163,13 @@ export function SettingsPage(): React.JSX.Element {
                     className="w-full"
                     aria-label={t('settings.language.label')}
                   >
-                    <SelectValue />
+                    <SelectValue>
+                      {(value) =>
+                        value === 'ja'
+                          ? t('settings.language.japanese')
+                          : t('settings.language.english')
+                      }
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="en">{t('settings.language.english')}</SelectItem>

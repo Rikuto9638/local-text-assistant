@@ -142,7 +142,7 @@ export const en = {
       description: 'Choose the language used throughout the application.',
       label: 'Display language',
       english: 'English',
-      japanese: 'Japanese',
+      japanese: '日本語',
     },
     appData: {
       title: 'Application data',

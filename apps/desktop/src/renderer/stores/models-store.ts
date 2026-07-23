@@ -68,6 +68,7 @@ type ModelsStore = {
   cancelCurrentDownload: () => Promise<void>
   openAppDataDirectory: () => Promise<void>
   clearCommandError: () => void
+  clearErrors: () => void
 }
 
 let refreshOperation: Promise<ModelCatalogSnapshot> | null = null
@@ -247,6 +248,22 @@ export const useModelsStore = create<ModelsStore>((set, get) => {
       if (get().command.status === 'error') {
         set({ command: { action: null, target: null, status: 'idle', error: null } })
       }
+    },
+
+    clearErrors: () => {
+      set((state) => ({
+        catalogSnapshot: { ...state.catalogSnapshot, error: null },
+        runtimeSnapshot: {
+          ...state.runtimeSnapshot,
+          executionProviderError: null,
+          error: null,
+        },
+        downloadSnapshot: { ...state.downloadSnapshot, error: null },
+        command:
+          state.command.status === 'error'
+            ? { action: null, target: null, status: 'idle', error: null }
+            : state.command,
+      }))
     },
   }
 })

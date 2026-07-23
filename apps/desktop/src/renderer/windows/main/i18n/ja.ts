@@ -140,7 +140,7 @@ export const ja = {
       title: '言語',
       description: 'アプリケーション全体で使用する言語を選択します。',
       label: '表示言語',
-      english: '英語',
+      english: 'English',
       japanese: '日本語',
     },
     appData: {

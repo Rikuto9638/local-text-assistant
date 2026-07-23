@@ -39,6 +39,7 @@ type SettingsStore = {
   completeBootstrap: (settings: PersistedSettings) => void
   failBootstrap: (error: string) => void
   replaceCommittedSettings: (settings: PersistedSettings) => void
+  clearOperationError: (key: SettingOperationKey) => void
 
   saveLanguage: (language: AppLanguage) => Promise<PersistedSettings>
   saveAssistantEnabled: (enabled: boolean) => Promise<PersistedSettings>
@@ -134,6 +135,10 @@ export const useSettingsStore = create<SettingsStore>((set) => {
 
     replaceCommittedSettings: (settings) => {
       set({ committedSettings: settings })
+    },
+
+    clearOperationError: (key) => {
+      setOperation(key, { status: 'idle', error: null })
     },
 
     saveLanguage: (language) => runSave('language', () => renderer.settings.setLanguage(language)),
