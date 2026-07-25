@@ -13,6 +13,7 @@ import {
   FoundryModelAlreadyLoadedError,
   FoundryModelNotCachedError,
 } from './errors'
+import { getFoundryModelCacheDirectory } from './model-cache-directory'
 import { preloadWindowsCudaRuntime } from './windows-cuda-runtime'
 
 type SnapshotListener<T> = (snapshot: T) => void
@@ -427,7 +428,7 @@ export class FoundryService {
         appName: 'local-text-assistant',
         appDataDir: foundryDataDirectory,
         logLevel: 'info',
-        modelCacheDir: path.join(foundryDataDirectory, 'cache', 'models'),
+        modelCacheDir: getFoundryModelCacheDirectory(),
       })
       this.manager = manager
       return manager

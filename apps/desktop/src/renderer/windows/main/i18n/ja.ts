@@ -146,7 +146,7 @@ export const ja = {
     appData: {
       title: 'アプリデータ',
       description:
-        'Foundry Local のデータ、ダウンロードしたモデル、その他のアプリケーションファイルを保存します。',
+        'Foundry Local の実行データやその他のアプリケーションファイルを保存します。ダウンロードしたモデルは Foundry Local と共有されます。',
       label: 'アプリデータディレクトリ',
       browse: 'アプリデータディレクトリを選択',
       migrating: '移行中…',

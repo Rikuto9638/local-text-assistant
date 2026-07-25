@@ -147,7 +147,7 @@ export const en = {
     appData: {
       title: 'Application data',
       description:
-        'Foundry Local data, downloaded models, and other application files are stored here.',
+        'Foundry Local runtime data and other application files are stored here. Downloaded models are shared with Foundry Local.',
       label: 'Application data directory',
       browse: 'Choose application data directory',
       migrating: 'Migrating…',
