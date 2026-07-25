@@ -1,5 +1,5 @@
 import { Link, useRouterState } from '@tanstack/react-router'
-import { Home, Keyboard, Settings, UserRound } from 'lucide-react'
+import { FlaskConical, Home, Keyboard, Settings, UserRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -15,6 +15,7 @@ import {
 
 const navigationItems = [
   { to: '/', labelKey: 'navigation.home', icon: Home },
+  { to: '/playground', labelKey: 'navigation.playground', icon: FlaskConical },
   { to: '/profile', labelKey: 'navigation.profile', icon: UserRound },
   { to: '/shortcuts', labelKey: 'navigation.shortcuts', icon: Keyboard },
   { to: '/settings', labelKey: 'navigation.settings', icon: Settings },

@@ -7,12 +7,14 @@ import {
 
 import App from './App'
 import { HomePage } from './pages/home-page'
+import { PlaygroundPage } from './pages/playground-page'
 import { ProfilePage } from './pages/profile-page'
 import { SettingsPage } from './pages/settings-page'
 import { ShortcutsPage } from './pages/shortcuts-page'
 
 const routePaths = {
   home: '/',
+  playground: 'playground',
   profile: 'profile',
   shortcuts: 'shortcuts',
   settings: 'settings',
@@ -24,6 +26,12 @@ const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: routePaths.home,
   component: HomePage,
+})
+
+const playgroundRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: routePaths.playground,
+  component: PlaygroundPage,
 })
 
 const profileRoute = createRoute({
@@ -44,7 +52,13 @@ const settingsRoute = createRoute({
   component: SettingsPage,
 })
 
-const routeTree = rootRoute.addChildren([homeRoute, profileRoute, shortcutsRoute, settingsRoute])
+const routeTree = rootRoute.addChildren([
+  homeRoute,
+  playgroundRoute,
+  profileRoute,
+  shortcutsRoute,
+  settingsRoute,
+])
 
 export const router = createRouter({
   routeTree,

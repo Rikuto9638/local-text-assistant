@@ -8,6 +8,7 @@ export const ja = {
   },
   navigation: {
     home: 'ホーム',
+    playground: 'プレイグラウンド',
     profile: 'ユーザープロフィール',
     shortcuts: 'ショートカット',
     settings: '設定',
@@ -121,6 +122,75 @@ export const ja = {
         cancel: 'キャンセル',
         confirm: 'キャッシュを削除',
       },
+    },
+  },
+  playground: {
+    title: 'プレイグラウンド',
+    description:
+      '現在メモリにロードされているローカルモデルで、テキスト補完と選択テキスト操作を試せます。',
+    sampleText:
+      '次回のプロジェクトレビューに向けて、チームの進捗をまとめています。最初の試作は順調に動作し、初期のフィードバックをもとに操作を簡潔にできました。最終的な流れについては、もう数名の利用者に確認してもらう必要があります。来週は結果を整理し、次に実装する内容を決める予定です。',
+    resetSample: 'サンプルに戻す',
+    editor: {
+      title: 'エディタ',
+      description: '自由に文章を入力するか、テキストを選択して書き換え操作を開きます。',
+      label: 'プレイグラウンドエディタ',
+      placeholder: 'ここに文章を入力してください…',
+      hint: '入力を止めると候補を生成します。Tab で確定、Escape で破棄できます。',
+      autocompleteDisabledHint: '現在、自動補完はオフです。',
+    },
+    actions: {
+      makeShorter: '短くする',
+      makeLonger: '長くする',
+      toneCasual: 'カジュアルにする',
+      toneProfessional: '丁寧にする',
+      custom: 'カスタム',
+    },
+    custom: {
+      placeholder: '選択したテキストへの指示を入力してください',
+      submit: 'カスタム操作を実行',
+    },
+    preview: {
+      title: '操作のプレビュー',
+      generating: 'プレビューを生成中',
+      waiting: '応答を待っています…',
+      generationFailed: '生成に失敗しました。再生成をお試しください。',
+      replace: '置き換える',
+      discard: '破棄',
+      regenerate: '再生成',
+    },
+    settings: {
+      title: '生成設定',
+      description: 'このプレイグラウンドで使用する生成条件と応答の長さを調整します。',
+      autocompleteEnabled: '自動補完',
+      autocompleteEnabledDescription: '入力が止まった後に候補を生成します。',
+      temperature: 'Temperature',
+      topP: 'Top P',
+      autocompleteMaxTokens: '補完の最大トークン数',
+      actionMaxTokens: '操作の最大トークン数',
+      autocompleteDelay: '補完の待機時間（ms）',
+    },
+    metrics: {
+      title: '直近の実行結果',
+      duration: '生成時間',
+      milliseconds: '{{count}} ms',
+      promptTokens: 'プロンプトトークン数',
+      completionTokens: '生成トークン数',
+      unavailable: '—',
+    },
+    model: {
+      notLoaded: 'モデル未ロード',
+      notLoadedTitle: 'ローカルモデルが必要です',
+      notLoadedDescription: 'プレイグラウンドを使用する前に、ホームでモデルを適用してください。',
+      goHome: 'ホームへ移動',
+    },
+    features: {
+      disabledTitle: '一部のプレイグラウンド機能が無効です',
+      assistantDisabled:
+        'アシスタントがオフのため、テキスト補完と選択テキスト操作を利用できません。',
+      autocompleteDisabled: 'テキスト補完が無効です。',
+      selectedTextDisabled: '選択テキスト操作が無効です。',
+      goHome: 'ホームで設定を変更',
     },
   },
   profile: {

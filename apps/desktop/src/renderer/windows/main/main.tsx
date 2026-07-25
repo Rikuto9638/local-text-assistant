@@ -6,14 +6,12 @@ import { createRoot, type Root } from 'react-dom/client'
 import { RouterProvider } from '@tanstack/react-router'
 
 import { formatError } from '@renderer/lib/format-error'
+import { disposeModelsBridge, initializeModelsBridge } from '@renderer/services/models-bridge'
+import { disposeSettingsBridge, initializeSettingsBridge } from '@renderer/services/settings-bridge'
 import {
-  disposeModelsBridge,
-  initializeModelsBridge,
-} from '@renderer/services/models-bridge'
-import {
-  disposeSettingsBridge,
-  initializeSettingsBridge,
-} from '@renderer/services/settings-bridge'
+  disposePlaygroundInferenceSubscriptions,
+  initializePlaygroundInferenceSubscriptions,
+} from '@renderer/stores/playground-store'
 import { useSettingsStore } from '@renderer/stores/settings-store'
 import type { AppLanguage } from '@shared/contracts/settings'
 import { i18n, i18nReady } from './i18n'
@@ -157,6 +155,7 @@ void (async () => {
   await initializeSettingsBridge()
   await initializeLanguageSync()
   await initializeModelsBridge()
+  initializePlaygroundInferenceSubscriptions()
   renderApplication(root)
 })().catch((error: unknown) => {
   renderStartupError(root, error)
@@ -164,6 +163,7 @@ void (async () => {
 
 const handleBeforeUnload = (): void => {
   disposeModelsBridge()
+  disposePlaygroundInferenceSubscriptions()
   disposeLanguageSync()
   disposeSettingsBridge()
 }
@@ -174,6 +174,7 @@ if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     window.removeEventListener('beforeunload', handleBeforeUnload)
     disposeModelsBridge()
+    disposePlaygroundInferenceSubscriptions()
     disposeLanguageSync()
     disposeSettingsBridge()
   })
