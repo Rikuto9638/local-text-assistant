@@ -136,7 +136,7 @@ export const ja = {
       description: '自由に文章を入力するか、テキストを選択して書き換え操作を開きます。',
       label: 'プレイグラウンドエディタ',
       placeholder: 'ここに文章を入力してください…',
-      hint: '入力を止めると候補を生成します。Tab で確定、Escape で破棄できます。',
+      hint: '文末で入力を止めると候補を生成します。Tab で確定、Escape で破棄できます。',
       autocompleteDisabledHint: '現在、自動補完はオフです。',
     },
     actions: {
@@ -163,7 +163,7 @@ export const ja = {
       title: '生成設定',
       description: 'このプレイグラウンドで使用する生成条件と応答の長さを調整します。',
       autocompleteEnabled: '自動補完',
-      autocompleteEnabledDescription: '入力が止まった後に候補を生成します。',
+      autocompleteEnabledDescription: '文末で入力が止まった後に候補を生成します。',
       temperature: 'Temperature',
       topP: 'Top P',
       autocompleteMaxTokens: '補完の最大トークン数',

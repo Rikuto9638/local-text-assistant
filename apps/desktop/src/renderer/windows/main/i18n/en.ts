@@ -136,7 +136,7 @@ export const en = {
       description: 'Write freely, or select text to open rewriting actions.',
       label: 'Playground editor',
       placeholder: 'Start writing here…',
-      hint: 'Pause to generate a suggestion. Press Tab to accept it or Escape to dismiss it.',
+      hint: 'Pause at the end of the text to generate a suggestion. Press Tab to accept it or Escape to dismiss it.',
       autocompleteDisabledHint: 'Automatic autocomplete is currently off.',
     },
     actions: {
@@ -163,7 +163,8 @@ export const en = {
       title: 'Generation settings',
       description: 'Adjust sampling and response limits for this playground.',
       autocompleteEnabled: 'Automatic autocomplete',
-      autocompleteEnabledDescription: 'Generate suggestions after typing pauses.',
+      autocompleteEnabledDescription:
+        'Generate suggestions after typing pauses at the end of the text.',
       temperature: 'Temperature',
       topP: 'Top P',
       autocompleteMaxTokens: 'Autocomplete max tokens',

@@ -124,7 +124,8 @@ export function PlaygroundEditor({
       !autoCompleteEnabled ||
       !isFocused ||
       isComposing ||
-      selection.start !== selection.end
+      selection.start !== selection.end ||
+      selection.start !== text.length
     ) {
       return
     }
@@ -135,7 +136,7 @@ export function PlaygroundEditor({
     }
 
     const timer = window.setTimeout(() => {
-      startAutocomplete(textBefore.slice(-2000), text.slice(selection.end).slice(0, 2000))
+      startAutocomplete(textBefore.slice(-2000), '')
     }, autoCompleteDelayMs)
 
     return () => window.clearTimeout(timer)
