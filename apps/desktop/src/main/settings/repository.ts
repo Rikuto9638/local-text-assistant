@@ -3,12 +3,7 @@ import path from 'node:path'
 import { getRuntimePaths } from '@main/runtime-paths'
 import type { PersistedSettings } from '@shared/contracts/settings'
 import { createDefaultSettings } from './defaults'
-import { migrateLegacySettings, migratePreviousSettings } from './migrations'
-import {
-  legacyPersistedSettingsSchema,
-  persistedSettingsSchema,
-  previousPersistedSettingsSchema,
-} from './schema'
+import { persistedSettingsSchema } from './schema'
 
 export interface SettingsRepository {
   load(): Promise<PersistedSettings>
@@ -74,20 +69,6 @@ export class FileSettingsRepository implements SettingsRepository {
     const currentResult = persistedSettingsSchema.safeParse(parsed)
     if (currentResult.success) {
       return currentResult.data
-    }
-
-    const previousResult = previousPersistedSettingsSchema.safeParse(parsed)
-    if (previousResult.success) {
-      const migrated = migratePreviousSettings(previousResult.data)
-      await this.save(migrated)
-      return migrated
-    }
-
-    const legacyResult = legacyPersistedSettingsSchema.safeParse(parsed)
-    if (legacyResult.success) {
-      const migrated = migrateLegacySettings(legacyResult.data)
-      await this.save(migrated)
-      return migrated
     }
 
     const corruptPath = await this.moveCorruptSettings()

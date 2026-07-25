@@ -1,3 +1,6 @@
+import { constants } from 'node:fs'
+import { access, mkdir, stat } from 'node:fs/promises'
+import path from 'node:path'
 import type {
   AppLanguage,
   AssistantFeature,
@@ -20,6 +23,49 @@ function cloneSettings(settings: PersistedSettings): PersistedSettings {
 function assertBoolean(value: boolean, name: string): void {
   if (typeof value !== 'boolean') {
     throw new TypeError(`${name} must be a boolean.`)
+  }
+}
+
+function isFileNotFound(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+}
+
+function normalizeModelCacheDirectory(directory: string): string {
+  if (typeof directory !== 'string' || !directory.trim()) {
+    throw new TypeError('The model cache directory must be a non-empty string.')
+  }
+
+  const normalizedDirectory = path.normalize(directory.trim())
+  if (!path.isAbsolute(normalizedDirectory)) {
+    throw new TypeError('The model cache directory must be an absolute path.')
+  }
+
+  return normalizedDirectory
+}
+
+async function validateModelCacheDirectory(directory: string): Promise<string> {
+  const normalizedDirectory = normalizeModelCacheDirectory(directory)
+  let existingDirectory = normalizedDirectory
+
+  while (true) {
+    try {
+      const directoryStats = await stat(existingDirectory)
+      if (!directoryStats.isDirectory()) {
+        throw new Error('The model cache path or its parent must be a directory.')
+      }
+      await access(existingDirectory, constants.R_OK | constants.W_OK)
+      return normalizedDirectory
+    } catch (error) {
+      if (!isFileNotFound(error)) {
+        throw error
+      }
+    }
+
+    const parentDirectory = path.dirname(existingDirectory)
+    if (parentDirectory === existingDirectory) {
+      throw new Error('The model cache directory cannot be created.')
+    }
+    existingDirectory = parentDirectory
   }
 }
 
@@ -101,6 +147,33 @@ export class SettingsService {
         hasAppliedSelection: modelId !== null,
       },
     }))
+  }
+
+  async validateModelCacheDirectory(directory: string): Promise<void> {
+    await validateModelCacheDirectory(directory)
+  }
+
+  async setModelCacheDirectory(directory: string | null): Promise<PersistedSettings> {
+    if (directory !== null && typeof directory !== 'string') {
+      throw new TypeError('The model cache directory must be a string or null.')
+    }
+
+    return this.commit(async (settings) => {
+      let cacheDirectory: string | null = null
+      if (directory !== null) {
+        cacheDirectory = await validateModelCacheDirectory(directory)
+        await mkdir(cacheDirectory, { recursive: true })
+        await access(cacheDirectory, constants.R_OK | constants.W_OK)
+      }
+
+      return {
+        ...settings,
+        models: {
+          ...settings.models,
+          cacheDirectory,
+        },
+      }
+    })
   }
 
   private commit(

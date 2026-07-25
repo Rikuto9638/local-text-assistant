@@ -3,7 +3,9 @@ export const ipcChannels = {
     bootstrap: 'app:bootstrap',
     restart: 'app:restart',
     selectAppDataDirectory: 'app:select-app-data-directory',
+    selectModelCacheDirectory: 'app:select-model-cache-directory',
     validateAppDataDirectory: 'app:validate-app-data-directory',
+    validateModelCacheDirectory: 'app:validate-model-cache-directory',
     setAppDataDirectory: 'app:set-app-data-directory',
   },
   settings: {
@@ -12,6 +14,7 @@ export const ipcChannels = {
     setAssistantEnabled: 'settings:set-assistant-enabled',
     setFeatureEnabled: 'settings:set-feature-enabled',
     setModelSelection: 'settings:set-model-selection',
+    setModelCacheDirectory: 'settings:set-model-cache-directory',
     changed: 'settings:changed',
   },
   models: {
@@ -36,6 +39,6 @@ export const ipcChannels = {
     load: 'models:load',
     unload: 'models:unload',
     removeCached: 'models:remove-cached',
-    openAppDataDirectory: 'models:open-app-data-directory',
+    openModelCacheDirectory: 'models:open-model-cache-directory',
   },
 } as const

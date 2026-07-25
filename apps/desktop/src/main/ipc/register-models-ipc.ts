@@ -42,8 +42,8 @@ export function registerModelsIpc(): void {
   ipcMain.handle(ipcChannels.models.removeCached, (_event, input: unknown) =>
     foundryService.removeCachedModel(modelTargetSchema.parse(input)),
   )
-  ipcMain.handle(ipcChannels.models.openAppDataDirectory, async () => {
-    const directory = foundryService.getRuntimeSnapshot().appDataDirectory
+  ipcMain.handle(ipcChannels.models.openModelCacheDirectory, async () => {
+    const directory = foundryService.getRuntimeSnapshot().modelCacheDirectory
     const error = await shell.openPath(directory)
     if (error) {
       throw new Error(error)

@@ -2,7 +2,6 @@ import type { PersistedSettings } from '@shared/contracts/settings'
 
 export function createDefaultSettings(): PersistedSettings {
   return {
-    schemaVersion: 3,
     language: 'en',
     assistant: {
       enabled: true,
@@ -17,6 +16,7 @@ export function createDefaultSettings(): PersistedSettings {
       selectedModelId: null,
       selectedVariantId: null,
       hasAppliedSelection: false,
+      cacheDirectory: null,
     },
   }
 }

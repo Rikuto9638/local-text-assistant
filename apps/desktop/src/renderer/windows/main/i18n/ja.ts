@@ -99,7 +99,7 @@ export const ja = {
       title: 'モデルを管理',
       description: 'キャッシュ済みモデルのバリアントを確認、ロード、削除します。',
       refresh: '更新',
-      openAppDataFolder: 'アプリデータフォルダーを開く',
+      openModelCacheFolder: 'モデルキャッシュフォルダーを開く',
       searchPlaceholder: 'キャッシュ済みモデルとバリアントを検索…',
       noSearchResults: '一致するキャッシュ済みモデルまたはバリアントがありません。',
       cacheSummary: '{{count}} 件のキャッシュ · {{size}}',
@@ -145,11 +145,25 @@ export const ja = {
     },
     appData: {
       title: 'アプリデータ',
-      description:
-        'Foundry Local の実行データやその他のアプリケーションファイルを保存します。ダウンロードしたモデルは Foundry Local と共有されます。',
+      description: 'Foundry Local の実行データやその他のアプリケーションファイルを保存します。',
       label: 'アプリデータディレクトリ',
       browse: 'アプリデータディレクトリを選択',
       migrating: '移行中…',
+      modelCache: {
+        label: 'モデルキャッシュディレクトリ',
+        description:
+          'ダウンロードしたモデルは、既定ではアプリデータ内に保存されます。キャッシュを分ける場合は別のディレクトリを選択してください。',
+        browse: 'モデルキャッシュディレクトリを選択',
+        useDefault: 'アプリデータの既定値を使用',
+        restart: {
+          title: 'モデルキャッシュディレクトリを変更しますか？',
+          description: 'アプリケーションを再起動し、選択したディレクトリを使用します。',
+          moveExistingDescription: '既存のモデルキャッシュを移動',
+          cancel: 'キャンセル',
+          confirm: '保存して再起動',
+          restarting: '再起動中…',
+        },
+      },
       restart: {
         title: 'アプリデータを移行しますか？',
         description:

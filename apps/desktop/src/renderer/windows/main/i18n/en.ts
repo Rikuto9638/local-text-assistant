@@ -99,7 +99,7 @@ export const en = {
       title: 'Manage Models',
       description: 'Inspect, load, and remove cached model variants.',
       refresh: 'Refresh',
-      openAppDataFolder: 'Open App Data Folder',
+      openModelCacheFolder: 'Open Model Cache Folder',
       searchPlaceholder: 'Search cached models and variants…',
       noSearchResults: 'No matching cached models or variants.',
       cacheSummary: '{{count}} cached variants · {{size}}',
@@ -146,11 +146,25 @@ export const en = {
     },
     appData: {
       title: 'Application data',
-      description:
-        'Foundry Local runtime data and other application files are stored here. Downloaded models are shared with Foundry Local.',
+      description: 'Foundry Local runtime data and other application files are stored here.',
       label: 'Application data directory',
       browse: 'Choose application data directory',
       migrating: 'Migrating…',
+      modelCache: {
+        label: 'Model cache directory',
+        description:
+          'Downloaded models are stored under application data by default. Choose another directory to keep the cache separately.',
+        browse: 'Choose model cache directory',
+        useDefault: 'Use app data default',
+        restart: {
+          title: 'Change model cache directory?',
+          description: 'The application will restart and use the selected directory.',
+          moveExistingDescription: 'Move existing model cache',
+          cancel: 'Cancel',
+          confirm: 'Save and restart',
+          restarting: 'Restarting…',
+        },
+      },
       restart: {
         title: 'Migrate application data?',
         description:

@@ -16,6 +16,10 @@ export interface SettingsApi {
   setAssistantEnabled: (enabled: boolean) => Promise<PersistedSettings>
   setFeatureEnabled: (feature: AssistantFeature, enabled: boolean) => Promise<PersistedSettings>
   setModelSelection: (selection: ModelSelection) => Promise<PersistedSettings>
+  setModelCacheDirectory: (
+    directory: string | null,
+    moveExistingCache: boolean,
+  ) => Promise<PersistedSettings>
   onChanged: (listener: (settings: PersistedSettings) => void) => () => void
 }
 
@@ -30,7 +34,7 @@ export interface ModelsApi {
   loadModel: (target: ModelTarget) => Promise<void>
   unloadModel: () => Promise<void>
   removeCachedModel: (target: ModelTarget) => Promise<void>
-  openAppDataDirectory: () => Promise<void>
+  openModelCacheDirectory: () => Promise<void>
   onCatalogChanged: (listener: (snapshot: ModelCatalogSnapshot) => void) => () => void
   onRuntimeChanged: (listener: (snapshot: FoundryRuntimeSnapshot) => void) => () => void
   onDownloadChanged: (listener: (snapshot: ModelDownloadSnapshot) => void) => () => void
@@ -41,7 +45,9 @@ export interface RendererApi {
     bootstrap: () => Promise<AppBootstrapSnapshot>
     restart: () => Promise<void>
     selectAppDataDirectory: () => Promise<string | null>
+    selectModelCacheDirectory: () => Promise<string | null>
     validateAppDataDirectory: (directory: string) => Promise<void>
+    validateModelCacheDirectory: (directory: string) => Promise<void>
     setAppDataDirectory: (directory: string) => Promise<void>
   }
   settings: SettingsApi

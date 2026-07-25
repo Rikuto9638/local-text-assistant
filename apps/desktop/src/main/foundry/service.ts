@@ -13,7 +13,6 @@ import {
   FoundryModelAlreadyLoadedError,
   FoundryModelNotCachedError,
 } from './errors'
-import { getFoundryModelCacheDirectory } from './model-cache-directory'
 import { preloadWindowsCudaRuntime } from './windows-cuda-runtime'
 
 type SnapshotListener<T> = (snapshot: T) => void
@@ -103,9 +102,23 @@ export class FoundryService {
     error: null,
   }
 
-  constructor(private readonly appDataDirectory: string) {
+  private readonly modelCacheDirectory: string
+  private readonly defaultModelCacheDirectory: string
+
+  constructor(
+    private readonly appDataDirectory: string,
+    configuredModelCacheDirectory: string | null,
+  ) {
     if (!appDataDirectory.trim() || !path.isAbsolute(appDataDirectory)) {
       throw new FoundryConfigurationError('The Foundry data directory must be an absolute path.')
+    }
+
+    this.defaultModelCacheDirectory = path.join(this.appDataDirectory, 'foundry', 'cache', 'models')
+    this.modelCacheDirectory = path.normalize(
+      configuredModelCacheDirectory ?? this.defaultModelCacheDirectory,
+    )
+    if (!path.isAbsolute(this.modelCacheDirectory)) {
+      throw new FoundryConfigurationError('The model cache directory must be an absolute path.')
     }
 
     this.runtimeSnapshot = {
@@ -118,6 +131,8 @@ export class FoundryService {
       executionProviderProgress: null,
       executionProviderError: null,
       appDataDirectory,
+      modelCacheDirectory: this.modelCacheDirectory,
+      defaultModelCacheDirectory: this.defaultModelCacheDirectory,
       loadedModelId: null,
       loadedVariantId: null,
       error: null,
@@ -428,7 +443,7 @@ export class FoundryService {
         appName: 'local-text-assistant',
         appDataDir: foundryDataDirectory,
         logLevel: 'info',
-        modelCacheDir: getFoundryModelCacheDirectory(),
+        modelCacheDir: this.modelCacheDirectory,
       })
       this.manager = manager
       return manager

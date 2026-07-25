@@ -20,6 +20,7 @@ export const settingOperationKeys = [
   'assistant.features.clipboard',
   'assistant.features.formFilling',
   'models.selection',
+  'models.cacheDirectory',
 ] as const
 
 export type SettingOperationKey = (typeof settingOperationKeys)[number]
@@ -45,6 +46,10 @@ type SettingsStore = {
   saveAssistantEnabled: (enabled: boolean) => Promise<PersistedSettings>
   saveFeatureEnabled: (feature: AssistantFeature, enabled: boolean) => Promise<PersistedSettings>
   saveModelSelection: (selection: ModelSelection) => Promise<PersistedSettings>
+  saveModelCacheDirectory: (
+    directory: string | null,
+    moveExistingCache: boolean,
+  ) => Promise<PersistedSettings>
 }
 
 const inFlightOperations = new Map<SettingOperationKey, Promise<PersistedSettings>>()
@@ -153,5 +158,10 @@ export const useSettingsStore = create<SettingsStore>((set) => {
 
     saveModelSelection: (selection) =>
       runSave('models.selection', () => renderer.settings.setModelSelection(selection)),
+
+    saveModelCacheDirectory: (directory, moveExistingCache) =>
+      runSave('models.cacheDirectory', () =>
+        renderer.settings.setModelCacheDirectory(directory, moveExistingCache),
+      ),
   }
 })

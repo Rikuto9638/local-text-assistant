@@ -60,6 +60,8 @@ export type FoundryRuntimeSnapshot = {
   executionProviderProgress: number | null
   executionProviderError: string | null
   appDataDirectory: string
+  modelCacheDirectory: string
+  defaultModelCacheDirectory: string
   loadedModelId: string | null
   loadedVariantId: string | null
   error: string | null

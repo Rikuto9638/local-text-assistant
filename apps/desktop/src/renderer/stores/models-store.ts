@@ -26,6 +26,8 @@ const initialRuntimeSnapshot: FoundryRuntimeSnapshot = {
   executionProviderProgress: null,
   executionProviderError: null,
   appDataDirectory: '',
+  modelCacheDirectory: '',
+  defaultModelCacheDirectory: '',
   loadedModelId: null,
   loadedVariantId: null,
   error: null,
@@ -66,7 +68,7 @@ type ModelsStore = {
   removeCachedModel: (target: ModelTarget) => Promise<void>
   unloadCurrentModel: () => Promise<void>
   cancelCurrentDownload: () => Promise<void>
-  openAppDataDirectory: () => Promise<void>
+  openModelCacheDirectory: () => Promise<void>
   clearCommandError: () => void
   clearErrors: () => void
 }
@@ -240,8 +242,8 @@ export const useModelsStore = create<ModelsStore>((set, get) => {
       await renderer.models.cancelDownload()
     },
 
-    openAppDataDirectory: async () => {
-      await renderer.models.openAppDataDirectory()
+    openModelCacheDirectory: async () => {
+      await renderer.models.openModelCacheDirectory()
     },
 
     clearCommandError: () => {

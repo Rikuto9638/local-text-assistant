@@ -14,8 +14,11 @@ const rendererApi: RendererApi = {
     bootstrap: () => ipcRenderer.invoke(ipcChannels.app.bootstrap),
     restart: () => ipcRenderer.invoke(ipcChannels.app.restart),
     selectAppDataDirectory: () => ipcRenderer.invoke(ipcChannels.app.selectAppDataDirectory),
+    selectModelCacheDirectory: () => ipcRenderer.invoke(ipcChannels.app.selectModelCacheDirectory),
     validateAppDataDirectory: (directory) =>
       ipcRenderer.invoke(ipcChannels.app.validateAppDataDirectory, directory),
+    validateModelCacheDirectory: (directory) =>
+      ipcRenderer.invoke(ipcChannels.app.validateModelCacheDirectory, directory),
     setAppDataDirectory: (directory) =>
       ipcRenderer.invoke(ipcChannels.app.setAppDataDirectory, directory),
   },
@@ -28,6 +31,11 @@ const rendererApi: RendererApi = {
       ipcRenderer.invoke(ipcChannels.settings.setFeatureEnabled, { feature, enabled }),
     setModelSelection: (selection) =>
       ipcRenderer.invoke(ipcChannels.settings.setModelSelection, selection),
+    setModelCacheDirectory: (directory, moveExistingCache) =>
+      ipcRenderer.invoke(ipcChannels.settings.setModelCacheDirectory, {
+        directory,
+        moveExistingCache,
+      }),
     onChanged: (listener) => subscribe<PersistedSettings>(ipcChannels.settings.changed, listener),
   },
   models: {
@@ -42,7 +50,7 @@ const rendererApi: RendererApi = {
     loadModel: (target) => ipcRenderer.invoke(ipcChannels.models.load, target),
     unloadModel: () => ipcRenderer.invoke(ipcChannels.models.unload),
     removeCachedModel: (target) => ipcRenderer.invoke(ipcChannels.models.removeCached, target),
-    openAppDataDirectory: () => ipcRenderer.invoke(ipcChannels.models.openAppDataDirectory),
+    openModelCacheDirectory: () => ipcRenderer.invoke(ipcChannels.models.openModelCacheDirectory),
     onCatalogChanged: (listener) =>
       subscribe<ModelCatalogSnapshot>(ipcChannels.models.catalog.changed, listener),
     onRuntimeChanged: (listener) =>

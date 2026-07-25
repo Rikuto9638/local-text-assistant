@@ -76,7 +76,7 @@ export function ModelManagerDialog({
   const applyModel = useModelsStore((state) => state.applyModel)
   const unloadCurrentModel = useModelsStore((state) => state.unloadCurrentModel)
   const removeCachedModel = useModelsStore((state) => state.removeCachedModel)
-  const openAppDataDirectory = useModelsStore((state) => state.openAppDataDirectory)
+  const openModelCacheDirectory = useModelsStore((state) => state.openModelCacheDirectory)
   const clearCommandError = useModelsStore((state) => state.clearCommandError)
   const replaceDraftTarget = useModelSelectionDraftStore((state) => state.replaceTarget)
 
@@ -89,7 +89,7 @@ export function ModelManagerDialog({
     (total, variant) => total + (variant.fileSizeMb ?? 0),
     0,
   )
-  const appDataDirectory = runtimeSnapshot.appDataDirectory
+  const modelCacheDirectory = runtimeSnapshot.modelCacheDirectory
   const normalizedSearchQuery = searchQuery.trim().toLocaleLowerCase()
   const filteredModels = normalizedSearchQuery
     ? cachedModels.flatMap((model) => {
@@ -125,11 +125,11 @@ export function ModelManagerDialog({
     })
   }
 
-  const handleOpenAppData = async (): Promise<void> => {
+  const handleOpenModelCache = async (): Promise<void> => {
     try {
-      await openAppDataDirectory()
+      await openModelCacheDirectory()
     } catch (error) {
-      toast.error(formatError(error, 'Failed to open the application data directory.'))
+      toast.error(formatError(error, 'Failed to open the model cache directory.'))
     }
   }
 
@@ -184,11 +184,11 @@ export function ModelManagerDialog({
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={!appDataDirectory}
-                onClick={() => void handleOpenAppData()}
+                disabled={!modelCacheDirectory}
+                onClick={() => void handleOpenModelCache()}
               >
                 <FolderOpen aria-hidden="true" className="size-3.5" />
-                {t('home.modelManager.openAppDataFolder')}
+                {t('home.modelManager.openModelCacheFolder')}
               </Button>
             </div>
           </div>
