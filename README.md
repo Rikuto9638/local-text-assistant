@@ -6,8 +6,8 @@ Foundry Local の `phi-4-mini` を Electron のメインプロセス内で直接
 
 - Windows 11（x64 または ARM64）
 - Git for Windows
-- Node.js 20 以上（推奨: Node.js 24 LTS）
-- pnpm 10.17.1
+- Node.js 22.13 以上（推奨: Node.js 24 LTS）
+- pnpm 11
 - Foundry Local
 
 PowerShell で未導入のツールをインストールします。
@@ -16,7 +16,7 @@ PowerShell で未導入のツールをインストールします。
 winget install --id Git.Git -e
 winget install --id OpenJS.NodeJS.LTS -e
 winget install --id Microsoft.FoundryLocal -e
-npm install --global pnpm@10.17.1
+npm install --global pnpm@latest-11
 ```
 
 インストール後は VSCode とターミナルを開き直し、バージョンを確認してください。
