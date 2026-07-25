@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { FoundryLocalManager, type IModel } from 'foundry-local-sdk'
+import { FoundryLocalManager, type ChatClient, type IModel } from 'foundry-local-sdk'
 import type {
   FoundryRuntimeSnapshot,
   ModelCatalogItem,
@@ -12,6 +12,7 @@ import {
   FoundryConfigurationError,
   FoundryModelAlreadyLoadedError,
   FoundryModelNotCachedError,
+  FoundryModelNotLoadedError,
 } from './errors'
 import { preloadWindowsCudaRuntime } from './windows-cuda-runtime'
 
@@ -164,6 +165,14 @@ export class FoundryService {
   subscribeDownload(listener: SnapshotListener<ModelDownloadSnapshot>): () => void {
     this.downloadListeners.add(listener)
     return () => this.downloadListeners.delete(listener)
+  }
+
+  createChatClient(): ChatClient {
+    if (!this.loadedModel) {
+      throw new FoundryModelNotLoadedError()
+    }
+
+    return this.loadedModel.createChatClient()
   }
 
   prepareExecutionProviders(): Promise<void> {

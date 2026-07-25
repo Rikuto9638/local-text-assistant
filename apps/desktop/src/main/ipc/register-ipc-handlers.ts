@@ -1,3 +1,4 @@
+import { registerInferenceIpc } from './register-inference-ipc'
 import { registerModelsIpc } from './register-models-ipc'
 import { registerSettingsIpc } from './register-settings-ipc'
 
@@ -10,6 +11,7 @@ export function registerIpcHandlers(): void {
 
   registerSettingsIpc()
   registerModelsIpc()
+  registerInferenceIpc()
 
   registered = true
 }

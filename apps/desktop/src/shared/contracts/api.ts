@@ -1,4 +1,12 @@
 import type {
+  AutocompleteRequest,
+  InferenceCancelledEvent,
+  InferenceCompletedEvent,
+  InferenceDeltaEvent,
+  InferenceFailedEvent,
+  SelectedTextActionRequest,
+} from './inference'
+import type {
   FoundryRuntimeSnapshot,
   ModelCatalogSnapshot,
   ModelDownloadSnapshot,
@@ -40,6 +48,16 @@ export interface ModelsApi {
   onDownloadChanged: (listener: (snapshot: ModelDownloadSnapshot) => void) => () => void
 }
 
+export interface InferenceApi {
+  startAutocomplete: (request: AutocompleteRequest) => Promise<void>
+  startSelectedTextAction: (request: SelectedTextActionRequest) => Promise<void>
+  cancel: (requestId: string) => Promise<void>
+  onDelta: (listener: (event: InferenceDeltaEvent) => void) => () => void
+  onCompleted: (listener: (event: InferenceCompletedEvent) => void) => () => void
+  onFailed: (listener: (event: InferenceFailedEvent) => void) => () => void
+  onCancelled: (listener: (event: InferenceCancelledEvent) => void) => () => void
+}
+
 export interface RendererApi {
   app: {
     bootstrap: () => Promise<AppBootstrapSnapshot>
@@ -52,4 +70,5 @@ export interface RendererApi {
   }
   settings: SettingsApi
   models: ModelsApi
+  inference: InferenceApi
 }

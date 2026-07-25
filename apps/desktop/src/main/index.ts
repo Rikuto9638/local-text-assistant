@@ -3,6 +3,7 @@ import { app, BrowserWindow, shell } from 'electron'
 import { join } from 'path'
 import icon from '../../resources/icon.png?asset'
 import { initializeFoundryService } from './foundry/instance'
+import { initializeInferenceService } from './inference/instance'
 import { registerIpcHandlers } from './ipc/register-ipc-handlers'
 import { initializeRuntimePaths } from './runtime-paths'
 import { initializeSettingsService } from './settings/instance'
@@ -98,6 +99,7 @@ export function showOverlayWindow(): BrowserWindow {
 app.whenReady().then(async () => {
   await initializeSettingsService()
   initializeFoundryService()
+  initializeInferenceService()
   registerIpcHandlers()
 
   electronApp.setAppUserModelId('com.electron')

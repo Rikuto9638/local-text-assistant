@@ -41,4 +41,13 @@ export const ipcChannels = {
     removeCached: 'models:remove-cached',
     openModelCacheDirectory: 'models:open-model-cache-directory',
   },
+  inference: {
+    startAutocomplete: 'inference:start-autocomplete',
+    startSelectedTextAction: 'inference:start-selected-text-action',
+    cancel: 'inference:cancel',
+    delta: 'inference:delta',
+    completed: 'inference:completed',
+    failed: 'inference:failed',
+    cancelled: 'inference:cancelled',
+  },
 } as const

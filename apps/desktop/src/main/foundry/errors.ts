@@ -16,6 +16,13 @@ export class FoundryModelAlreadyLoadedError extends Error {
   }
 }
 
+export class FoundryModelNotLoadedError extends Error {
+  constructor() {
+    super('No model is loaded.')
+    this.name = 'FoundryModelNotLoadedError'
+  }
+}
+
 export class FoundryConfigurationError extends Error {
   constructor(message: string) {
     super(message)

@@ -1,6 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { RendererApi } from '@shared/contracts/api'
 import type {
+  InferenceCancelledEvent,
+  InferenceCompletedEvent,
+  InferenceDeltaEvent,
+  InferenceFailedEvent,
+} from '@shared/contracts/inference'
+import type {
   FoundryRuntimeSnapshot,
   ModelCatalogSnapshot,
   ModelDownloadSnapshot,
@@ -57,6 +63,19 @@ const rendererApi: RendererApi = {
       subscribe<FoundryRuntimeSnapshot>(ipcChannels.models.runtime.changed, listener),
     onDownloadChanged: (listener) =>
       subscribe<ModelDownloadSnapshot>(ipcChannels.models.downloadState.changed, listener),
+  },
+  inference: {
+    startAutocomplete: (request) =>
+      ipcRenderer.invoke(ipcChannels.inference.startAutocomplete, request),
+    startSelectedTextAction: (request) =>
+      ipcRenderer.invoke(ipcChannels.inference.startSelectedTextAction, request),
+    cancel: (requestId) => ipcRenderer.invoke(ipcChannels.inference.cancel, { requestId }),
+    onDelta: (listener) => subscribe<InferenceDeltaEvent>(ipcChannels.inference.delta, listener),
+    onCompleted: (listener) =>
+      subscribe<InferenceCompletedEvent>(ipcChannels.inference.completed, listener),
+    onFailed: (listener) => subscribe<InferenceFailedEvent>(ipcChannels.inference.failed, listener),
+    onCancelled: (listener) =>
+      subscribe<InferenceCancelledEvent>(ipcChannels.inference.cancelled, listener),
   },
 }
 
