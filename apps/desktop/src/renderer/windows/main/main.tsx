@@ -6,14 +6,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { RouterProvider } from '@tanstack/react-router'
 
 import { formatError } from '@renderer/lib/format-error'
-import {
-  disposeModelsBridge,
-  initializeModelsBridge,
-} from '@renderer/services/models-bridge'
-import {
-  disposeSettingsBridge,
-  initializeSettingsBridge,
-} from '@renderer/services/settings-bridge'
+import { disposeModelsBridge, initializeModelsBridge } from '@renderer/services/models-bridge'
+import { disposeSettingsBridge, initializeSettingsBridge } from '@renderer/services/settings-bridge'
 import { useSettingsStore } from '@renderer/stores/settings-store'
 import type { AppLanguage } from '@shared/contracts/settings'
 import { i18n, i18nReady } from './i18n'
