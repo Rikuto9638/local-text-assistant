@@ -5,6 +5,7 @@ import { formatError } from '@renderer/lib/format-error'
 import type {
   AppLanguage,
   AssistantFeature,
+  InferenceParameters,
   ModelSelection,
   PersistedSettings,
   UserProfile,
@@ -49,6 +50,11 @@ type SettingsStore = {
   saveAssistantEnabled: (enabled: boolean) => Promise<PersistedSettings>
   saveFeatureEnabled: (feature: AssistantFeature, enabled: boolean) => Promise<PersistedSettings>
   saveModelSelection: (selection: ModelSelection) => Promise<PersistedSettings>
+  saveVariantInferenceParameters: (
+    modelId: string,
+    variantId: string,
+    parameters: Partial<InferenceParameters>,
+  ) => Promise<PersistedSettings>
   saveModelCacheDirectory: (
     directory: string | null,
     moveExistingCache: boolean,
@@ -171,6 +177,19 @@ export const useSettingsStore = create<SettingsStore>((set) => {
 
     saveModelSelection: (selection) =>
       runSave('models.selection', () => renderer.settings.setModelSelection(selection)),
+
+    saveVariantInferenceParameters: (modelId, variantId, parameters) =>
+      renderer.settings
+        .setVariantInferenceParameters(modelId, variantId, parameters)
+        .then((settings) => {
+          set({ committedSettings: settings })
+          return settings
+        })
+        .catch((error: unknown) => {
+          const message = formatError(error, 'Failed to save the inference parameter.')
+          toast.error(message)
+          throw error
+        }),
 
     saveModelCacheDirectory: (directory, moveExistingCache) =>
       runSave('models.cacheDirectory', () =>

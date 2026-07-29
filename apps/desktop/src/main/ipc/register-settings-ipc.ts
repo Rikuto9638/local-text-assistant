@@ -8,6 +8,7 @@ import {
 } from '@main/runtime-paths'
 import { getSettingsService } from '@main/settings/instance'
 import type { PersistedSettings, SettingsPatch } from '@shared/contracts/settings'
+import { inferenceParametersPatchSchema } from '@main/settings/schema'
 import { ipcChannels } from '@shared/ipc/channels'
 import { z } from 'zod'
 import { broadcastToRendererWindows } from './broadcast'
@@ -15,6 +16,11 @@ import { broadcastToRendererWindows } from './broadcast'
 const modelSelectionSchema = z.strictObject({
   modelId: z.string().min(1).nullable(),
   variantId: z.string().min(1).nullable(),
+})
+const variantInferenceParametersSettingSchema = z.strictObject({
+  modelId: z.string().trim().min(1),
+  variantId: z.string().trim().min(1),
+  parameters: inferenceParametersPatchSchema,
 })
 const appDataDirectorySchema = z.string().trim().min(1)
 const modelCacheDirectorySchema = z.string().trim().min(1)
@@ -100,6 +106,21 @@ export function registerSettingsIpc(): void {
     broadcastSettingsChanged(settings)
     return settings
   })
+
+  ipcMain.handle(
+    ipcChannels.settings.setVariantInferenceParameters,
+    async (_event, input: unknown) => {
+      const { modelId, variantId, parameters } =
+        variantInferenceParametersSettingSchema.parse(input)
+      const settings = await settingsService.setVariantInferenceParameters(
+        modelId,
+        variantId,
+        parameters,
+      )
+      broadcastSettingsChanged(settings)
+      return settings
+    },
+  )
 
   ipcMain.handle(ipcChannels.settings.setModelCacheDirectory, async (_event, input: unknown) => {
     const { directory, moveExistingCache } = modelCacheDirectorySettingSchema.parse(input)

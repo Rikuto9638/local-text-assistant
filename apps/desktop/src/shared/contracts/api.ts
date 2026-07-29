@@ -4,7 +4,12 @@ import type {
   ModelDownloadSnapshot,
   ModelTarget,
 } from './models'
-import type { ModelSelection, PersistedSettings, SettingsPatch } from './settings'
+import type {
+  InferenceParameters,
+  ModelSelection,
+  PersistedSettings,
+  SettingsPatch,
+} from './settings'
 
 export type AppBootstrapSnapshot = {
   settings: PersistedSettings
@@ -14,6 +19,11 @@ export interface SettingsApi {
   getSnapshot: () => Promise<PersistedSettings>
   updateSettings: (patch: SettingsPatch) => Promise<PersistedSettings>
   setModelSelection: (selection: ModelSelection) => Promise<PersistedSettings>
+  setVariantInferenceParameters: (
+    modelId: string,
+    variantId: string,
+    parameters: Partial<InferenceParameters>,
+  ) => Promise<PersistedSettings>
   setModelCacheDirectory: (
     directory: string | null,
     moveExistingCache: boolean,

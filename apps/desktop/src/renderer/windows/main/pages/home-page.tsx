@@ -16,7 +16,7 @@ import {
   Type,
   X,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@renderer/components/ui/badge'
@@ -29,6 +29,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@renderer/components/ui/card'
+import { Input } from '@renderer/components/ui/input'
 import { Label } from '@renderer/components/ui/label'
 import {
   Select,
@@ -49,7 +50,11 @@ import {
   type SettingOperationState,
 } from '@renderer/stores/settings-store'
 import type { ModelCatalogItem, ModelCatalogVariant } from '@shared/contracts/models'
-import type { AssistantFeature } from '@shared/contracts/settings'
+import {
+  defaultInferenceParameters,
+  type AssistantFeature,
+  type InferenceParameters,
+} from '@shared/contracts/settings'
 
 import { ModelManagerDialog } from '../components/model-manager-dialog'
 
@@ -66,6 +71,17 @@ type FeatureToggleProps = {
   enabled: boolean
   operation: SettingOperationState
   onEnabledChange: (enabled: boolean) => void
+}
+
+type InferenceNumberSettingProps = {
+  id: string
+  label: string
+  value: number
+  min?: number
+  max?: number
+  step: number
+  integer?: boolean
+  onCommit: (value: number) => Promise<void>
 }
 
 const features: Feature[] = [
@@ -164,6 +180,86 @@ function FeatureToggle({
   )
 }
 
+function InferenceNumberSetting({
+  id,
+  label,
+  value,
+  min,
+  max,
+  step,
+  integer = false,
+  onCommit,
+}: InferenceNumberSettingProps): React.JSX.Element {
+  const [draft, setDraft] = useState(() => String(value))
+  const commitVersion = useRef(0)
+
+  useEffect(() => {
+    setDraft(String(value))
+  }, [value])
+
+  const commit = async (): Promise<void> => {
+    const trimmedDraft = draft.trim()
+    if (!trimmedDraft) {
+      setDraft(String(value))
+      return
+    }
+
+    const parsedValue = Number(trimmedDraft)
+    if (!Number.isFinite(parsedValue)) {
+      setDraft(String(value))
+      return
+    }
+
+    let normalizedValue = parsedValue
+    if (min !== undefined) {
+      normalizedValue = Math.max(min, normalizedValue)
+    }
+    if (max !== undefined) {
+      normalizedValue = Math.min(max, normalizedValue)
+    }
+    if (integer) {
+      normalizedValue = Math.round(normalizedValue)
+    }
+
+    setDraft(String(normalizedValue))
+    if (normalizedValue === value) {
+      return
+    }
+
+    const version = ++commitVersion.current
+    try {
+      await onCommit(normalizedValue)
+    } catch {
+      if (commitVersion.current === version) {
+        setDraft(String(value))
+      }
+    }
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id} className="text-xs">
+        {label}
+      </Label>
+      <Input
+        id={id}
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        value={draft}
+        onChange={(event) => setDraft(event.currentTarget.value)}
+        onBlur={() => void commit()}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.currentTarget.blur()
+          }
+        }}
+      />
+    </div>
+  )
+}
+
 export function HomePage(): React.JSX.Element {
   const { t } = useTranslation()
   const [modelManagerOpen, setModelManagerOpen] = useState(false)
@@ -171,6 +267,9 @@ export function HomePage(): React.JSX.Element {
   const operations = useSettingsStore((state) => state.operations)
   const saveAssistantEnabled = useSettingsStore((state) => state.saveAssistantEnabled)
   const saveFeatureEnabled = useSettingsStore((state) => state.saveFeatureEnabled)
+  const saveVariantInferenceParameters = useSettingsStore(
+    (state) => state.saveVariantInferenceParameters,
+  )
   const clearSettingOperationError = useSettingsStore((state) => state.clearOperationError)
 
   const catalogSnapshot = useModelsStore((state) => state.catalogSnapshot)
@@ -264,6 +363,15 @@ export function HomePage(): React.JSX.Element {
   const selectedVariant = selectedModel
     ? (selectedModel.variants.find((variant) => variant.variantId === draftTarget?.variantId) ??
       null)
+    : null
+  const inferenceTarget =
+    selectedModel && selectedVariant
+      ? { modelId: selectedModel.modelId, variantId: selectedVariant.variantId }
+      : null
+  const inferenceParameters = inferenceTarget
+    ? (committedSettings.models.inferenceParameters[inferenceTarget.modelId]?.[
+        inferenceTarget.variantId
+      ] ?? defaultInferenceParameters)
     : null
   const loadedModel = runtimeSnapshot.loadedModelId
     ? (catalogSnapshot.models.find((model) => model.modelId === runtimeSnapshot.loadedModelId) ??
@@ -473,6 +581,19 @@ export function HomePage(): React.JSX.Element {
     replaceDraftTarget({ modelId: selectedModel.modelId, variantId })
   }
 
+  const saveInferenceParameter = <Key extends keyof InferenceParameters>(
+    key: Key,
+    value: InferenceParameters[Key],
+  ): Promise<void> => {
+    if (!inferenceTarget) {
+      return Promise.resolve()
+    }
+
+    return saveVariantInferenceParameters(inferenceTarget.modelId, inferenceTarget.variantId, {
+      [key]: value,
+    }).then(() => undefined)
+  }
+
   return (
     <>
       <section className="space-y-6 md:space-y-7">
@@ -679,6 +800,86 @@ export function HomePage(): React.JSX.Element {
                   </Select>
                 </div>
               </div>
+
+              {inferenceTarget && inferenceParameters && (
+                <>
+                  <Separator />
+
+                  <div className="space-y-3">
+                    <div className="space-y-0.5">
+                      <h3 className="text-sm font-semibold text-foreground">
+                        {t('home.model.inference.title')}
+                      </h3>
+                      <p className="text-xs leading-5 text-muted-foreground">
+                        {t('home.model.inference.description')}
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 gap-4 @xl/main:grid-cols-2">
+                      <InferenceNumberSetting
+                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-temperature`}
+                        id="inference-temperature"
+                        label={t('home.model.inference.temperature')}
+                        value={inferenceParameters.temperature}
+                        min={0}
+                        max={2}
+                        step={0.1}
+                        onCommit={(value) => saveInferenceParameter('temperature', value)}
+                      />
+                      <InferenceNumberSetting
+                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-top-p`}
+                        id="inference-top-p"
+                        label={t('home.model.inference.topP')}
+                        value={inferenceParameters.topP}
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        onCommit={(value) => saveInferenceParameter('topP', value)}
+                      />
+                      <InferenceNumberSetting
+                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-max-tokens`}
+                        id="inference-max-tokens"
+                        label={t('home.model.inference.maxTokens')}
+                        value={inferenceParameters.maxTokens}
+                        min={1}
+                        max={4096}
+                        step={1}
+                        integer
+                        onCommit={(value) => saveInferenceParameter('maxTokens', value)}
+                      />
+                      <InferenceNumberSetting
+                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-top-k`}
+                        id="inference-top-k"
+                        label={t('home.model.inference.topK')}
+                        value={inferenceParameters.topK}
+                        min={1}
+                        step={1}
+                        integer
+                        onCommit={(value) => saveInferenceParameter('topK', value)}
+                      />
+                      <InferenceNumberSetting
+                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-frequency-penalty`}
+                        id="inference-frequency-penalty"
+                        label={t('home.model.inference.frequencyPenalty')}
+                        value={inferenceParameters.frequencyPenalty}
+                        min={-2}
+                        max={2}
+                        step={0.1}
+                        onCommit={(value) => saveInferenceParameter('frequencyPenalty', value)}
+                      />
+                      <InferenceNumberSetting
+                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-presence-penalty`}
+                        id="inference-presence-penalty"
+                        label={t('home.model.inference.presencePenalty')}
+                        value={inferenceParameters.presencePenalty}
+                        min={-2}
+                        max={2}
+                        step={0.1}
+                        onCommit={(value) => saveInferenceParameter('presencePenalty', value)}
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
 
               <div
                 className={cn(

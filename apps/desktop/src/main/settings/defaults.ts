@@ -21,6 +21,7 @@ export function createDefaultSettings(): PersistedSettings {
       selectedVariantId: null,
       hasAppliedSelection: false,
       cacheDirectory: null,
+      inferenceParameters: {},
     },
   }
 }

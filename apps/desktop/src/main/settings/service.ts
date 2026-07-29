@@ -2,9 +2,19 @@ import { constants } from 'node:fs'
 import { access, mkdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { merge } from 'ts-deepmerge'
-import type { ModelSelection, PersistedSettings, SettingsPatch } from '@shared/contracts/settings'
+import {
+  defaultInferenceParameters,
+  type InferenceParameters,
+  type ModelSelection,
+  type PersistedSettings,
+  type SettingsPatch,
+} from '@shared/contracts/settings'
 import type { SettingsRepository } from './repository'
-import { persistedSettingsSchema } from './schema'
+import {
+  inferenceParametersPatchSchema,
+  inferenceParametersSchema,
+  persistedSettingsSchema,
+} from './schema'
 
 function cloneSettings(settings: PersistedSettings): PersistedSettings {
   return {
@@ -14,7 +24,20 @@ function cloneSettings(settings: PersistedSettings): PersistedSettings {
       ...settings.assistant,
       features: { ...settings.assistant.features },
     },
-    models: { ...settings.models },
+    models: {
+      ...settings.models,
+      inferenceParameters: Object.fromEntries(
+        Object.entries(settings.models.inferenceParameters).map(([modelId, variants]) => [
+          modelId,
+          Object.fromEntries(
+            Object.entries(variants).map(([variantId, parameters]) => [
+              variantId,
+              { ...parameters },
+            ]),
+          ),
+        ]),
+      ),
+    },
   }
 }
 
@@ -131,6 +154,46 @@ export class SettingsService {
         hasAppliedSelection: modelId !== null,
       },
     }))
+  }
+
+  async setVariantInferenceParameters(
+    modelId: string,
+    variantId: string,
+    parameters: Partial<InferenceParameters>,
+  ): Promise<PersistedSettings> {
+    if (typeof modelId !== 'string' || !modelId.trim()) {
+      throw new TypeError('modelId must be a non-empty string.')
+    }
+    if (typeof variantId !== 'string' || !variantId.trim()) {
+      throw new TypeError('variantId must be a non-empty string.')
+    }
+
+    const normalizedModelId = modelId.trim()
+    const normalizedVariantId = variantId.trim()
+    const validatedPatch = inferenceParametersPatchSchema.parse(parameters)
+
+    return this.commit((settings) => {
+      const modelParameters = settings.models.inferenceParameters[normalizedModelId] ?? {}
+      const currentParameters = modelParameters[normalizedVariantId] ?? defaultInferenceParameters
+      const nextParameters = inferenceParametersSchema.parse({
+        ...currentParameters,
+        ...validatedPatch,
+      })
+
+      return {
+        ...settings,
+        models: {
+          ...settings.models,
+          inferenceParameters: {
+            ...settings.models.inferenceParameters,
+            [normalizedModelId]: {
+              ...modelParameters,
+              [normalizedVariantId]: nextParameters,
+            },
+          },
+        },
+      }
+    })
   }
 
   async validateModelCacheDirectory(directory: string): Promise<void> {

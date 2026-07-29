@@ -82,6 +82,16 @@ export const en = {
       apply: 'Apply',
       applying: 'Applying…',
       applied: 'Applied',
+      inference: {
+        title: 'Inference Parameters',
+        description: 'Configure generation behavior for the selected model variant.',
+        temperature: 'Temperature',
+        topP: 'Top P',
+        maxTokens: 'Max Tokens',
+        topK: 'Top K',
+        frequencyPenalty: 'Frequency Penalty',
+        presencePenalty: 'Presence Penalty',
+      },
       status: {
         operationFailed: 'Model operation failed',
         preparingExecutionProviders: 'Preparing execution providers',

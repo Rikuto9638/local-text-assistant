@@ -27,6 +27,12 @@ const rendererApi: RendererApi = {
     updateSettings: (patch) => ipcRenderer.invoke(ipcChannels.settings.update, patch),
     setModelSelection: (selection) =>
       ipcRenderer.invoke(ipcChannels.settings.setModelSelection, selection),
+    setVariantInferenceParameters: (modelId, variantId, parameters) =>
+      ipcRenderer.invoke(ipcChannels.settings.setVariantInferenceParameters, {
+        modelId,
+        variantId,
+        parameters,
+      }),
     setModelCacheDirectory: (directory, moveExistingCache) =>
       ipcRenderer.invoke(ipcChannels.settings.setModelCacheDirectory, {
         directory,

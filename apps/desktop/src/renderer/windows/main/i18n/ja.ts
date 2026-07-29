@@ -82,6 +82,16 @@ export const ja = {
       apply: '適用',
       applying: '適用中…',
       applied: '適用済み',
+      inference: {
+        title: '推論パラメーター',
+        description: '選択したモデルバリアントの生成動作を設定します。',
+        temperature: 'Temperature',
+        topP: 'Top P',
+        maxTokens: '最大トークン数',
+        topK: 'Top K',
+        frequencyPenalty: '頻度ペナルティ',
+        presencePenalty: '存在ペナルティ',
+      },
       status: {
         operationFailed: 'モデル操作に失敗しました',
         preparingExecutionProviders: '実行プロバイダーを準備しています',

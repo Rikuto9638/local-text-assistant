@@ -12,6 +12,7 @@ export const ipcChannels = {
     getSnapshot: 'settings:get-snapshot',
     update: 'settings:update',
     setModelSelection: 'settings:set-model-selection',
+    setVariantInferenceParameters: 'settings:set-variant-inference-parameters',
     setModelCacheDirectory: 'settings:set-model-cache-directory',
     changed: 'settings:changed',
   },
