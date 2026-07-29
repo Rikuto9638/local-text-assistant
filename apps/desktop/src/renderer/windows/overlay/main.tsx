@@ -1,4 +1,5 @@
-import './assets/main.css'
+import '@renderer/assets/globals.css'
+import './overlay.css'
 
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'

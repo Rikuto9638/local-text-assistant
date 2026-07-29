@@ -1,82 +1,71 @@
 # Local Text Assistant
 
-Foundry Local の `phi-4-mini` を Electron のメインプロセス内で直接実行する、疎通確認用の最小アプリです。バックエンドサーバーや REST サービスは起動せず、レンダラーは限定された IPC API だけを利用します。
+Foundry Local を利用して、文章作成をローカルモデルで支援する Electron デスクトップアプリです。現在はモデル管理と設定画面までを実装しており、テキスト補完などの文章支援機能は開発中です。
+
+## 実装状況
+
+| 機能                         | 状況     | 現在できること                                                                                       |
+| ---------------------------- | -------- | ---------------------------------------------------------------------------------------------------- |
+| モデル管理                   | 実装済み | カタログ更新、モデルとバリアントの選択、ダウンロードとキャンセル、ロード、アンロード、キャッシュ削除 |
+| Foundry Local 連携           | 実装済み | 実行プロバイダーの準備、処理状況と進捗の表示、適用モデルの保存と起動時の復元                         |
+| 共有モデルキャッシュ         | 実装済み | Foundry CLI と同じキャッシュを参照し、CLI で取得済みのモデルを利用                                   |
+| アプリ設定                   | 実装済み | 日本語・英語の切り替え、アプリデータ保存先の移行                                                     |
+| アシスタント設定             | 設定のみ | 全体設定と、テキスト補完・選択テキスト操作・クリップボード候補・フォーム入力の有効状態を保存         |
+| 文章支援                     | 未実装   | モデルを使った生成処理、各アプリの入力欄や選択テキストとの連携                                       |
+| プロフィール・ショートカット | 未実装   | 現在はプレースホルダー画面                                                                           |
+| オーバーレイ                 | 未実装   | ウィンドウの土台とプレースホルダーのみ                                                               |
 
 ## 必要な環境
 
 - Windows 11（x64 または ARM64）
 - Git for Windows
-- Node.js 20 以上（推奨: Node.js 24 LTS）
-- pnpm 10.17.1
+- Node.js 22.13 以上（推奨: Node.js 24 LTS）
+- pnpm 11
 - Foundry Local
 
-PowerShell で未導入のツールをインストールします。
+未導入の場合は PowerShell からインストールします。
 
 ```powershell
 winget install --id Git.Git -e
 winget install --id OpenJS.NodeJS.LTS -e
 winget install --id Microsoft.FoundryLocal -e
-npm install --global pnpm@10.17.1
+npm install --global pnpm@latest-11
 ```
 
-インストール後は VSCode とターミナルを開き直し、バージョンを確認してください。
+## セットアップと起動
 
-```powershell
-git --version
-node --version
-pnpm --version
-foundry --version
-```
-
-## 初回セットアップ
-
-リポジトリのルートで依存関係をインストールします。
+リポジトリのルートで依存関係をインストールし、アプリを起動します。
 
 ```powershell
 pnpm install
-```
-
-利用可能なモデルを確認し、`phi-4-mini` を事前取得します。モデル別名を指定することで、Foundry Local が端末に合うモデルバリアントと ONNX Runtime 実行プロバイダーを選択します。
-
-```powershell
-foundry model info phi-4-mini
-foundry model download phi-4-mini
-```
-
-アプリ側にも初回実行時のダウンロード処理があるため、事前取得を省略しても動作します。ただし、最初の送信はモデルや実行プロバイダーの取得で数分かかる場合があります。
-
-## 起動と疎通確認
-
-リポジトリのルートで起動します。
-
-```powershell
 pnpm dev
 ```
 
-1. Electron の画面に任意のテキストを入力します。
-2. 「送信」を押します。
-3. 「応答」欄に `phi-4-mini` の文章が表示されれば疎通成功です。
+ホーム画面でモデルとバリアントを選び、「適用」を押すと、未取得の場合はダウンロードした後にモデルをロードします。
 
-開発用の一括確認は次のとおりです。
+モデルは Foundry CLI と共有されます。事前に取得する場合は次のコマンドを使用します。
 
 ```powershell
-pnpm format
+foundry model list
+foundry model download phi-4-mini
+foundry cache list
+```
+
+## 開発用コマンド
+
+```powershell
+pnpm test
 pnpm lint
 pnpm typecheck
 pnpm build
+pnpm format
 ```
 
-## 構成とセキュリティ
+## 構成
 
-- `app/src/main`: Foundry Local SDK の初期化、モデルのロード、ネイティブ推論、IPC ハンドラー
-- `app/src/preload`: `contextBridge` で `infer(prompt)` だけを公開
-- `app/src/renderer`: React の 1 画面 UI
-- `contextIsolation: true`、`nodeIntegration: false`、sandbox 有効
-- Foundry Local の Web/REST サービスは不使用
+- `apps/desktop/src/main`: Electron メインプロセス、Foundry Local SDK、設定保存、IPC
+- `apps/desktop/src/preload`: レンダラーへ公開する限定された IPC API
+- `apps/desktop/src/renderer`: React によるメイン画面とオーバーレイ
+- `apps/desktop/src/shared`: IPC 契約と共有型
 
-## トラブルシューティング
-
-- `foundry` が見つからない: VSCode と PowerShell を再起動し、`foundry --version` を再確認します。
-- モデルが見つからない: `foundry model list` と `foundry model info phi-4-mini` を実行します。
-- 初回応答が遅い: モデルと実行プロバイダーの取得・ロード完了まで待ちます。以降はキャッシュが利用されます。
-- 依存関係のネイティブ部分で失敗する: Node.js が端末と同じアーキテクチャであることを確認し、`pnpm install --force` を実行します。
+Foundry Local SDK は Electron のメインプロセスから直接利用し、バックエンドサーバーや REST サービスは起動しません。レンダラーでは `contextIsolation: true`、`nodeIntegration: false`、sandbox を有効にしています。
