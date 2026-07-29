@@ -1,14 +1,10 @@
 import { constants } from 'node:fs'
 import { access, mkdir, stat } from 'node:fs/promises'
 import path from 'node:path'
-import type {
-  AppLanguage,
-  AssistantFeature,
-  ModelSelection,
-  PersistedSettings,
-  UserProfile,
-} from '@shared/contracts/settings'
+import { merge } from 'ts-deepmerge'
+import type { ModelSelection, PersistedSettings, SettingsPatch } from '@shared/contracts/settings'
 import type { SettingsRepository } from './repository'
+import { persistedSettingsSchema } from './schema'
 
 function cloneSettings(settings: PersistedSettings): PersistedSettings {
   return {
@@ -19,12 +15,6 @@ function cloneSettings(settings: PersistedSettings): PersistedSettings {
       features: { ...settings.assistant.features },
     },
     models: { ...settings.models },
-  }
-}
-
-function assertBoolean(value: boolean, name: string): void {
-  if (typeof value !== 'boolean') {
-    throw new TypeError(`${name} must be a boolean.`)
   }
 }
 
@@ -93,52 +83,26 @@ export class SettingsService {
     return cloneSettings(this.committedSnapshot)
   }
 
-  async setLanguage(language: AppLanguage): Promise<PersistedSettings> {
-    if (language !== 'en' && language !== 'ja') {
-      throw new TypeError('language must be either en or ja.')
+  async updateSettings(patch: SettingsPatch): Promise<PersistedSettings> {
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+      throw new TypeError('Settings patch must be an object.')
     }
-    return this.commit((settings) => ({ ...settings, language }))
-  }
-
-  async setProfile(profile: UserProfile): Promise<PersistedSettings> {
-    if (
-      !profile ||
-      typeof profile.personalContext !== 'string' ||
-      typeof profile.responseGuidelines !== 'string'
-    ) {
-      throw new TypeError('Profile fields must be strings.')
+    if (Object.hasOwn(patch, 'models')) {
+      throw new TypeError('Model settings must be updated through their dedicated operations.')
     }
 
-    return this.commit((settings) => ({
-      ...settings,
-      profile: {
-        personalContext: profile.personalContext.trim(),
-        responseGuidelines: profile.responseGuidelines.trim(),
-      },
-    }))
-  }
-
-  async setAssistantEnabled(enabled: boolean): Promise<PersistedSettings> {
-    assertBoolean(enabled, 'enabled')
-    return this.commit((settings) => ({
-      ...settings,
-      assistant: { ...settings.assistant, enabled },
-    }))
-  }
-
-  async setFeatureEnabled(feature: AssistantFeature, enabled: boolean): Promise<PersistedSettings> {
-    if (!['autocomplete', 'selectedText', 'clipboard', 'formFilling'].includes(feature)) {
-      throw new TypeError('feature is not supported.')
-    }
-    assertBoolean(enabled, 'enabled')
-
-    return this.commit((settings) => ({
-      ...settings,
-      assistant: {
-        ...settings.assistant,
-        features: { ...settings.assistant.features, [feature]: enabled },
-      },
-    }))
+    return this.commit((settings) =>
+      persistedSettingsSchema.parse(
+        merge.withOptions(
+          {
+            allowUndefinedOverrides: false,
+            mergeArrays: false,
+          },
+          settings,
+          patch,
+        ),
+      ),
+    )
   }
 
   async setModelSelection(selection: ModelSelection): Promise<PersistedSettings> {

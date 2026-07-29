@@ -10,10 +10,7 @@ export const ipcChannels = {
   },
   settings: {
     getSnapshot: 'settings:get-snapshot',
-    setLanguage: 'settings:set-language',
-    setProfile: 'settings:set-profile',
-    setAssistantEnabled: 'settings:set-assistant-enabled',
-    setFeatureEnabled: 'settings:set-feature-enabled',
+    update: 'settings:update',
     setModelSelection: 'settings:set-model-selection',
     setModelCacheDirectory: 'settings:set-model-cache-directory',
     changed: 'settings:changed',

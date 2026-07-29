@@ -25,8 +25,8 @@ const assistantSchema = z
 
 const profileSchema = z
   .strictObject({
-    personalContext: z.string().default(defaultSettings.profile.personalContext),
-    responseGuidelines: z.string().default(defaultSettings.profile.responseGuidelines),
+    personalContext: z.string().trim().default(defaultSettings.profile.personalContext),
+    responseGuidelines: z.string().trim().default(defaultSettings.profile.responseGuidelines),
   })
   .default(() => ({ ...defaultSettings.profile }))
 

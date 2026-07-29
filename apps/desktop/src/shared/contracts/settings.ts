@@ -1,3 +1,5 @@
+import type { DeepPartial } from '../types/common'
+
 export type AppLanguage = 'en' | 'ja'
 
 export type AssistantFeature = 'autocomplete' | 'selectedText' | 'clipboard' | 'formFilling'
@@ -26,3 +28,5 @@ export type PersistedSettings = {
     cacheDirectory: string | null
   }
 }
+
+export type SettingsPatch = DeepPartial<Omit<PersistedSettings, 'models'>>

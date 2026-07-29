@@ -24,12 +24,7 @@ const rendererApi: RendererApi = {
   },
   settings: {
     getSnapshot: () => ipcRenderer.invoke(ipcChannels.settings.getSnapshot),
-    setLanguage: (language) => ipcRenderer.invoke(ipcChannels.settings.setLanguage, language),
-    setProfile: (profile) => ipcRenderer.invoke(ipcChannels.settings.setProfile, profile),
-    setAssistantEnabled: (enabled) =>
-      ipcRenderer.invoke(ipcChannels.settings.setAssistantEnabled, enabled),
-    setFeatureEnabled: (feature, enabled) =>
-      ipcRenderer.invoke(ipcChannels.settings.setFeatureEnabled, { feature, enabled }),
+    updateSettings: (patch) => ipcRenderer.invoke(ipcChannels.settings.update, patch),
     setModelSelection: (selection) =>
       ipcRenderer.invoke(ipcChannels.settings.setModelSelection, selection),
     setModelCacheDirectory: (directory, moveExistingCache) =>

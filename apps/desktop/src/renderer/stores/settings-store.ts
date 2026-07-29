@@ -149,16 +149,24 @@ export const useSettingsStore = create<SettingsStore>((set) => {
       setOperation(key, { status: 'idle', error: null })
     },
 
-    saveLanguage: (language) => runSave('language', () => renderer.settings.setLanguage(language)),
+    saveLanguage: (language) =>
+      runSave('language', () => renderer.settings.updateSettings({ language })),
 
-    saveProfile: (profile) => runSave('profile', () => renderer.settings.setProfile(profile)),
+    saveProfile: (profile) =>
+      runSave('profile', () => renderer.settings.updateSettings({ profile })),
 
     saveAssistantEnabled: (enabled) =>
-      runSave('assistant.enabled', () => renderer.settings.setAssistantEnabled(enabled)),
+      runSave('assistant.enabled', () =>
+        renderer.settings.updateSettings({ assistant: { enabled } }),
+      ),
 
     saveFeatureEnabled: (feature, enabled) =>
       runSave(featureOperationKey(feature), () =>
-        renderer.settings.setFeatureEnabled(feature, enabled),
+        renderer.settings.updateSettings({
+          assistant: {
+            features: { [feature]: enabled },
+          },
+        }),
       ),
 
     saveModelSelection: (selection) =>

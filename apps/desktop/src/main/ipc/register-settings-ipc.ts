@@ -7,21 +7,11 @@ import {
   validateRuntimeAppDataMigration,
 } from '@main/runtime-paths'
 import { getSettingsService } from '@main/settings/instance'
-import type { PersistedSettings } from '@shared/contracts/settings'
+import type { PersistedSettings, SettingsPatch } from '@shared/contracts/settings'
 import { ipcChannels } from '@shared/ipc/channels'
 import { z } from 'zod'
 import { broadcastToRendererWindows } from './broadcast'
 
-const languageSchema = z.enum(['en', 'ja'])
-const profileSchema = z.strictObject({
-  personalContext: z.string(),
-  responseGuidelines: z.string(),
-})
-const enabledSchema = z.boolean()
-const featureEnabledSchema = z.strictObject({
-  feature: z.enum(['autocomplete', 'selectedText', 'clipboard', 'formFilling']),
-  enabled: z.boolean(),
-})
 const modelSelectionSchema = z.strictObject({
   modelId: z.string().min(1).nullable(),
   variantId: z.string().min(1).nullable(),
@@ -98,27 +88,8 @@ export function registerSettingsIpc(): void {
 
   ipcMain.handle(ipcChannels.settings.getSnapshot, () => settingsService.getSnapshot())
 
-  ipcMain.handle(ipcChannels.settings.setLanguage, async (_event, input: unknown) => {
-    const settings = await settingsService.setLanguage(languageSchema.parse(input))
-    broadcastSettingsChanged(settings)
-    return settings
-  })
-
-  ipcMain.handle(ipcChannels.settings.setProfile, async (_event, input: unknown) => {
-    const settings = await settingsService.setProfile(profileSchema.parse(input))
-    broadcastSettingsChanged(settings)
-    return settings
-  })
-
-  ipcMain.handle(ipcChannels.settings.setAssistantEnabled, async (_event, input: unknown) => {
-    const settings = await settingsService.setAssistantEnabled(enabledSchema.parse(input))
-    broadcastSettingsChanged(settings)
-    return settings
-  })
-
-  ipcMain.handle(ipcChannels.settings.setFeatureEnabled, async (_event, input: unknown) => {
-    const { feature, enabled } = featureEnabledSchema.parse(input)
-    const settings = await settingsService.setFeatureEnabled(feature, enabled)
+  ipcMain.handle(ipcChannels.settings.update, async (_event, input: unknown) => {
+    const settings = await settingsService.updateSettings(input as SettingsPatch)
     broadcastSettingsChanged(settings)
     return settings
   })
