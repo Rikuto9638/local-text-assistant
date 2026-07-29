@@ -1,6 +1,5 @@
 import { access, mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
 import path from 'node:path'
-import { getRuntimePaths } from '@main/runtime-paths'
 import type { PersistedSettings } from '@shared/contracts/settings'
 import { createDefaultSettings } from './defaults'
 import { persistedSettingsSchema } from './schema'
@@ -34,7 +33,7 @@ export class FileSettingsRepository implements SettingsRepository {
   private writeQueue: Promise<void> = Promise.resolve()
 
   constructor(
-    private readonly settingsFilePath = path.join(getRuntimePaths().userData, 'settings.json'),
+    private readonly settingsFilePath: string,
     private readonly logger: RepositoryLogger = console,
   ) {
     this.temporaryFilePath = `${settingsFilePath}.tmp`

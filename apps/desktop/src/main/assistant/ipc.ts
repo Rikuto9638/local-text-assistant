@@ -1,9 +1,9 @@
 import { ipcMain } from 'electron'
 import { z } from 'zod'
 
-import { getSurfaceController } from '@main/surface/instance'
 import { assistantActionIds } from '@shared/contracts/surface'
 import { ipcChannels } from '@shared/ipc/channels'
+import type { AssistantOverlayController } from './overlay/controller'
 
 const renderedSchema = z.strictObject({
   surfaceId: z.string().uuid(),
@@ -20,16 +20,14 @@ const dismissSchema = z.strictObject({
   surfaceId: z.string().uuid(),
 })
 
-export function registerSurfaceIpc(): void {
-  const surface = getSurfaceController()
-
+export function registerAssistantIpc(overlay: AssistantOverlayController): void {
   ipcMain.handle(ipcChannels.surface.rendered, (_event, input: unknown) =>
-    surface.rendered(renderedSchema.parse(input)),
+    overlay.rendered(renderedSchema.parse(input)),
   )
   ipcMain.handle(ipcChannels.surface.runAction, (_event, input: unknown) =>
-    surface.runAction(actionSchema.parse(input)),
+    overlay.runAction(actionSchema.parse(input)),
   )
   ipcMain.handle(ipcChannels.surface.dismiss, (_event, input: unknown) =>
-    surface.dismiss(dismissSchema.parse(input).surfaceId, true),
+    overlay.dismiss(dismissSchema.parse(input).surfaceId, true),
   )
 }

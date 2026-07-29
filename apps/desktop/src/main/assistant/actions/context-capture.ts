@@ -1,4 +1,3 @@
-import type { NativeHelperService } from '@main/native-helper/service'
 import type {
   ActionContentCapture,
   ContextCaptureError,
@@ -7,6 +6,7 @@ import type {
   PhysicalRect,
 } from '@shared/contracts/context'
 import type { AssistantAction } from '@shared/contracts/surface'
+import type { AssistantNativeIntegration } from '../dependencies'
 
 function rectanglesMatch(first: PhysicalRect | null, second: PhysicalRect | null): boolean {
   if (!first || !second) {
@@ -73,7 +73,7 @@ type ActionCaptureResult =
   { ok: true; capture: ActionContentCapture } | { ok: false; error: ContextCaptureError }
 
 export function captureActionContent(
-  helper: NativeHelperService,
+  helper: AssistantNativeIntegration,
   action: AssistantAction,
   inspection: ContextInspection,
 ): Promise<ActionCaptureResult> {

@@ -1,14 +1,13 @@
 import { screen } from 'electron'
 import { randomUUID } from 'node:crypto'
 
-import type { NativeHelperService } from '@main/native-helper/service'
-import type { SettingsService } from '@main/settings/service'
-import type { GlobalShortcutService } from '@main/shortcuts/service'
-import type { SurfaceController } from '@main/surface/controller'
-import { pointAnchor } from '@main/surface/positioning'
+import type { GlobalShortcutService } from './shortcuts'
+import type { AssistantOverlayController } from './overlay/controller'
+import { pointAnchor } from './overlay/positioning'
 import type { ContextInspection, PhysicalRect } from '@shared/contracts/context'
 import type { PersistedSettings, ShortcutId } from '@shared/contracts/settings'
 import type { ActionGroup } from '@shared/contracts/surface'
+import type { AssistantNativeIntegration, AssistantSettings } from './dependencies'
 
 const activationShortcutId = 'assistant.activate' satisfies ShortcutId
 
@@ -70,15 +69,24 @@ function createActionGroups(
 export class AssistantActivationService {
   private generation = 0
   private disposed = false
+  private appliedSettingsKey: string | null = null
 
   constructor(
-    private readonly helper: NativeHelperService,
-    private readonly settings: SettingsService,
+    private readonly helper: AssistantNativeIntegration,
+    private readonly settings: AssistantSettings,
     private readonly shortcuts: GlobalShortcutService,
-    private readonly surfaces: SurfaceController,
+    private readonly surfaces: AssistantOverlayController,
   ) {}
 
-  syncSettings(settings: PersistedSettings): void {
+  applySettings(settings: PersistedSettings): void {
+    const settingsKey = JSON.stringify({
+      assistant: settings.assistant,
+      activationShortcut: settings.shortcuts[activationShortcutId],
+    })
+    if (settingsKey === this.appliedSettingsKey) {
+      return
+    }
+    this.appliedSettingsKey = settingsKey
     this.generation += 1
     void this.surfaces
       .dismissCurrent()

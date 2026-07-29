@@ -1,7 +1,7 @@
 import { app, BrowserWindow, shell } from 'electron'
 import { electronApp, is } from '@electron-toolkit/utils'
 import { join } from 'node:path'
-import icon from '../../resources/icon.png?asset'
+import icon from '../../../resources/icon.png?asset'
 
 type RendererWindow = 'main' | 'overlay'
 

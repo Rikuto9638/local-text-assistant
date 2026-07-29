@@ -5,10 +5,8 @@ import {
   captureActionContent,
   hasRequiredActionContent,
   isSameContextTarget,
-} from '@main/assistant-action/context'
-import { createDummyActionResult } from '@main/assistant-action/dummy-result'
-import type { NativeHelperService, SurfaceNavigationRequested } from '@main/native-helper/service'
-import type { SettingsService } from '@main/settings/service'
+} from '../actions/context-capture'
+import type { AssistantActionExecutor } from '../actions/executor'
 import type {
   ActionContentCapture,
   ContextInspection,
@@ -22,34 +20,38 @@ import type {
   SurfaceViewState,
 } from '@shared/contracts/surface'
 import { ipcChannels } from '@shared/ipc/channels'
+import type {
+  AssistantNativeIntegration,
+  AssistantSettings,
+  SurfaceNavigationRequested,
+} from '../dependencies'
 import { chooseContextAnchor } from './positioning'
 
 type ActiveSurface = {
   state: SurfaceViewState
   anchor: PhysicalRect
   inspection: ContextInspection | null
-  actionContent: ActionContentCapture | null
   renderTimer: NodeJS.Timeout
 }
 
 type ActiveOperation = {
   operationId: string
-  timer: NodeJS.Timeout | null
+  abortController: AbortController
 }
 
 const renderTimeoutMs = 2000
 const surfaceGap = 8
-const dummyActionDelayMs = 1000
 
-export class SurfaceController {
+export class AssistantOverlayController {
   private current: ActiveSurface | null = null
   private operation: ActiveOperation | null = null
   private readonly disposers: Array<() => void>
 
   constructor(
     private readonly window: BrowserWindow,
-    private readonly helper: NativeHelperService,
-    private readonly settings: SettingsService,
+    private readonly helper: AssistantNativeIntegration,
+    private readonly settings: AssistantSettings,
+    private readonly actionExecutor: AssistantActionExecutor,
   ) {
     this.disposers = [
       helper.onSurfaceDismissed(({ surfaceId }) => {
@@ -193,7 +195,7 @@ export class SurfaceController {
     )
     this.operation = {
       operationId,
-      timer: null,
+      abortController: new AbortController(),
     }
     await this.captureActionContext(operationId, input.action, inspection)
   }
@@ -288,7 +290,6 @@ export class SurfaceController {
     state: SurfaceViewState,
     anchor: PhysicalRect,
     inspection: ContextInspection | null,
-    actionContent: ActionContentCapture | null = null,
   ): void {
     const previous = this.current
     if (previous) {
@@ -311,7 +312,7 @@ export class SurfaceController {
       }
     }, renderTimeoutMs)
 
-    this.current = { state, anchor, inspection, actionContent, renderTimer }
+    this.current = { state, anchor, inspection, renderTimer }
     this.window.webContents.send(ipcChannels.surface.stateChanged, state)
   }
 
@@ -345,9 +346,7 @@ export class SurfaceController {
       return
     }
 
-    if (operation.timer) {
-      clearTimeout(operation.timer)
-    }
+    operation.abortController.abort(new Error('The assistant action was cancelled.'))
     this.operation = null
   }
 
@@ -394,31 +393,43 @@ export class SurfaceController {
       return
     }
 
-    current.actionContent = actionContent
-    operation.timer = setTimeout(() => {
-      void this.completeDummyOperation(operationId).catch((error) => {
-        console.error('Could not complete the dummy assistant operation.', error)
-      })
-    }, dummyActionDelayMs)
-  }
+    let result: string
+    try {
+      result = await this.actionExecutor.execute(
+        {
+          action,
+          content: actionContent,
+          language: current.state.language,
+        },
+        operation.abortController.signal,
+      )
+    } catch (error) {
+      if (operation.abortController.signal.aborted) {
+        return
+      }
+      console.error('Could not execute the assistant action.', error)
+      const { anchor, state } = current
+      this.operation = null
+      await this.dismiss(state.surfaceId, true)
+      this.showError('actionFailed', anchor)
+      return
+    }
 
-  private async completeDummyOperation(operationId: string): Promise<void> {
-    const operation = this.operation
-    const current = this.current
+    const completedOperation = this.operation
+    const completedSurface = this.current
     if (
-      !operation ||
-      operation.operationId !== operationId ||
-      !current ||
-      current.state.kind !== 'loading' ||
-      current.state.operationId !== operationId ||
-      !current.inspection ||
-      !current.actionContent
+      !completedOperation ||
+      completedOperation.operationId !== operationId ||
+      !completedSurface ||
+      completedSurface.state.kind !== 'loading' ||
+      completedSurface.state.operationId !== operationId ||
+      !completedSurface.inspection
     ) {
       return
     }
 
-    const { action, language, surfaceId } = current.state
-    const { anchor, inspection, actionContent } = current
+    const { language, surfaceId } = completedSurface.state
+    const { anchor, inspection: capturedInspection } = completedSurface
     this.operation = null
     await this.dismiss(surfaceId, true)
     if (this.current) {
@@ -431,11 +442,10 @@ export class SurfaceController {
         kind: 'result',
         language,
         action,
-        result: createDummyActionResult(action, actionContent, language),
+        result,
       },
       anchor,
-      inspection,
-      actionContent,
+      capturedInspection,
     )
   }
 }

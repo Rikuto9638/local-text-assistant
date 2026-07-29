@@ -101,6 +101,7 @@ export class SettingsService {
   private committedSnapshot: PersistedSettings | undefined
   private initialization: Promise<void> | undefined
   private mutationQueue: Promise<void> = Promise.resolve()
+  private readonly committedListeners = new Set<(settings: PersistedSettings) => void>()
 
   constructor(private readonly repository: SettingsRepository) {}
 
@@ -117,6 +118,11 @@ export class SettingsService {
       throw new Error('SettingsService has not been initialized.')
     }
     return cloneSettings(this.committedSnapshot)
+  }
+
+  onCommitted(listener: (settings: PersistedSettings) => void): () => void {
+    this.committedListeners.add(listener)
+    return () => this.committedListeners.delete(listener)
   }
 
   async updateSettings(patch: SettingsPatch): Promise<PersistedSettings> {
@@ -274,7 +280,15 @@ export class SettingsService {
       const nextSettings = await createNextSettings(this.getSnapshot())
       await this.repository.save(nextSettings)
       this.committedSnapshot = cloneSettings(nextSettings)
-      return this.getSnapshot()
+      const snapshot = this.getSnapshot()
+      for (const listener of this.committedListeners) {
+        try {
+          listener(cloneSettings(snapshot))
+        } catch (error) {
+          console.error('A settings commit listener failed.', error)
+        }
+      }
+      return snapshot
     })
 
     this.mutationQueue = operation.then(

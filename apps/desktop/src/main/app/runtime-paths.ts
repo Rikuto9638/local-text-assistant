@@ -128,7 +128,10 @@ function isFileNotFound(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
 
-function resolveMigrationDirectories(directory: string): {
+function resolveMigrationDirectories(
+  paths: RuntimePaths,
+  directory: string,
+): {
   sourceDirectory: string
   targetDirectory: string
 } {
@@ -137,7 +140,6 @@ function resolveMigrationDirectories(directory: string): {
     throw new Error('The application data directory must be an absolute path.')
   }
 
-  const paths = getRuntimePaths()
   const sourceDirectory = path.resolve(paths.appData)
   const targetDirectory = path.resolve(normalizedDirectory)
 
@@ -201,16 +203,22 @@ async function validateMigrationDirectories(
   }
 }
 
-export async function validateRuntimeAppDataMigration(directory: string): Promise<void> {
-  const { sourceDirectory, targetDirectory } = resolveMigrationDirectories(directory)
+export async function validateRuntimeAppDataMigration(
+  paths: RuntimePaths,
+  directory: string,
+): Promise<void> {
+  const { sourceDirectory, targetDirectory } = resolveMigrationDirectories(paths, directory)
   if (sourceDirectory !== targetDirectory) {
     await validateMigrationDirectories(sourceDirectory, targetDirectory)
     validateMigrationNesting(sourceDirectory, targetDirectory)
   }
 }
 
-export async function migrateRuntimeAppDataDirectory(directory: string): Promise<boolean> {
-  const { sourceDirectory, targetDirectory } = resolveMigrationDirectories(directory)
+export async function migrateRuntimeAppDataDirectory(
+  paths: RuntimePaths,
+  directory: string,
+): Promise<boolean> {
+  const { sourceDirectory, targetDirectory } = resolveMigrationDirectories(paths, directory)
   if (sourceDirectory === targetDirectory) {
     return false
   }
@@ -226,7 +234,7 @@ export async function migrateRuntimeAppDataDirectory(directory: string): Promise
       errorOnExist: true,
       preserveTimestamps: true,
     })
-    writeRuntimePathsConfig(getRuntimePaths().userData, targetDirectory)
+    writeRuntimePathsConfig(paths.userData, targetDirectory)
   } catch (migrationError) {
     const cleanupResults = await Promise.allSettled(
       sourceEntries.map((entry) =>
@@ -254,12 +262,4 @@ export async function migrateRuntimeAppDataDirectory(directory: string): Promise
     throw migrationError
   }
   return true
-}
-
-export function getRuntimePaths(): RuntimePaths {
-  if (!runtimePaths) {
-    throw new Error('Runtime paths have not been initialized.')
-  }
-
-  return runtimePaths
 }

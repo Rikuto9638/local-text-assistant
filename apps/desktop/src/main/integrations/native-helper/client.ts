@@ -33,8 +33,6 @@ import {
   type SurfaceNavigationRequested,
 } from './protocol'
 
-export type { SurfaceNavigationRequested } from './protocol'
-
 function helperExecutablePath(): string {
   const executableName = 'local-text-assistant-helper.exe'
   return app.isPackaged
@@ -42,7 +40,7 @@ function helperExecutablePath(): string {
     : join(app.getAppPath(), '..', 'helper', 'windows', 'bin', 'Debug', executableName)
 }
 
-export class NativeHelperService {
+export class NativeHelperClient {
   private state: NativeHelperState = { status: 'starting', errorCode: null }
   private child: ChildProcessWithoutNullStreams | null = null
   private connection: MessageConnection | null = null
