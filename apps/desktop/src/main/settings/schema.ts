@@ -1,23 +1,41 @@
 import type { PersistedSettings } from '@shared/contracts/settings'
 import { z } from 'zod'
+import { createDefaultSettings } from './defaults'
 
-const assistantSchema = z.strictObject({
-  enabled: z.boolean(),
-  features: z.strictObject({
-    autocomplete: z.boolean(),
-    selectedText: z.boolean(),
-    clipboard: z.boolean(),
-    formFilling: z.boolean(),
-  }),
-})
+const defaultSettings = createDefaultSettings()
+
+const assistantFeaturesSchema = z
+  .strictObject({
+    autocomplete: z.boolean().default(defaultSettings.assistant.features.autocomplete),
+    selectedText: z.boolean().default(defaultSettings.assistant.features.selectedText),
+    clipboard: z.boolean().default(defaultSettings.assistant.features.clipboard),
+    formFilling: z.boolean().default(defaultSettings.assistant.features.formFilling),
+  })
+  .default(() => ({ ...defaultSettings.assistant.features }))
+
+const assistantSchema = z
+  .strictObject({
+    enabled: z.boolean().default(defaultSettings.assistant.enabled),
+    features: assistantFeaturesSchema,
+  })
+  .default(() => ({
+    ...defaultSettings.assistant,
+    features: { ...defaultSettings.assistant.features },
+  }))
 
 export const persistedSettingsSchema = z.strictObject({
-  language: z.enum(['en', 'ja']),
+  language: z.enum(['en', 'ja']).default(defaultSettings.language),
   assistant: assistantSchema,
-  models: z.strictObject({
-    selectedModelId: z.string().min(1).nullable(),
-    selectedVariantId: z.string().min(1).nullable(),
-    hasAppliedSelection: z.boolean(),
-    cacheDirectory: z.string().min(1).nullable().default(null),
-  }),
+  models: z
+    .strictObject({
+      selectedModelId: z.string().min(1).nullable().default(defaultSettings.models.selectedModelId),
+      selectedVariantId: z
+        .string()
+        .min(1)
+        .nullable()
+        .default(defaultSettings.models.selectedVariantId),
+      hasAppliedSelection: z.boolean().default(defaultSettings.models.hasAppliedSelection),
+      cacheDirectory: z.string().min(1).nullable().default(defaultSettings.models.cacheDirectory),
+    })
+    .default(() => ({ ...defaultSettings.models })),
 }) satisfies z.ZodType<PersistedSettings>
