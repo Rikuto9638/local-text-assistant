@@ -25,13 +25,17 @@ export const en = {
       description: 'Turn individual assistant capabilities on or off.',
     },
     features: {
+      readingAssistance: {
+        name: 'Reading Assistance',
+        description: 'Explain, translate, summarize, or ask about selected text.',
+      },
+      writingAssistance: {
+        name: 'Writing Assistance',
+        description: 'Polish selected text or draft and continue writing.',
+      },
       autocomplete: {
         name: 'Text Autocomplete',
         description: 'Complete sentences naturally while you type.',
-      },
-      selectedText: {
-        name: 'Selected Text Actions',
-        description: 'Rewrite, summarize, or transform selected text.',
       },
       clipboard: {
         name: 'Clipboard Suggestions',
@@ -200,5 +204,16 @@ export const en = {
   },
   placeholder: {
     connected: 'This space is ready for the real controls and data when the feature is connected.',
+  },
+  nativeHelper: {
+    errors: {
+      helperNotFound: 'The Windows native helper could not be found.',
+      helperInitializationFailed: 'The Windows native helper could not be initialized.',
+      hotkeyUnavailable: 'The assistant activation shortcut is already in use.',
+      hookInstallFailed: 'Windows input monitoring could not be started.',
+      captureWorkerUnresponsive: 'The active application stopped responding to context capture.',
+      helperExited: 'The Windows native helper stopped unexpectedly.',
+      unknown: 'The Windows native integration is unavailable.',
+    },
   },
 } as const

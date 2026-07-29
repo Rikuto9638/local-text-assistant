@@ -6,6 +6,8 @@ import type {
   ModelDownloadSnapshot,
 } from '@shared/contracts/models'
 import type { PersistedSettings } from '@shared/contracts/settings'
+import type { NativeHelperState } from '@shared/contracts/native-helper'
+import type { SurfaceViewState } from '@shared/contracts/surface'
 import { ipcChannels } from '@shared/ipc/channels'
 import { subscribe } from './subscribe'
 
@@ -25,6 +27,9 @@ const rendererApi: RendererApi = {
   settings: {
     getSnapshot: () => ipcRenderer.invoke(ipcChannels.settings.getSnapshot),
     updateSettings: (patch) => ipcRenderer.invoke(ipcChannels.settings.update, patch),
+    getShortcut: (shortcutId) => ipcRenderer.invoke(ipcChannels.settings.getShortcut, shortcutId),
+    setShortcut: (shortcutId, shortcut) =>
+      ipcRenderer.invoke(ipcChannels.settings.setShortcut, { shortcutId, shortcut }),
     setModelSelection: (selection) =>
       ipcRenderer.invoke(ipcChannels.settings.setModelSelection, selection),
     setVariantInferenceParameters: (modelId, variantId, parameters) =>
@@ -59,6 +64,18 @@ const rendererApi: RendererApi = {
       subscribe<FoundryRuntimeSnapshot>(ipcChannels.models.runtime.changed, listener),
     onDownloadChanged: (listener) =>
       subscribe<ModelDownloadSnapshot>(ipcChannels.models.downloadState.changed, listener),
+  },
+  nativeHelper: {
+    getState: () => ipcRenderer.invoke(ipcChannels.nativeHelper.getState),
+    onStateChanged: (listener) =>
+      subscribe<NativeHelperState>(ipcChannels.nativeHelper.stateChanged, listener),
+  },
+  surface: {
+    onStateChanged: (listener) =>
+      subscribe<SurfaceViewState | null>(ipcChannels.surface.stateChanged, listener),
+    rendered: (input) => ipcRenderer.invoke(ipcChannels.surface.rendered, input),
+    runAction: (input) => ipcRenderer.invoke(ipcChannels.surface.runAction, input),
+    dismiss: (input) => ipcRenderer.invoke(ipcChannels.surface.dismiss, input),
   },
 }
 

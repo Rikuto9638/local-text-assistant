@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import {
+  BookOpenText,
   CircleAlert,
   Clipboard,
   Cpu,
@@ -8,7 +9,6 @@ import {
   FileInput,
   Gauge,
   LoaderCircle,
-  MousePointer2,
   RefreshCw,
   Server,
   Sparkles,
@@ -86,18 +86,25 @@ type InferenceNumberSettingProps = {
 
 const features: Feature[] = [
   {
+    id: 'readingAssistance',
+    nameKey: 'home.features.readingAssistance.name',
+    descriptionKey: 'home.features.readingAssistance.description',
+    icon: BookOpenText,
+    iconClassName: 'bg-primary/10 text-primary',
+  },
+  {
+    id: 'writingAssistance',
+    nameKey: 'home.features.writingAssistance.name',
+    descriptionKey: 'home.features.writingAssistance.description',
+    icon: Sparkles,
+    iconClassName: 'bg-green-600/10 text-green-600',
+  },
+  {
     id: 'autocomplete',
     nameKey: 'home.features.autocomplete.name',
     descriptionKey: 'home.features.autocomplete.description',
     icon: Type,
-    iconClassName: 'bg-primary/10 text-primary',
-  },
-  {
-    id: 'selectedText',
-    nameKey: 'home.features.selectedText.name',
-    descriptionKey: 'home.features.selectedText.description',
-    icon: MousePointer2,
-    iconClassName: 'bg-green-600/10 text-green-600',
+    iconClassName: 'bg-violet-600/10 text-violet-600',
   },
   {
     id: 'clipboard',

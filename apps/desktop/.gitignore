@@ -1,0 +1,9 @@
+# TypeScript and Vite caches
+*.tsbuildinfo
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+.vite/
+
+# Electron build outputs
+/out/
+/dist/

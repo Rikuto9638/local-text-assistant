@@ -6,10 +6,19 @@ import type {
 } from './models'
 import type {
   InferenceParameters,
+  KeyboardShortcut,
   ModelSelection,
   PersistedSettings,
+  ShortcutId,
   SettingsPatch,
 } from './settings'
+import type { NativeHelperState } from './native-helper'
+import type {
+  SurfaceActionInput,
+  SurfaceDismissInput,
+  SurfaceRenderedInput,
+  SurfaceViewState,
+} from './surface'
 
 export type AppBootstrapSnapshot = {
   settings: PersistedSettings
@@ -18,6 +27,8 @@ export type AppBootstrapSnapshot = {
 export interface SettingsApi {
   getSnapshot: () => Promise<PersistedSettings>
   updateSettings: (patch: SettingsPatch) => Promise<PersistedSettings>
+  getShortcut: (shortcutId: ShortcutId) => Promise<KeyboardShortcut>
+  setShortcut: (shortcutId: ShortcutId, shortcut: KeyboardShortcut) => Promise<PersistedSettings>
   setModelSelection: (selection: ModelSelection) => Promise<PersistedSettings>
   setVariantInferenceParameters: (
     modelId: string,
@@ -60,4 +71,14 @@ export interface RendererApi {
   }
   settings: SettingsApi
   models: ModelsApi
+  nativeHelper: {
+    getState: () => Promise<NativeHelperState>
+    onStateChanged: (listener: (state: NativeHelperState) => void) => () => void
+  }
+  surface: {
+    onStateChanged: (listener: (state: SurfaceViewState | null) => void) => () => void
+    rendered: (input: SurfaceRenderedInput) => Promise<void>
+    runAction: (input: SurfaceActionInput) => Promise<void>
+    dismiss: (input: SurfaceDismissInput) => Promise<void>
+  }
 }

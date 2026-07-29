@@ -11,10 +11,22 @@ export const ipcChannels = {
   settings: {
     getSnapshot: 'settings:get-snapshot',
     update: 'settings:update',
+    getShortcut: 'settings:get-shortcut',
+    setShortcut: 'settings:set-shortcut',
     setModelSelection: 'settings:set-model-selection',
     setVariantInferenceParameters: 'settings:set-variant-inference-parameters',
     setModelCacheDirectory: 'settings:set-model-cache-directory',
     changed: 'settings:changed',
+  },
+  nativeHelper: {
+    getState: 'native-helper:get-state',
+    stateChanged: 'native-helper:state-changed',
+  },
+  surface: {
+    stateChanged: 'surface:state-changed',
+    rendered: 'surface:rendered',
+    runAction: 'surface:run-action',
+    dismiss: 'surface:dismiss',
   },
   models: {
     executionProviders: {

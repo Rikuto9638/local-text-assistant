@@ -13,6 +13,11 @@ asarUnpack:
   - resources/**
 win:
   executableName: app
+  extraResources:
+    - from: ../helper/windows/out
+      to: native/windows-x64
+      filter:
+        - local-text-assistant-helper.exe
 nsis:
   artifactName: ${name}-${version}-setup.${ext}
   shortcutName: ${productName}

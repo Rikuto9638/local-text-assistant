@@ -1,0 +1,35 @@
+export const en = {
+  overlay: {
+    actions: {
+      polish: 'Polish',
+      explain: 'Explain',
+      translate: 'Translate',
+      summarize: 'Summarize',
+      shorten: 'Shorten',
+      expand: 'Expand',
+      ask: 'Ask',
+      draft: 'Draft',
+      continue: 'Continue',
+    },
+    loading: {
+      title: 'Processing…',
+      description: 'Working on your request',
+    },
+    error: 'Error',
+    close: 'Close',
+    errors: {
+      contextUnavailable: 'Windows could not determine the current text context.',
+      noAvailableContext: 'Select text or place the cursor in an editable field, then try again.',
+      featureDisabled: 'The relevant assistant feature is currently disabled.',
+      captureBusy: 'The current application context is already being captured.',
+      captureTimedOut: 'The application took too long to provide its current context.',
+      foregroundChanged: 'The active application changed during capture. Please try again.',
+      contextChanged: 'The active text field or selection changed. Open the assistant again.',
+      selectionEmpty: 'The selected text is no longer available. Open the assistant again.',
+      inputUnavailable: 'Windows could not read the current editable text.',
+      captureCancelled: 'The context capture was cancelled.',
+      automationFailed: 'Windows could not read the current application context.',
+      unknown: 'The current application context could not be captured.',
+    },
+  },
+} as const

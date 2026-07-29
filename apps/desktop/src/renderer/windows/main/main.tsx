@@ -7,6 +7,10 @@ import { RouterProvider } from '@tanstack/react-router'
 
 import { formatError } from '@renderer/lib/format-error'
 import { disposeModelsBridge, initializeModelsBridge } from '@renderer/services/models-bridge'
+import {
+  disposeNativeHelperStatus,
+  initializeNativeHelperStatus,
+} from '@renderer/services/native-helper-status'
 import { disposeSettingsBridge, initializeSettingsBridge } from '@renderer/services/settings-bridge'
 import { useSettingsStore } from '@renderer/stores/settings-store'
 import type { AppLanguage } from '@shared/contracts/settings'
@@ -150,6 +154,7 @@ renderLoading(root)
 void (async () => {
   await initializeSettingsBridge()
   await initializeLanguageSync()
+  await initializeNativeHelperStatus()
   await initializeModelsBridge()
   renderApplication(root)
 })().catch((error: unknown) => {
@@ -158,6 +163,7 @@ void (async () => {
 
 const handleBeforeUnload = (): void => {
   disposeModelsBridge()
+  disposeNativeHelperStatus()
   disposeLanguageSync()
   disposeSettingsBridge()
 }
@@ -168,6 +174,7 @@ if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     window.removeEventListener('beforeunload', handleBeforeUnload)
     disposeModelsBridge()
+    disposeNativeHelperStatus()
     disposeLanguageSync()
     disposeSettingsBridge()
   })

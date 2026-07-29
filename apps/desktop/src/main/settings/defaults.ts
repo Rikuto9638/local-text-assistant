@@ -10,10 +10,17 @@ export function createDefaultSettings(): PersistedSettings {
     assistant: {
       enabled: true,
       features: {
+        readingAssistance: true,
+        writingAssistance: true,
         autocomplete: true,
-        selectedText: true,
         clipboard: true,
         formFilling: true,
+      },
+    },
+    shortcuts: {
+      'assistant.activate': {
+        modifiers: ['Control', 'Shift'],
+        key: 'X',
       },
     },
     models: {

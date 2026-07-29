@@ -11,8 +11,9 @@ export const mockVariants = [
 export const mockAssistantState = {
   enabled: true,
   featureEnabled: {
+    readingAssistance: true,
+    writingAssistance: true,
     autocomplete: true,
-    selectedText: true,
     clipboard: false,
     formFilling: false,
   },

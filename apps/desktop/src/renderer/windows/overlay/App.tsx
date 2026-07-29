@@ -1,10 +1,24 @@
-function App(): React.JSX.Element {
-  return (
-    <main className="overlay-placeholder">
-      <p>Local Text Assistant</p>
-      <span>Overlay window placeholder</span>
-    </main>
-  )
+import { ActionMenu } from './components/action-menu'
+import { LoadingPanel } from './components/loading-panel'
+import { MessagePanel } from './components/message-panel'
+import { useSurfaceState } from './hooks/use-surface-state'
+
+function App(): React.JSX.Element | null {
+  const state = useSurfaceState()
+
+  if (!state) {
+    return null
+  }
+
+  switch (state.kind) {
+    case 'menu':
+      return <ActionMenu state={state} />
+    case 'loading':
+      return <LoadingPanel state={state} />
+    case 'result':
+    case 'error':
+      return <MessagePanel state={state} />
+  }
 }
 
 export default App

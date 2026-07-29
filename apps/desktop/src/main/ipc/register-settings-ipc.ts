@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions } from 'electron'
+import { BrowserWindow, dialog, ipcMain, type OpenDialogOptions } from 'electron'
 import { stageModelCacheMove, type StagedModelCacheMove } from '@main/foundry/cache-migration'
 import { getFoundryService } from '@main/foundry/instance'
 import {
@@ -7,8 +7,14 @@ import {
   validateRuntimeAppDataMigration,
 } from '@main/runtime-paths'
 import { getSettingsService } from '@main/settings/instance'
+import { getAssistantActivationService } from '@main/assistant-activation/instance'
+import { shutdownAndExit } from '@main/lifecycle'
 import type { PersistedSettings, SettingsPatch } from '@shared/contracts/settings'
-import { inferenceParametersPatchSchema } from '@main/settings/schema'
+import {
+  inferenceParametersPatchSchema,
+  keyboardShortcutSchema,
+  shortcutIdSchema,
+} from '@main/settings/schema'
 import { ipcChannels } from '@shared/ipc/channels'
 import { z } from 'zod'
 import { broadcastToRendererWindows } from './broadcast'
@@ -21,6 +27,10 @@ const variantInferenceParametersSettingSchema = z.strictObject({
   modelId: z.string().trim().min(1),
   variantId: z.string().trim().min(1),
   parameters: inferenceParametersPatchSchema,
+})
+const shortcutSettingSchema = z.strictObject({
+  shortcutId: shortcutIdSchema,
+  shortcut: keyboardShortcutSchema,
 })
 const appDataDirectorySchema = z.string().trim().min(1)
 const modelCacheDirectorySchema = z.string().trim().min(1)
@@ -42,8 +52,7 @@ export function registerSettingsIpc(): void {
 
   ipcMain.handle(ipcChannels.app.restart, () => {
     setImmediate(() => {
-      app.relaunch()
-      app.exit(0)
+      void shutdownAndExit(true)
     })
   })
 
@@ -79,8 +88,7 @@ export function registerSettingsIpc(): void {
       return
     }
     setImmediate(() => {
-      app.relaunch()
-      app.exit(0)
+      void shutdownAndExit(true)
     })
   })
 
@@ -94,9 +102,22 @@ export function registerSettingsIpc(): void {
 
   ipcMain.handle(ipcChannels.settings.getSnapshot, () => settingsService.getSnapshot())
 
+  ipcMain.handle(ipcChannels.settings.getShortcut, (_event, input: unknown) =>
+    settingsService.getShortcut(shortcutIdSchema.parse(input)),
+  )
+
+  ipcMain.handle(ipcChannels.settings.setShortcut, async (_event, input: unknown) => {
+    const { shortcutId, shortcut } = shortcutSettingSchema.parse(input)
+    const settings = await settingsService.setShortcut(shortcutId, shortcut)
+    broadcastSettingsChanged(settings)
+    getAssistantActivationService().syncSettings(settings)
+    return settings
+  })
+
   ipcMain.handle(ipcChannels.settings.update, async (_event, input: unknown) => {
     const settings = await settingsService.updateSettings(input as SettingsPatch)
     broadcastSettingsChanged(settings)
+    getAssistantActivationService().syncSettings(settings)
     return settings
   })
 

@@ -1,16 +1,25 @@
-import type { InferenceParameters, PersistedSettings } from '@shared/contracts/settings'
+import {
+  shortcutIds,
+  shortcutKeys,
+  shortcutModifiers,
+  type InferenceParameters,
+  type KeyboardShortcut,
+  type PersistedSettings,
+} from '@shared/contracts/settings'
 import { z } from 'zod'
 import { createDefaultSettings } from './defaults'
 
 const defaultSettings = createDefaultSettings()
 
 const assistantFeaturesSchema = z
-  .strictObject({
+  .object({
+    readingAssistance: z.boolean().default(defaultSettings.assistant.features.readingAssistance),
+    writingAssistance: z.boolean().default(defaultSettings.assistant.features.writingAssistance),
     autocomplete: z.boolean().default(defaultSettings.assistant.features.autocomplete),
-    selectedText: z.boolean().default(defaultSettings.assistant.features.selectedText),
     clipboard: z.boolean().default(defaultSettings.assistant.features.clipboard),
     formFilling: z.boolean().default(defaultSettings.assistant.features.formFilling),
   })
+  .strip()
   .default(() => ({ ...defaultSettings.assistant.features }))
 
 const assistantSchema = z
@@ -29,6 +38,34 @@ const profileSchema = z
     responseGuidelines: z.string().trim().default(defaultSettings.profile.responseGuidelines),
   })
   .default(() => ({ ...defaultSettings.profile }))
+
+export const shortcutIdSchema = z.enum(shortcutIds)
+
+export const keyboardShortcutSchema = z.strictObject({
+  modifiers: z
+    .array(z.enum(shortcutModifiers))
+    .min(1)
+    .max(shortcutModifiers.length)
+    .refine((modifiers) => new Set(modifiers).size === modifiers.length, {
+      message: 'Shortcut modifiers must not contain duplicates.',
+    }),
+  key: z.enum(shortcutKeys),
+}) satisfies z.ZodType<KeyboardShortcut>
+
+const shortcutsSchema = z
+  .object({
+    'assistant.activate': keyboardShortcutSchema.default(() => ({
+      ...defaultSettings.shortcuts['assistant.activate'],
+      modifiers: [...defaultSettings.shortcuts['assistant.activate'].modifiers],
+    })),
+  })
+  .strip()
+  .default(() => ({
+    'assistant.activate': {
+      ...defaultSettings.shortcuts['assistant.activate'],
+      modifiers: [...defaultSettings.shortcuts['assistant.activate'].modifiers],
+    },
+  }))
 
 const inferenceParametersShape = {
   temperature: z.number().min(0).max(2),
@@ -57,6 +94,7 @@ export const persistedSettingsSchema = z.strictObject({
   language: z.enum(['en', 'ja']).default(defaultSettings.language),
   profile: profileSchema,
   assistant: assistantSchema,
+  shortcuts: shortcutsSchema,
   models: z
     .strictObject({
       selectedModelId: z.string().min(1).nullable().default(defaultSettings.models.selectedModelId),

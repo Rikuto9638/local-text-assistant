@@ -1,0 +1,35 @@
+export const ja = {
+  overlay: {
+    actions: {
+      polish: '推敲',
+      explain: '説明',
+      translate: '翻訳',
+      summarize: '要約',
+      shorten: '短くする',
+      expand: '詳しくする',
+      ask: '質問',
+      draft: '下書き',
+      continue: '続きを書く',
+    },
+    loading: {
+      title: '処理中…',
+      description: 'リクエストを処理しています',
+    },
+    error: 'エラー',
+    close: '閉じる',
+    errors: {
+      contextUnavailable: '現在のテキストコンテキストを判定できませんでした。',
+      noAvailableContext: 'テキストを選択するか、編集可能な欄にカーソルを置いてください。',
+      featureDisabled: 'この操作に必要なアシスタント機能は無効です。',
+      captureBusy: '現在のアプリケーションコンテキストを取得中です。',
+      captureTimedOut: 'コンテキストの取得がタイムアウトしました。',
+      foregroundChanged: '取得中にアクティブなアプリが変わりました。もう一度お試しください。',
+      contextChanged: '対象の入力欄または選択範囲が変わりました。もう一度開いてください。',
+      selectionEmpty: '選択したテキストを取得できません。もう一度開いてください。',
+      inputUnavailable: '現在の編集テキストを Windows から取得できませんでした。',
+      captureCancelled: 'コンテキストの取得がキャンセルされました。',
+      automationFailed: 'Windows から現在のアプリケーションコンテキストを取得できませんでした。',
+      unknown: '現在のアプリケーションコンテキストを取得できませんでした。',
+    },
+  },
+} as const

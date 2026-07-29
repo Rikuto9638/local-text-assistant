@@ -25,13 +25,17 @@ export const ja = {
       description: 'アシスタントの各機能を個別に切り替えます。',
     },
     features: {
+      readingAssistance: {
+        name: '読解支援',
+        description: '選択したテキストの説明、翻訳、要約、質問を行います。',
+      },
+      writingAssistance: {
+        name: '執筆支援',
+        description: '選択したテキストの推敲や、文章の下書き・続きを作成します。',
+      },
       autocomplete: {
         name: 'テキスト補完',
         description: '入力中の文章を自然に補完します。',
-      },
-      selectedText: {
-        name: '選択テキスト操作',
-        description: '選択したテキストを書き換え、要約、変換します。',
       },
       clipboard: {
         name: 'クリップボード候補',
@@ -198,5 +202,16 @@ export const ja = {
   },
   placeholder: {
     connected: '機能が接続されると、実際の操作項目とデータがここに表示されます。',
+  },
+  nativeHelper: {
+    errors: {
+      helperNotFound: 'Windows Native Helper が見つかりません。',
+      helperInitializationFailed: 'Windows Native Helper を初期化できませんでした。',
+      hotkeyUnavailable: 'アシスタントの起動ショートカットは既に使用されています。',
+      hookInstallFailed: 'Windows の入力監視を開始できませんでした。',
+      captureWorkerUnresponsive: '対象アプリケーションがコンテキスト取得に応答しません。',
+      helperExited: 'Windows Native Helper が予期せず終了しました。',
+      unknown: 'Windows のネイティブ連携を利用できません。',
+    },
   },
 } as const

@@ -5,15 +5,19 @@ import { merge } from 'ts-deepmerge'
 import {
   defaultInferenceParameters,
   type InferenceParameters,
+  type KeyboardShortcut,
   type ModelSelection,
   type PersistedSettings,
+  type ShortcutId,
   type SettingsPatch,
 } from '@shared/contracts/settings'
 import type { SettingsRepository } from './repository'
 import {
   inferenceParametersPatchSchema,
   inferenceParametersSchema,
+  keyboardShortcutSchema,
   persistedSettingsSchema,
+  shortcutIdSchema,
 } from './schema'
 
 function cloneSettings(settings: PersistedSettings): PersistedSettings {
@@ -24,6 +28,15 @@ function cloneSettings(settings: PersistedSettings): PersistedSettings {
       ...settings.assistant,
       features: { ...settings.assistant.features },
     },
+    shortcuts: Object.fromEntries(
+      Object.entries(settings.shortcuts).map(([id, shortcut]) => [
+        id,
+        {
+          ...shortcut,
+          modifiers: [...shortcut.modifiers],
+        },
+      ]),
+    ) as PersistedSettings['shortcuts'],
     models: {
       ...settings.models,
       inferenceParameters: Object.fromEntries(
@@ -113,6 +126,9 @@ export class SettingsService {
     if (Object.hasOwn(patch, 'models')) {
       throw new TypeError('Model settings must be updated through their dedicated operations.')
     }
+    if (Object.hasOwn(patch, 'shortcuts')) {
+      throw new TypeError('Shortcut settings must be updated through their dedicated operations.')
+    }
 
     return this.commit((settings) =>
       persistedSettingsSchema.parse(
@@ -126,6 +142,31 @@ export class SettingsService {
         ),
       ),
     )
+  }
+
+  getShortcut(shortcutId: ShortcutId): KeyboardShortcut {
+    const id = shortcutIdSchema.parse(shortcutId)
+    const shortcut = this.getSnapshot().shortcuts[id]
+    return {
+      ...shortcut,
+      modifiers: [...shortcut.modifiers],
+    }
+  }
+
+  setShortcut(shortcutId: ShortcutId, shortcut: KeyboardShortcut): Promise<PersistedSettings> {
+    const id = shortcutIdSchema.parse(shortcutId)
+    const validatedShortcut = keyboardShortcutSchema.parse(shortcut)
+
+    return this.commit((settings) => ({
+      ...settings,
+      shortcuts: {
+        ...settings.shortcuts,
+        [id]: {
+          ...validatedShortcut,
+          modifiers: [...validatedShortcut.modifiers],
+        },
+      },
+    }))
   }
 
   async setModelSelection(selection: ModelSelection): Promise<PersistedSettings> {

@@ -1,0 +1,67 @@
+import type { AppLanguage } from './settings'
+
+export const assistantActionIds = [
+  'polish',
+  'translate',
+  'shorten',
+  'expand',
+  'explain',
+  'summarize',
+  'ask',
+  'draft',
+  'continue',
+] as const
+
+export type AssistantAction = (typeof assistantActionIds)[number]
+
+export type ActionGroup = {
+  kind: 'writing' | 'reading'
+  actions: AssistantAction[]
+}
+
+type SurfaceViewStateBase = {
+  surfaceId: string
+  language: AppLanguage
+}
+
+export type MenuSurfaceViewState = SurfaceViewStateBase & {
+  kind: 'menu'
+  appName: string
+  groups: ActionGroup[]
+  selectedAction: AssistantAction
+}
+
+export type LoadingSurfaceViewState = SurfaceViewStateBase & {
+  kind: 'loading'
+  operationId: string
+  action: AssistantAction
+}
+
+export type ResultSurfaceViewState = SurfaceViewStateBase & {
+  kind: 'result'
+  action: AssistantAction
+  result: string
+}
+
+export type ErrorSurfaceViewState = SurfaceViewStateBase & {
+  kind: 'error'
+  errorCode: string
+}
+
+export type SurfaceViewState =
+  MenuSurfaceViewState | LoadingSurfaceViewState | ResultSurfaceViewState | ErrorSurfaceViewState
+
+export type SurfaceRenderedInput = {
+  surfaceId: string
+  width: number
+  height: number
+}
+
+export type SurfaceActionInput = {
+  surfaceId: string
+  action: AssistantAction
+}
+
+export type SurfaceDismissInput = {
+  surfaceId: string
+}
