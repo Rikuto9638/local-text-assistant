@@ -25,6 +25,7 @@ const rendererApi: RendererApi = {
   settings: {
     getSnapshot: () => ipcRenderer.invoke(ipcChannels.settings.getSnapshot),
     setLanguage: (language) => ipcRenderer.invoke(ipcChannels.settings.setLanguage, language),
+    setProfile: (profile) => ipcRenderer.invoke(ipcChannels.settings.setProfile, profile),
     setAssistantEnabled: (enabled) =>
       ipcRenderer.invoke(ipcChannels.settings.setAssistantEnabled, enabled),
     setFeatureEnabled: (feature, enabled) =>

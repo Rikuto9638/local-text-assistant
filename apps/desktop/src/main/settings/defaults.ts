@@ -3,6 +3,10 @@ import type { PersistedSettings } from '@shared/contracts/settings'
 export function createDefaultSettings(): PersistedSettings {
   return {
     language: 'en',
+    profile: {
+      personalContext: '',
+      responseGuidelines: '',
+    },
     assistant: {
       enabled: true,
       features: {

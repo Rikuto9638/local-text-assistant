@@ -23,8 +23,16 @@ const assistantSchema = z
     features: { ...defaultSettings.assistant.features },
   }))
 
+const profileSchema = z
+  .strictObject({
+    personalContext: z.string().default(defaultSettings.profile.personalContext),
+    responseGuidelines: z.string().default(defaultSettings.profile.responseGuidelines),
+  })
+  .default(() => ({ ...defaultSettings.profile }))
+
 export const persistedSettingsSchema = z.strictObject({
   language: z.enum(['en', 'ja']).default(defaultSettings.language),
+  profile: profileSchema,
   assistant: assistantSchema,
   models: z
     .strictObject({

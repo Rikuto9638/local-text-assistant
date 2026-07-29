@@ -13,6 +13,10 @@ import { z } from 'zod'
 import { broadcastToRendererWindows } from './broadcast'
 
 const languageSchema = z.enum(['en', 'ja'])
+const profileSchema = z.strictObject({
+  personalContext: z.string(),
+  responseGuidelines: z.string(),
+})
 const enabledSchema = z.boolean()
 const featureEnabledSchema = z.strictObject({
   feature: z.enum(['autocomplete', 'selectedText', 'clipboard', 'formFilling']),
@@ -96,6 +100,12 @@ export function registerSettingsIpc(): void {
 
   ipcMain.handle(ipcChannels.settings.setLanguage, async (_event, input: unknown) => {
     const settings = await settingsService.setLanguage(languageSchema.parse(input))
+    broadcastSettingsChanged(settings)
+    return settings
+  })
+
+  ipcMain.handle(ipcChannels.settings.setProfile, async (_event, input: unknown) => {
+    const settings = await settingsService.setProfile(profileSchema.parse(input))
     broadcastSettingsChanged(settings)
     return settings
   })

@@ -7,8 +7,14 @@ export type ModelSelection = {
   variantId: string | null
 }
 
+export type UserProfile = {
+  personalContext: string
+  responseGuidelines: string
+}
+
 export type PersistedSettings = {
   language: AppLanguage
+  profile: UserProfile
   assistant: {
     enabled: boolean
     features: Record<AssistantFeature, boolean>

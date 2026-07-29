@@ -4,7 +4,13 @@ import type {
   ModelDownloadSnapshot,
   ModelTarget,
 } from './models'
-import type { AppLanguage, AssistantFeature, ModelSelection, PersistedSettings } from './settings'
+import type {
+  AppLanguage,
+  AssistantFeature,
+  ModelSelection,
+  PersistedSettings,
+  UserProfile,
+} from './settings'
 
 export type AppBootstrapSnapshot = {
   settings: PersistedSettings
@@ -13,6 +19,7 @@ export type AppBootstrapSnapshot = {
 export interface SettingsApi {
   getSnapshot: () => Promise<PersistedSettings>
   setLanguage: (language: AppLanguage) => Promise<PersistedSettings>
+  setProfile: (profile: UserProfile) => Promise<PersistedSettings>
   setAssistantEnabled: (enabled: boolean) => Promise<PersistedSettings>
   setFeatureEnabled: (feature: AssistantFeature, enabled: boolean) => Promise<PersistedSettings>
   setModelSelection: (selection: ModelSelection) => Promise<PersistedSettings>

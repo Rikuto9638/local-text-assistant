@@ -7,6 +7,7 @@ import type {
   AssistantFeature,
   ModelSelection,
   PersistedSettings,
+  UserProfile,
 } from '@shared/contracts/settings'
 
 export type BootstrapStatus = 'idle' | 'loading' | 'ready' | 'error'
@@ -14,6 +15,7 @@ export type SaveStatus = 'idle' | 'saving' | 'error'
 
 export const settingOperationKeys = [
   'language',
+  'profile',
   'assistant.enabled',
   'assistant.features.autocomplete',
   'assistant.features.selectedText',
@@ -43,6 +45,7 @@ type SettingsStore = {
   clearOperationError: (key: SettingOperationKey) => void
 
   saveLanguage: (language: AppLanguage) => Promise<PersistedSettings>
+  saveProfile: (profile: UserProfile) => Promise<PersistedSettings>
   saveAssistantEnabled: (enabled: boolean) => Promise<PersistedSettings>
   saveFeatureEnabled: (feature: AssistantFeature, enabled: boolean) => Promise<PersistedSettings>
   saveModelSelection: (selection: ModelSelection) => Promise<PersistedSettings>
@@ -147,6 +150,8 @@ export const useSettingsStore = create<SettingsStore>((set) => {
     },
 
     saveLanguage: (language) => runSave('language', () => renderer.settings.setLanguage(language)),
+
+    saveProfile: (profile) => runSave('profile', () => renderer.settings.setProfile(profile)),
 
     saveAssistantEnabled: (enabled) =>
       runSave('assistant.enabled', () => renderer.settings.setAssistantEnabled(enabled)),

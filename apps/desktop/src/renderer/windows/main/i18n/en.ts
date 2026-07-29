@@ -127,7 +127,21 @@ export const en = {
     title: 'User Profile',
     description:
       'Personalize how the assistant understands your role, writing style, and preferences.',
-    placeholder: 'Profile controls will appear here',
+    unavailable: 'Profile settings are unavailable.',
+    personalContext: {
+      title: 'Personal context',
+      description: 'Provide relevant background that can help the assistant understand your work.',
+      label: 'Background and responsibilities',
+      placeholder:
+        'Describe your role, responsibilities, areas of expertise, and relevant context.',
+    },
+    responseGuidelines: {
+      title: 'Response guidelines',
+      description: 'Define how the assistant should structure and present its responses.',
+      label: 'Communication and writing guidance',
+      placeholder: 'Describe your preferred tone, level of detail, structure, and terminology.',
+    },
+    save: 'Save',
   },
   shortcuts: {
     title: 'Shortcuts',

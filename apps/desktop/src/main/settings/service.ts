@@ -6,12 +6,14 @@ import type {
   AssistantFeature,
   ModelSelection,
   PersistedSettings,
+  UserProfile,
 } from '@shared/contracts/settings'
 import type { SettingsRepository } from './repository'
 
 function cloneSettings(settings: PersistedSettings): PersistedSettings {
   return {
     ...settings,
+    profile: { ...settings.profile },
     assistant: {
       ...settings.assistant,
       features: { ...settings.assistant.features },
@@ -96,6 +98,24 @@ export class SettingsService {
       throw new TypeError('language must be either en or ja.')
     }
     return this.commit((settings) => ({ ...settings, language }))
+  }
+
+  async setProfile(profile: UserProfile): Promise<PersistedSettings> {
+    if (
+      !profile ||
+      typeof profile.personalContext !== 'string' ||
+      typeof profile.responseGuidelines !== 'string'
+    ) {
+      throw new TypeError('Profile fields must be strings.')
+    }
+
+    return this.commit((settings) => ({
+      ...settings,
+      profile: {
+        personalContext: profile.personalContext.trim(),
+        responseGuidelines: profile.responseGuidelines.trim(),
+      },
+    }))
   }
 
   async setAssistantEnabled(enabled: boolean): Promise<PersistedSettings> {

@@ -126,7 +126,20 @@ export const ja = {
   profile: {
     title: 'ユーザープロフィール',
     description: '役割、文章スタイル、設定に合わせてアシスタントを調整します。',
-    placeholder: 'プロフィール設定はここに表示されます',
+    unavailable: 'プロフィール設定を利用できません。',
+    personalContext: {
+      title: '個人コンテキスト',
+      description: '業務を理解するために役立つ背景情報をアシスタントに提供します。',
+      label: '経歴と担当業務',
+      placeholder: '役割、担当業務、専門分野、その他の関連情報を入力してください。',
+    },
+    responseGuidelines: {
+      title: '応答ガイドライン',
+      description: 'アシスタントが応答を構成し、提示する方法を指定します。',
+      label: 'コミュニケーションと文章作成の指針',
+      placeholder: '希望する文体、詳細度、構成、用語などを入力してください。',
+    },
+    save: '保存',
   },
   shortcuts: {
     title: 'ショートカット',
