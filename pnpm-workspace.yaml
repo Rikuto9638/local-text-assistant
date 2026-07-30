@@ -7,3 +7,4 @@ allowBuilds:
   esbuild: true
   foundry-local-sdk: true
   foundry-local-sdk-winml: true
+  spawn-sync: true
