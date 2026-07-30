@@ -14,7 +14,7 @@ import {
   type BrowserContext,
   type BrowserFamily,
   type BrowserProviderEnvelope,
-} from '@local-text-assistant/protocols/browser-provider'
+} from '@local-text-assistant/protocols/providers/browser'
 import type {
   BrowserExtensionDiagnosticCommand,
   BrowserExtensionDiagnosticSnapshot,

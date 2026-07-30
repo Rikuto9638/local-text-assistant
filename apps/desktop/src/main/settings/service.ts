@@ -13,7 +13,7 @@ import {
   type SettingsPatch,
 } from '@shared/contracts/settings'
 import { keyboardShortcutIdentity, normalizeKeyboardShortcut } from '@shared/keyboard-shortcuts'
-import { browserProviderPortSchema } from '@local-text-assistant/protocols/browser-provider'
+import { browserProviderPortSchema } from '@local-text-assistant/protocols/providers/browser'
 import type { SettingsRepository } from './repository'
 import {
   inferenceParametersPatchSchema,

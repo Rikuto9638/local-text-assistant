@@ -1,7 +1,7 @@
 import type {
   BrowserContext,
   BrowserFamily,
-} from '@local-text-assistant/protocols/browser-provider'
+} from '@local-text-assistant/protocols/providers/browser'
 
 export type DesktopConnectionState =
   'connecting' | 'handshaking' | 'connected' | 'disconnected' | 'error'

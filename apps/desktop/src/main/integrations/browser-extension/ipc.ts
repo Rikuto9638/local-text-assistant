@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron'
-import { browserProviderPortSchema } from '@local-text-assistant/protocols/browser-provider'
+import { browserProviderPortSchema } from '@local-text-assistant/protocols/providers/browser'
 import { ipcChannels } from '@shared/ipc/channels'
 import type { BrowserExtensionServer } from './server'
 

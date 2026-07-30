@@ -9,7 +9,7 @@ import {
 import { z } from 'zod'
 import { createDefaultSettings } from './defaults'
 import { isReservedActionShortcut, keyboardShortcutIdentity } from '@shared/keyboard-shortcuts'
-import { browserProviderPortSchema } from '@local-text-assistant/protocols/browser-provider'
+import { browserProviderPortSchema } from '@local-text-assistant/protocols/providers/browser'
 
 const defaultSettings = createDefaultSettings()
 

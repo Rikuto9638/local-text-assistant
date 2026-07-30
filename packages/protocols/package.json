@@ -5,9 +5,9 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    "./browser-provider": {
-      "types": "./src/browser-provider/index.ts",
-      "import": "./src/browser-provider/index.ts"
+    "./providers/browser": {
+      "types": "./src/providers/browser/index.ts",
+      "import": "./src/providers/browser/index.ts"
     }
   },
   "scripts": {

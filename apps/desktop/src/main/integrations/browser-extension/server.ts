@@ -15,7 +15,7 @@ import {
   parseBrowserProviderEnvelope,
   type BrowserProviderIdentity,
   type BrowserProviderResponseMessage,
-} from '@local-text-assistant/protocols/browser-provider'
+} from '@local-text-assistant/protocols/providers/browser'
 import type { SettingsService } from '@main/settings/service'
 import type { PersistedSettings } from '@shared/contracts/settings'
 import { WebSocket, WebSocketServer, type RawData } from 'ws'
