@@ -1,6 +1,6 @@
 export default defineContentScript({
-  matches: ['*://*.google.com/*'],
-  main() {
-    console.log('Hello content.')
-  },
+  matches: ['<all_urls>'],
+  allFrames: true,
+  matchAboutBlank: true,
+  main: () => undefined,
 })

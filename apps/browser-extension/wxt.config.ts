@@ -1,4 +1,27 @@
 import { defineConfig } from 'wxt'
 
-// See https://wxt.dev/api/config.html
-export default defineConfig({})
+export default defineConfig({
+  manifest: ({ browser }) => ({
+    name: 'Local Text Assistant',
+    description: 'Browser provider for Local Text Assistant',
+    host_permissions: ['<all_urls>'],
+    ...(browser === 'chrome'
+      ? {
+          minimum_chrome_version: '116',
+        }
+      : {}),
+    ...(browser === 'firefox'
+      ? {
+          browser_specific_settings: {
+            gecko: {
+              id: 'browser-extension@local-text-assistant',
+              strict_min_version: '140.0',
+              data_collection_permissions: {
+                required: ['browsingActivity', 'websiteContent', 'websiteActivity'],
+              },
+            },
+          },
+        }
+      : {}),
+  }),
+})
