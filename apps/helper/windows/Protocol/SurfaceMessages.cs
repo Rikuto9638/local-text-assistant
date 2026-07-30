@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace LocalTextAssistant.NativeHelper.Windows.Protocol;
 
 internal sealed record SurfaceShowRequest(
@@ -25,4 +27,5 @@ internal sealed record SurfaceDismissed(string SurfaceId, string Reason);
 internal sealed record SurfaceNavigationRequested(
     string SurfaceId,
     string Command,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? Action = null);
