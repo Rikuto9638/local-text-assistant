@@ -57,7 +57,7 @@ internal static class TextProviderResolver
       // UI Automation metadata is best-effort.
     }
 
-    var selectedProvider = FindSelectedTextProvider(activeContext.ForegroundWindow);
+    var selectedProvider = FindSelectedTextProvider(focusedElement);
     return selectedProvider ?? focusedProvider ?? pointProvider;
   }
 
@@ -89,15 +89,15 @@ internal static class TextProviderResolver
     return fallback;
   }
 
-  private static TextProvider? FindSelectedTextProvider(nint foregroundWindow)
+  private static TextProvider? FindSelectedTextProvider(
+      AutomationElement focusedElement)
   {
     try
     {
-      var window = AutomationElement.FromHandle(foregroundWindow);
       var condition = new PropertyCondition(
           AutomationElement.IsTextPatternAvailableProperty,
           true);
-      var candidates = window.FindAll(TreeScope.Descendants, condition);
+      var candidates = focusedElement.FindAll(TreeScope.Descendants, condition);
       foreach (AutomationElement candidate in candidates)
       {
         try

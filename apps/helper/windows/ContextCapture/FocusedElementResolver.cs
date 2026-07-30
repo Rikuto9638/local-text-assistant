@@ -18,23 +18,11 @@ internal static class FocusedElementResolver
 
     try
     {
-      var current = AutomationElement.FromHandle(activeContext.FocusWindow);
-      var foundFocusedDescendant = false;
+      var root = AutomationElement.FromHandle(activeContext.FocusWindow);
       var condition = new PropertyCondition(
           AutomationElement.HasKeyboardFocusProperty,
           true);
-      while (true)
-      {
-        var child = current.FindFirst(TreeScope.Children, condition);
-        if (child is null)
-        {
-          break;
-        }
-        current = child;
-        foundFocusedDescendant = true;
-      }
-
-      return foundFocusedDescendant ? current : globalFocused;
+      return root.FindFirst(TreeScope.Descendants, condition) ?? globalFocused;
     }
     catch
     {
