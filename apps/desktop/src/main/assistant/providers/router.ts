@@ -1,3 +1,11 @@
+import { randomUUID } from 'node:crypto'
+import {
+  browserProviderCapabilities,
+  type BrowserPageProbeResult,
+  type BrowserScreenRect,
+  type BrowserFamily,
+} from '@local-text-assistant/protocols/providers/browser'
+import type { PhysicalRect } from '@shared/contracts/context'
 import type { ActionContextPort, ContextInspectionPort } from '../actions/ports'
 import type {
   CompletionTargetCaptureResult,
@@ -8,12 +16,78 @@ import { ProviderLease } from './lease'
 import type { ProviderRegistry } from './registry'
 import {
   providerCapabilities,
+  type ActivationSnapshot,
+  type BrowserPageProviderContract,
   type NativeApplicationProviderContract,
   type ProviderCapability,
   type ProviderRegistration,
+  type ProviderTarget,
 } from './types'
 
 type NativeProviderLease = ProviderLease<NativeApplicationProviderContract>
+type BrowserProviderLease = ProviderLease<BrowserPageProviderContract>
+
+export type ProviderRoute =
+  | {
+      kind: 'native-application'
+      reason: 'not-browser' | 'no-browser-proof' | 'ambiguous-browser-proof'
+      lease: NativeProviderLease
+    }
+  | {
+      kind: 'browser-page'
+      reason: 'unique-browser-proof'
+      lease: BrowserProviderLease
+    }
+
+const browserExecutables: Readonly<Record<string, BrowserFamily>> = {
+  'brave.exe': 'chromium',
+  'chrome.exe': 'chromium',
+  'chromium.exe': 'chromium',
+  'firefox.exe': 'firefox',
+  'msedge.exe': 'chromium',
+  'opera.exe': 'chromium',
+  'vivaldi.exe': 'chromium',
+}
+const windowBoundsTolerance = 16
+
+function browserFamily(executableName: string | null): BrowserFamily | null {
+  return executableName ? (browserExecutables[executableName.toLowerCase()] ?? null) : null
+}
+
+function rectsMatch(left: PhysicalRect | null, right: BrowserScreenRect): boolean {
+  return (
+    left !== null &&
+    Math.abs(left.x - right.x) <= windowBoundsTolerance &&
+    Math.abs(left.y - right.y) <= windowBoundsTolerance &&
+    Math.abs(left.width - right.width) <= windowBoundsTolerance &&
+    Math.abs(left.height - right.height) <= windowBoundsTolerance
+  )
+}
+
+function titlesMatch(windowTitle: string, tabTitle: string): boolean {
+  const window = windowTitle.trim().toLocaleLowerCase()
+  const tab = tabTitle.trim().toLocaleLowerCase()
+  return tab.length === 0 || window.includes(tab)
+}
+
+function proofMatches(
+  proof: BrowserPageProbeResult,
+  activation: ActivationSnapshot,
+  provider: BrowserPageProviderContract,
+  family: BrowserFamily,
+  nonce: string,
+): proof is Extract<BrowserPageProbeResult, { owned: true }> {
+  return (
+    proof.owned &&
+    proof.activationId === activation.activationId &&
+    proof.nonce === nonce &&
+    proof.sessionId === provider.identity.sessionId &&
+    proof.browser.family === family &&
+    proof.browser.windowId === proof.tab.windowId &&
+    rectsMatch(activation.foregroundWindow.bounds, proof.browser.bounds) &&
+    titlesMatch(activation.foregroundWindow.title, proof.tab.title)
+  )
+}
 
 export class ProviderRouter
   implements ContextInspectionPort, ActionContextPort, CompletionTargetProvider
@@ -27,6 +101,96 @@ export class ProviderRouter
     private readonly registry: ProviderRegistry,
     private readonly nativeProviderId: string,
   ) {}
+
+  async routeActivation(activation: ActivationSnapshot): Promise<ProviderRoute> {
+    const family = browserFamily(activation.foregroundWindow.executableName)
+    if (!family) {
+      return this.nativeRoute(activation, 'not-browser')
+    }
+
+    const nonce = randomUUID()
+    const candidates = this.registry
+      .list('browser-page')
+      .map((provider) => provider as BrowserPageProviderContract)
+      .filter((provider) => provider.identity.browser.family === family)
+      .filter(
+        (provider) =>
+          provider.capabilities.has(browserProviderCapabilities.probePage) &&
+          activation.operation.requiredCapabilities.every((capability) =>
+            provider.capabilities.has(capability),
+          ),
+      )
+    const probes = await Promise.all(
+      candidates.map(async (provider) => {
+        try {
+          const proof = await provider.probePage({
+            activationId: activation.activationId,
+            nonce,
+            browserFamily: family,
+            foregroundWindow: {
+              title: activation.foregroundWindow.title,
+              bounds: activation.foregroundWindow.bounds,
+              clientBounds: activation.foregroundWindow.clientBounds,
+              displayScaleFactor: activation.displayScaleFactor,
+            },
+            requiredCapabilities: [...activation.operation.requiredCapabilities],
+          })
+          return proofMatches(proof, activation, provider, family, nonce)
+            ? { provider, proof }
+            : null
+        } catch (error) {
+          console.warn('Could not probe a browser extension.', {
+            activationId: activation.activationId,
+            providerId: provider.id,
+            error,
+          })
+          return null
+        }
+      }),
+    )
+
+    await this.verifyForegroundWindow(activation)
+    const matches = probes.filter((probe) => probe !== null)
+    if (matches.length !== 1) {
+      if (matches.length > 1) {
+        console.warn('Multiple browser extensions claimed the same activation target.', {
+          activationId: activation.activationId,
+          providerIds: matches.map(({ provider }) => provider.id),
+        })
+      }
+      return this.nativeRoute(
+        activation,
+        matches.length === 0 ? 'no-browser-proof' : 'ambiguous-browser-proof',
+      )
+    }
+
+    const { provider, proof } = matches[0]
+    const registration = this.registry.get(provider.id)
+    if (!registration || registration.provider !== provider) {
+      throw new Error('The selected browser extension disconnected during routing.')
+    }
+    const target: ProviderTarget = {
+      kind: 'browser-page',
+      endpointId: provider.id,
+      instanceId: provider.identity.instanceId,
+      sessionId: provider.identity.sessionId,
+      tabId: proof.tab.id,
+      documentId: proof.targetDocument.documentId,
+      documentRevision: proof.targetDocument.revision,
+      frameId: proof.targetDocument.frameId,
+    }
+    const lease = new ProviderLease(
+      this.registry,
+      registration as ProviderRegistration<BrowserPageProviderContract>,
+      target,
+    )
+    lease.useAll(activation.operation.requiredCapabilities)
+    return {
+      kind: 'browser-page',
+      reason: 'unique-browser-proof',
+      lease,
+    }
+  }
 
   inspectContext: ContextInspectionPort['inspectContext'] = async (activationId) => {
     const lease = this.acquire()
@@ -180,7 +344,7 @@ export class ProviderRouter
     }
   }
 
-  private acquire(): NativeProviderLease {
+  private acquire(target: ProviderTarget | null = null): NativeProviderLease {
     if (this.disposed) {
       throw new Error('The provider router has been disposed.')
     }
@@ -196,7 +360,40 @@ export class ProviderRouter
     return new ProviderLease(
       this.registry,
       registration as ProviderRegistration<NativeApplicationProviderContract>,
+      target,
     )
+  }
+
+  private nativeRoute(
+    activation: ActivationSnapshot,
+    reason: Extract<ProviderRoute, { kind: 'native-application' }>['reason'],
+  ): Extract<ProviderRoute, { kind: 'native-application' }> {
+    const lease = this.acquire({
+      kind: 'native-application',
+      windowHandle: activation.foregroundWindow.hwnd,
+      processId: activation.foregroundWindow.processId,
+      executableName: activation.foregroundWindow.executableName,
+    })
+    lease.useAll(activation.operation.requiredCapabilities)
+    return { kind: 'native-application', reason, lease }
+  }
+
+  private async verifyForegroundWindow(activation: ActivationSnapshot): Promise<void> {
+    const lease = this.acquire()
+    try {
+      const result = await lease
+        .use(providerCapabilities.inspectContext)
+        .inspectContext(activation.activationId)
+      if (
+        !result.ok ||
+        result.inspection.window.hwnd !== activation.foregroundWindow.hwnd ||
+        result.inspection.window.processId !== activation.foregroundWindow.processId
+      ) {
+        throw new Error('The foreground window changed while selecting a provider.')
+      }
+    } finally {
+      lease.release()
+    }
   }
 
   private contextProvider(

@@ -1,5 +1,10 @@
 import type { ProviderRegistry } from './registry'
-import type { AssistantProvider, ProviderCapability, ProviderRegistration } from './types'
+import type {
+  AssistantProvider,
+  ProviderCapability,
+  ProviderRegistration,
+  ProviderTarget,
+} from './types'
 
 export class ProviderLease<TProvider extends AssistantProvider = AssistantProvider> {
   private released = false
@@ -7,6 +12,7 @@ export class ProviderLease<TProvider extends AssistantProvider = AssistantProvid
   constructor(
     private readonly registry: ProviderRegistry,
     private readonly registration: ProviderRegistration<TProvider>,
+    readonly target: ProviderTarget | null = null,
   ) {}
 
   get providerId(): string {
@@ -21,13 +27,18 @@ export class ProviderLease<TProvider extends AssistantProvider = AssistantProvid
   }
 
   use(requiredCapability: ProviderCapability): TProvider {
+    return this.useAll([requiredCapability])
+  }
+
+  useAll(requiredCapabilities: readonly ProviderCapability[]): TProvider {
     if (!this.isValid()) {
       throw new Error(`Provider lease for "${this.providerId}" is no longer valid.`)
     }
-    if (!this.registration.provider.capabilities.has(requiredCapability)) {
-      throw new Error(
-        `Provider "${this.providerId}" does not support capability "${requiredCapability}".`,
-      )
+    const missing = requiredCapabilities.find(
+      (capability) => !this.registration.provider.capabilities.has(capability),
+    )
+    if (missing) {
+      throw new Error(`Provider "${this.providerId}" does not support capability "${missing}".`)
     }
     return this.registration.provider
   }

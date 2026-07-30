@@ -65,6 +65,7 @@ export const contextInspectionSchema = z.strictObject({
     appName: z.string(),
     executableName: z.string().nullable(),
     bounds: nullableRectSchema,
+    clientBounds: nullableRectSchema,
   }),
   focusedControl: z.strictObject({
     name: z.string(),

@@ -53,13 +53,41 @@ internal static class MetadataReader
           rect.Right - rect.Left,
           rect.Bottom - rect.Top);
     }
+
+    PhysicalRect? clientBounds = null;
+    if (NativeMethods.GetClientRect(window, out var clientRect) &&
+        clientRect.Right > clientRect.Left &&
+        clientRect.Bottom > clientRect.Top)
+    {
+      var topLeft = new NativeMethods.Point
+      {
+        X = clientRect.Left,
+        Y = clientRect.Top,
+      };
+      var bottomRight = new NativeMethods.Point
+      {
+        X = clientRect.Right,
+        Y = clientRect.Bottom,
+      };
+      if (NativeMethods.ClientToScreen(window, ref topLeft) &&
+          NativeMethods.ClientToScreen(window, ref bottomRight))
+      {
+        clientBounds = new PhysicalRect(
+            topLeft.X,
+            topLeft.Y,
+            bottomRight.X - topLeft.X,
+            bottomRight.Y - topLeft.Y);
+      }
+    }
+
     return new WindowSnapshot(
         $"0x{window.ToInt64():X}",
         processId,
         titleBuffer.ToString(),
         appName,
         executableName,
-        bounds);
+        bounds,
+        clientBounds);
   }
 
   internal static FocusedControlSnapshot ReadFocusedControl(

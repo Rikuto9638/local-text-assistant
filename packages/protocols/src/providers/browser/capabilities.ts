@@ -12,6 +12,7 @@ export const browserProviderCapabilitySchema = browserProviderIdentifierSchema
 
 export const browserProviderCapabilities = {
   health: 'browser.health',
+  probePage: 'browser.page.probe',
 } as const
 
 export const browserProviderCapabilityListSchema = z

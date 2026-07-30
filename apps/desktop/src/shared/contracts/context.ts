@@ -42,6 +42,7 @@ export type ContextInspection = {
     appName: string
     executableName: string | null
     bounds: PhysicalRect | null
+    clientBounds: PhysicalRect | null
   }
   focusedControl: {
     name: string

@@ -274,6 +274,10 @@ internal static partial class NativeMethods
   [return: MarshalAs(UnmanagedType.Bool)]
   internal static partial bool ClientToScreen(nint window, ref Point point);
 
+  [LibraryImport("user32.dll")]
+  [return: MarshalAs(UnmanagedType.Bool)]
+  internal static partial bool GetClientRect(nint window, out Rect rect);
+
   [DllImport("user32.dll", EntryPoint = "SendMessageW")]
   internal static extern nint SendMessage(
       nint window,

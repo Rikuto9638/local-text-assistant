@@ -4,7 +4,7 @@ export default defineConfig({
   manifest: ({ browser }) => ({
     name: 'Local Text Assistant',
     description: 'Browser extension for Local Text Assistant',
-    permissions: ['alarms', 'storage'],
+    permissions: ['alarms', 'storage', 'tabs', 'webNavigation'],
     host_permissions: ['<all_urls>'],
     incognito: browser === 'chrome' ? 'split' : 'not_allowed',
     ...(browser === 'chrome'

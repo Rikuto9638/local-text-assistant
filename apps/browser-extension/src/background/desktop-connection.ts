@@ -1,6 +1,7 @@
 import {
   browserProviderCapabilities,
   browserProviderHealthParamsSchema,
+  browserPageProbeParamsSchema,
   browserProviderIdentitySchema,
   browserProviderHeartbeatIntervalMs,
   browserProviderMaxMessageBytes,
@@ -19,6 +20,7 @@ import type {
   BrowserExtensionDiagnosticCommand,
   BrowserExtensionDiagnosticSnapshot,
 } from '../diagnostics'
+import { probeActivePage } from './page-probe'
 
 const portStorageKey = 'browserExtensionPort'
 const instanceIdStorageKeys = {
@@ -102,7 +104,10 @@ export class DesktopConnection {
       sessionId: crypto.randomUUID(),
       connectionId: null,
       protocolVersion: browserProviderProtocolVersion,
-      supportedFeatures: [browserProviderCapabilities.health],
+      supportedFeatures: [
+        browserProviderCapabilities.health,
+        browserProviderCapabilities.probePage,
+      ],
       port,
       address: `127.0.0.1:${port}`,
       reconnectAttempt: 0,
@@ -148,7 +153,10 @@ export class DesktopConnection {
             },
             context: this.snapshot.context,
             schemas: [],
-            capabilities: [browserProviderCapabilities.health],
+            capabilities: [
+              browserProviderCapabilities.health,
+              browserProviderCapabilities.probePage,
+            ],
           },
         })
       } catch (error) {
@@ -207,7 +215,7 @@ export class DesktopConnection {
         socket.close(1002, 'The protocol message is malformed.')
         return
       }
-      this.handleMessage(message)
+      void this.handleMessage(message)
     })
 
     socket.addEventListener('close', (event) => {
@@ -235,7 +243,7 @@ export class DesktopConnection {
     })
   }
 
-  private handleMessage(message: BrowserProviderEnvelope): void {
+  private async handleMessage(message: BrowserProviderEnvelope): Promise<void> {
     if (message.type === 'pong') {
       if (message.pingId !== this.pendingPingId) {
         this.socket?.close(1002, 'The heartbeat response does not match.')
@@ -249,38 +257,79 @@ export class DesktopConnection {
       return
     }
     if (message.type === 'request') {
-      if (message.method !== browserProviderCapabilities.health) {
+      if (message.method === browserProviderCapabilities.health) {
+        const params = browserProviderHealthParamsSchema.safeParse(message.params)
+        if (!params.success) {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: false,
+            error: {
+              code: 'invalid-params',
+              message: 'The health request parameters are invalid.',
+            },
+          })
+          return
+        }
         this.send({
           type: 'response',
           requestId: message.requestId,
-          ok: false,
-          error: {
-            code: 'method-not-found',
-            message: 'The requested method is not supported.',
+          ok: true,
+          result: {
+            status: 'ok',
+            sessionId: this.snapshot.sessionId,
           },
         })
         return
       }
-      const params = browserProviderHealthParamsSchema.safeParse(message.params)
-      if (!params.success) {
-        this.send({
-          type: 'response',
-          requestId: message.requestId,
-          ok: false,
-          error: {
-            code: 'invalid-params',
-            message: 'The health request parameters are invalid.',
-          },
-        })
+
+      if (message.method === browserProviderCapabilities.probePage) {
+        const params = browserPageProbeParamsSchema.safeParse(message.params)
+        if (!params.success) {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: false,
+            error: {
+              code: 'invalid-params',
+              message: 'The page probe parameters are invalid.',
+            },
+          })
+          return
+        }
+        try {
+          const result = await probeActivePage(
+            params.data,
+            this.snapshot.sessionId,
+            this.snapshot.browserFamily,
+          )
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: true,
+            result,
+          })
+        } catch (error) {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: false,
+            error: {
+              code: 'request-failed',
+              message: errorMessage(error),
+            },
+          })
+        }
         return
       }
+
       this.send({
         type: 'response',
         requestId: message.requestId,
-        ok: true,
-        result: {
-          status: 'ok',
-          sessionId: this.snapshot.sessionId,
+        ok: false,
+        error: {
+          code: 'method-not-found',
+          message: 'The requested method is not supported.',
         },
       })
       return

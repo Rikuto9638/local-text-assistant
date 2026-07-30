@@ -269,6 +269,13 @@ export class BrowserExtensionServer {
           connection.endpointId,
           connection.connectionId,
           connection.identity,
+          async (method, params) => {
+            const response = await this.request(connection, method, params)
+            if (!response.ok) {
+              throw new Error(response.error.message)
+            }
+            return response.result
+          },
         ),
       )
     } catch (error) {

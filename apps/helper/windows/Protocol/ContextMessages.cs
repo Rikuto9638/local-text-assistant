@@ -13,7 +13,8 @@ internal sealed record WindowSnapshot(
     string Title,
     string AppName,
     string? ExecutableName,
-    PhysicalRect? Bounds);
+    PhysicalRect? Bounds,
+    PhysicalRect? ClientBounds);
 
 internal sealed record FocusedControlSnapshot(
     string Name,
