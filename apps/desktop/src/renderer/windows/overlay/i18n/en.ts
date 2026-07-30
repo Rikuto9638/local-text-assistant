@@ -14,6 +14,34 @@ export const en = {
     loading: {
       title: 'Processing…',
       description: 'Working on your request',
+      applying: 'Applying the result to the original application',
+    },
+    parameters: {
+      targetLanguage: {
+        title: 'Target language',
+        placeholder: 'Select a target language',
+      },
+      question: {
+        title: 'Ask about the selection',
+        placeholder: 'Enter your question',
+      },
+      instruction: {
+        title: 'Draft writing',
+        placeholder: 'Describe what you want to write',
+      },
+      submit: 'Submit',
+      submitSingleLineHint: 'Enter to submit',
+      submitHint: 'Enter to submit · Shift+Enter for a new line',
+    },
+    result: {
+      before: 'Before',
+      after: 'After',
+      accept: 'Accept',
+      reject: 'Reject',
+      copy: 'Copy',
+      retry: 'Retry',
+      applyUnavailable:
+        'The captured text was truncated or cannot be edited safely. Copy the result instead.',
     },
     completion: {
       title: 'Suggestion',
@@ -21,6 +49,7 @@ export const en = {
       dismiss: 'Dismiss',
     },
     error: 'Error',
+    back: 'Back',
     close: 'Close',
     errors: {
       contextUnavailable: 'Windows could not determine the current text context.',
@@ -35,6 +64,11 @@ export const en = {
       captureCancelled: 'The context capture was cancelled.',
       automationFailed: 'Windows could not read the current application context.',
       actionFailed: 'The assistant could not complete this action.',
+      editUnsupported: 'The current application does not support this text edit.',
+      contextInvalid: 'The captured text context has expired.',
+      focusRestoreFailed: 'Windows could not restore the original application.',
+      inputInjectionFailed: 'Windows could not insert the complete result.',
+      textEditFailed: 'The result could not be applied to the original text.',
       unknown: 'The current application context could not be captured.',
     },
   },

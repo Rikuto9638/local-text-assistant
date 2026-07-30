@@ -1,4 +1,12 @@
-import { FolderOpen, HardDrive, Languages, LoaderCircle, RotateCcw, Timer } from 'lucide-react'
+import {
+  FolderOpen,
+  HardDrive,
+  Languages,
+  LoaderCircle,
+  RotateCcw,
+  ScanText,
+  Timer,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -38,6 +46,7 @@ import {
 import { formatError } from '@renderer/lib/format-error'
 import { useModelsStore } from '@renderer/stores/models-store'
 import { useSettingsStore } from '@renderer/stores/settings-store'
+import type { ContextCaptureLimits } from '@shared/contracts/settings'
 
 type PendingModelCacheChange = {
   directory: string
@@ -70,6 +79,24 @@ function resolveDefaultModelCacheDraft(
   return `${baseDirectory}${suffix}`
 }
 
+const contextCaptureFields = [
+  ['selectedTextLimit', 1, 262144],
+  ['inputTextLimit', 1, 262144],
+  ['surroundingTextLimit', 0, 65536],
+  ['documentTextLimit', 0, 262144],
+  ['accessibilityTreeNodeLimit', 0, 4096],
+  ['accessibilityTreeDepthLimit', 0, 64],
+  ['accessibilityTreeTextLimit', 0, 262144],
+] as const satisfies ReadonlyArray<readonly [keyof ContextCaptureLimits, number, number]>
+
+function contextCaptureDrafts(
+  limits: ContextCaptureLimits,
+): Record<keyof ContextCaptureLimits, string> {
+  return Object.fromEntries(
+    contextCaptureFields.map(([field]) => [field, String(limits[field])]),
+  ) as Record<keyof ContextCaptureLimits, string>
+}
+
 export function SettingsPage(): React.JSX.Element {
   const { t } = useTranslation()
   const [appDataDraft, setAppDataDraft] = useState('')
@@ -82,6 +109,17 @@ export function SettingsPage(): React.JSX.Element {
   const [isSavingModelCache, setIsSavingModelCache] = useState(false)
   const [moveExistingModelCache, setMoveExistingModelCache] = useState(false)
   const [autocompleteDelayDraft, setAutocompleteDelayDraft] = useState('500')
+  const [contextCaptureDraft, setContextCaptureDraft] = useState<
+    Record<keyof ContextCaptureLimits, string>
+  >({
+    selectedTextLimit: '32768',
+    inputTextLimit: '32768',
+    surroundingTextLimit: '8192',
+    documentTextLimit: '32768',
+    accessibilityTreeNodeLimit: '512',
+    accessibilityTreeDepthLimit: '16',
+    accessibilityTreeTextLimit: '65536',
+  })
   const canDismissAppDataDialog = useRef(false)
   const canDismissModelCacheDialog = useRef(false)
   const committedSettings = useSettingsStore((state) => state.committedSettings)
@@ -89,8 +127,12 @@ export function SettingsPage(): React.JSX.Element {
   const autocompleteDelayOperation = useSettingsStore(
     (state) => state.operations['assistant.autocomplete.delayMs'],
   )
+  const contextCaptureOperation = useSettingsStore(
+    (state) => state.operations['assistant.contextCapture'],
+  )
   const saveLanguage = useSettingsStore((state) => state.saveLanguage)
   const saveAutocompleteDelay = useSettingsStore((state) => state.saveAutocompleteDelay)
+  const saveContextCaptureLimits = useSettingsStore((state) => state.saveContextCaptureLimits)
   const saveModelCacheDirectory = useSettingsStore((state) => state.saveModelCacheDirectory)
   const appDataDirectory = useModelsStore((state) => state.runtimeSnapshot.appDataDirectory)
   const runtimeModelCacheDirectory = useModelsStore(
@@ -117,6 +159,7 @@ export function SettingsPage(): React.JSX.Element {
   useEffect(() => {
     if (committedSettings) {
       setAutocompleteDelayDraft(String(committedSettings.assistant.autocomplete.delayMs))
+      setContextCaptureDraft(contextCaptureDrafts(committedSettings.assistant.contextCapture))
     }
   }, [committedSettings])
 
@@ -145,6 +188,30 @@ export function SettingsPage(): React.JSX.Element {
       await saveAutocompleteDelay(parsed)
     } catch {
       setAutocompleteDelayDraft(String(current))
+    }
+  }
+
+  const commitContextCaptureLimits = async (): Promise<void> => {
+    if (!committedSettings) {
+      return
+    }
+    const current = committedSettings.assistant.contextCapture
+    const next = { ...current }
+    for (const [field, minimum, maximum] of contextCaptureFields) {
+      const parsed = Number(contextCaptureDraft[field].trim())
+      if (!Number.isInteger(parsed) || parsed < minimum || parsed > maximum) {
+        setContextCaptureDraft(contextCaptureDrafts(current))
+        return
+      }
+      next[field] = parsed
+    }
+    if (contextCaptureFields.every(([field]) => next[field] === current[field])) {
+      return
+    }
+    try {
+      await saveContextCaptureLimits(next)
+    } catch {
+      setContextCaptureDraft(contextCaptureDrafts(current))
     }
   }
 
@@ -336,6 +403,60 @@ export function SettingsPage(): React.JSX.Element {
                   </SelectContent>
                 </Select>
               </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex items-start gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-sky-600/10 text-sky-600">
+                  <ScanText aria-hidden="true" className="size-[18px]" />
+                </div>
+                <div className="space-y-1">
+                  <CardTitle className="font-semibold">
+                    {t('settings.contextCapture.title')}
+                  </CardTitle>
+                  <CardDescription>{t('settings.contextCapture.description')}</CardDescription>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
+                {contextCaptureFields.map(([field, minimum, maximum]) => (
+                  <div key={field} className="space-y-2">
+                    <Label htmlFor={`context-capture-${field}`}>
+                      {t(`settings.contextCapture.fields.${field}`)}
+                    </Label>
+                    <Input
+                      id={`context-capture-${field}`}
+                      type="number"
+                      min={minimum}
+                      max={maximum}
+                      step={1}
+                      value={contextCaptureDraft[field]}
+                      disabled={contextCaptureOperation.status === 'saving'}
+                      onChange={(event) =>
+                        setContextCaptureDraft((current) => ({
+                          ...current,
+                          [field]: event.currentTarget.value,
+                        }))
+                      }
+                      onBlur={() => void commitContextCaptureLimits()}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.currentTarget.blur()
+                        }
+                      }}
+                    />
+                    <p className="text-xs leading-5 text-muted-foreground">
+                      {t(`settings.contextCapture.descriptions.${field}`)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-4 text-xs leading-5 text-muted-foreground">
+                {t('settings.contextCapture.resourceNotice')}
+              </p>
             </CardContent>
           </Card>
 

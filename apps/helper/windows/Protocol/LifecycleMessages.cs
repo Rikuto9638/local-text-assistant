@@ -4,8 +4,16 @@ internal sealed record ContextCaptureOptions(
     int SelectedTextLimit,
     int InputTextLimit,
     int SurroundingTextLimit,
+    int DocumentTextLimit,
+    int AccessibilityTreeNodeLimit,
+    int AccessibilityTreeDepthLimit,
+    int AccessibilityTreeTextLimit,
     int SoftTimeoutMs,
     int HardTimeoutMs);
+
+internal sealed record ContextConfigureRequest(ContextCaptureOptions ContextCapture);
+
+internal sealed record ContextConfigureResult(bool Configured);
 
 internal sealed record ClientOptions(string Name, string Version);
 

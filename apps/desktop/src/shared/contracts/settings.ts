@@ -205,6 +205,26 @@ export type UserProfile = {
   responseGuidelines: string
 }
 
+export type ContextCaptureLimits = {
+  selectedTextLimit: number
+  inputTextLimit: number
+  surroundingTextLimit: number
+  documentTextLimit: number
+  accessibilityTreeNodeLimit: number
+  accessibilityTreeDepthLimit: number
+  accessibilityTreeTextLimit: number
+}
+
+export const defaultContextCaptureLimits: ContextCaptureLimits = {
+  selectedTextLimit: 32768,
+  inputTextLimit: 32768,
+  surroundingTextLimit: 8192,
+  documentTextLimit: 32768,
+  accessibilityTreeNodeLimit: 512,
+  accessibilityTreeDepthLimit: 16,
+  accessibilityTreeTextLimit: 65536,
+}
+
 export type PersistedSettings = {
   language: AppLanguage
   ui: {
@@ -217,6 +237,7 @@ export type PersistedSettings = {
     autocomplete: {
       delayMs: number
     }
+    contextCapture: ContextCaptureLimits
   }
   shortcuts: ShortcutSettings
   models: {

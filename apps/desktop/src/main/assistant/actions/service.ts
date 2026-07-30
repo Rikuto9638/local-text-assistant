@@ -1,25 +1,24 @@
+import { clipboard } from 'electron'
 import { randomUUID } from 'node:crypto'
 
-import type {
-  ActionContentCapture,
-  ContextInspection,
-  PhysicalRect,
-} from '@shared/contracts/context'
+import type { AssistantActionParameters, LanguagePolicy } from '@shared/contracts/assistant-actions'
+import type { ContextInspection, PhysicalRect, RichContextCapture } from '@shared/contracts/context'
 import { actionShortcutIdByAction } from '@shared/contracts/settings'
 import type {
   ActionGroup,
   AssistantAction,
+  MenuSurfaceViewState,
+  ResultSurfaceViewState,
   SurfaceActionInput,
+  SurfaceParametersInput,
+  SurfaceResultCommandInput,
   SurfaceViewState,
 } from '@shared/contracts/surface'
 import type { AssistantSettings, SurfaceNavigationRequested } from '../dependencies'
+import { projectAssistantContext } from '../context/projection'
 import { chooseContextAnchor } from '../overlay/positioning'
 import type { SurfaceLease } from '../overlay/ports'
-import {
-  captureActionContent,
-  hasRequiredActionContent,
-  isSameContextTarget,
-} from './context-capture'
+import { hasRequiredActionContent, isSameContextTarget } from './context-capture'
 import type { AssistantActionExecutor } from './executor'
 import type { ActionContextPort, ActionSurfacePort } from './ports'
 
@@ -35,9 +34,91 @@ type ActiveOperation = {
   abortController: AbortController
 }
 
+type PreparedAction = {
+  action: AssistantAction
+  capture: RichContextCapture
+  anchor: PhysicalRect
+  inspection: ContextInspection
+  menu: MenuSurfaceViewState
+  parameters: AssistantActionParameters
+  original: string
+  behavior: ResultSurfaceViewState['behavior']
+  canApply: boolean
+}
+
+type ResultSession = {
+  prepared: PreparedAction
+  result: string
+}
+
+const parameterKindByAction = {
+  translate: 'targetLanguage',
+  ask: 'question',
+  draft: 'instruction',
+} as const
+
+function needsParameters(action: AssistantAction): action is keyof typeof parameterKindByAction {
+  return action in parameterKindByAction
+}
+
+function initialParameters(action: AssistantAction): AssistantActionParameters {
+  if (action === 'translate') {
+    return { kind: 'translate', targetLanguage: '' }
+  }
+  if (action === 'ask') {
+    return { kind: 'ask', question: '' }
+  }
+  if (action === 'draft') {
+    return { kind: 'draft', instruction: '' }
+  }
+  return { kind: 'none' }
+}
+
+function resultBehavior(
+  action: AssistantAction,
+  capture: RichContextCapture,
+): ResultSurfaceViewState['behavior'] {
+  if (action === 'explain' || action === 'summarize' || action === 'ask') {
+    return 'preview'
+  }
+  if (capture.selection.status === 'present') {
+    return capture.control.isEditable && capture.control.isReadOnly !== true
+      ? 'replaceSelection'
+      : 'preview'
+  }
+  if (action === 'draft' || action === 'continue') {
+    return 'insertAtCaret'
+  }
+  return 'replaceInput'
+}
+
+function originalText(capture: RichContextCapture): string {
+  return capture.selection.status === 'present' ? capture.selection.text : capture.input.text
+}
+
+function languagePolicy(
+  action: AssistantAction,
+  parameters: AssistantActionParameters,
+  appLanguage: 'en' | 'ja',
+): LanguagePolicy {
+  if (action === 'translate' && parameters.kind === 'translate') {
+    return {
+      mode: 'target',
+      appLanguage,
+      targetLanguage: parameters.targetLanguage,
+    }
+  }
+  if (action === 'explain' || action === 'summarize' || action === 'ask') {
+    return { mode: 'app', appLanguage }
+  }
+  return { mode: 'source', appLanguage }
+}
+
 export class AssistantActionService {
   private active: ActiveActionSurface | null = null
   private operation: ActiveOperation | null = null
+  private prepared: PreparedAction | null = null
+  private resultSession: ResultSession | null = null
   private readonly disposeNavigation: () => void
 
   constructor(
@@ -52,6 +133,7 @@ export class AssistantActionService {
   }
 
   showMenu(inspection: ContextInspection, groups: ActionGroup[]): void {
+    this.clearSession()
     const settings = this.settings.getSnapshot()
     const selectedAction = groups[0]?.actions[0]
     if (!selectedAction) {
@@ -77,6 +159,7 @@ export class AssistantActionService {
   }
 
   showError(errorCode: string, anchor: PhysicalRect): void {
+    this.clearSession()
     this.present(
       {
         surfaceId: randomUUID(),
@@ -90,6 +173,7 @@ export class AssistantActionService {
   }
 
   dismissCurrent(): Promise<void> {
+    this.clearSession()
     return this.surfaces.dismissCurrent()
   }
 
@@ -105,173 +189,239 @@ export class AssistantActionService {
       return
     }
 
+    const menu = current.state
     const inspection = current.inspection
     const anchor = current.anchor
-    this.active = null
-    await current.lease.dismiss()
-
-    const operationId = randomUUID()
-    const loading = this.present(
-      {
-        surfaceId: randomUUID(),
-        kind: 'loading',
-        language: this.settings.getSnapshot().language,
-        operationId,
-        action: input.action,
-      },
-      anchor,
-      inspection,
-    )
+    await this.dismissForTransition(current)
+    const loading = this.presentLoading(input.action, anchor, inspection)
     if (!loading) {
       return
     }
-    const operation = {
-      operationId,
-      abortController: new AbortController(),
-    }
-    this.operation = operation
-    await this.captureActionContext(operation, loading, input.action, inspection)
-  }
+    const operation = this.startOperation(
+      loading.state.kind === 'loading' ? loading.state.operationId : randomUUID(),
+    )
 
-  dispose(): void {
-    this.disposeNavigation()
-    this.cancelOperation()
-    this.active = null
-  }
-
-  private present(
-    state: ActiveActionSurface['state'],
-    anchor: PhysicalRect,
-    inspection: ContextInspection | null,
-  ): ActiveActionSurface | null {
-    const lease = this.surfaces.acquire('action', state.surfaceId, () => {
-      if (this.active?.state.surfaceId === state.surfaceId) {
-        this.active = null
-        this.cancelOperation()
-      }
-    })
-    if (!lease) {
-      return null
-    }
-    const active = { lease, state, anchor, inspection }
-    this.active = active
-    void lease
-      .present(state, anchor, inspection ?? undefined)
-      .then((presented) => {
-        if (!presented && this.active === active) {
-          this.active = null
-          this.cancelOperation()
-        }
-      })
-      .catch((error) => {
-        console.error('Could not present the assistant action surface.', error)
-        if (this.active === active) {
-          this.active = null
-          this.cancelOperation()
-        }
-      })
-    return active
-  }
-
-  private handleNavigation(requested: SurfaceNavigationRequested): void {
-    const current = this.active
-    if (
-      !current ||
-      current.state.surfaceId !== requested.surfaceId ||
-      current.state.kind !== 'menu'
-    ) {
-      return
-    }
-
-    const actions = current.state.groups.flatMap((group) => group.actions)
-    if (actions.length === 0) {
-      return
-    }
-    if (requested.command === 'activate') {
-      void this.runAction({
-        surfaceId: requested.surfaceId,
-        action: current.state.selectedAction,
-      }).catch((error) => {
-        console.error('Could not run the selected assistant action.', error)
-      })
-      return
-    }
-    if (requested.command === 'action') {
-      if (!actions.includes(requested.action)) {
-        return
-      }
-      void this.runAction({
-        surfaceId: requested.surfaceId,
-        action: requested.action,
-      }).catch((error) => {
-        console.error('Could not run the requested assistant action.', error)
-      })
-      return
-    }
-
-    const currentIndex = Math.max(0, actions.indexOf(current.state.selectedAction))
-    const nextIndex = (() => {
-      switch (requested.command) {
-        case 'previous':
-          return (currentIndex - 1 + actions.length) % actions.length
-        case 'next':
-          return (currentIndex + 1) % actions.length
-        case 'first':
-          return 0
-        case 'last':
-          return actions.length - 1
-      }
-    })()
-    const selectedAction = actions[nextIndex]
-    if (!selectedAction || selectedAction === current.state.selectedAction) {
-      return
-    }
-
-    const state = { ...current.state, selectedAction }
-    current.state = state
-    current.lease.update(state)
-  }
-
-  private async captureActionContext(
-    operation: ActiveOperation,
-    loading: ActiveActionSurface,
-    action: AssistantAction,
-    inspection: ContextInspection,
-  ): Promise<void> {
+    let capture: RichContextCapture | null = null
     let errorCode: string | null = null
-    let actionContent: ActionContentCapture | null = null
     try {
-      const result = await captureActionContent(this.context, action, inspection)
+      const result = await this.context.captureRich(inspection.activationId)
       if (result.ok) {
-        actionContent = result.capture
+        capture = result.capture
       } else {
-        console.error(`[action context capture] ${result.error.code}: ${result.error.debugMessage}`)
+        console.error(`[rich context capture] ${result.error.code}: ${result.error.debugMessage}`)
         errorCode = result.error.code
       }
     } catch (error) {
-      console.error('Could not capture the current context for the assistant action.', error)
+      console.error('Could not capture rich assistant context.', error)
       errorCode = 'automationFailed'
     }
 
     if (!this.isCurrent(operation, loading)) {
+      this.releaseCapture(capture)
       return
     }
     if (
-      !actionContent ||
-      !isSameContextTarget(inspection, actionContent.target) ||
-      !hasRequiredActionContent(action, inspection, actionContent)
+      !capture ||
+      !isSameContextTarget(inspection, capture.target) ||
+      !hasRequiredActionContent(input.action, inspection, capture)
     ) {
+      this.releaseCapture(capture)
       await this.finishWithError(loading, errorCode ?? 'contextChanged')
       return
     }
 
+    this.operation = null
+    const behavior = resultBehavior(input.action, capture)
+    const truncated =
+      behavior === 'replaceSelection' ? capture.selection.truncated : capture.input.truncated
+    const hasSingleWritableSelection =
+      behavior !== 'replaceSelection' || capture.selection.ranges.length === 1
+    this.prepared = {
+      action: input.action,
+      capture,
+      anchor,
+      inspection,
+      menu,
+      parameters: initialParameters(input.action),
+      original: originalText(capture),
+      behavior,
+      canApply:
+        behavior !== 'preview' &&
+        Boolean(capture.contextToken) &&
+        !truncated &&
+        hasSingleWritableSelection,
+    }
+
+    if (needsParameters(input.action)) {
+      await this.dismissForTransition(loading)
+      this.present(
+        {
+          surfaceId: randomUUID(),
+          kind: 'parameters',
+          language: loading.state.language,
+          action: input.action,
+          parameterKind: parameterKindByAction[input.action],
+        },
+        anchor,
+        inspection,
+      )
+      return
+    }
+
+    await this.executePrepared(loading)
+  }
+
+  async submitParameters(input: SurfaceParametersInput): Promise<void> {
+    const current = this.active
+    const prepared = this.prepared
+    if (
+      !current ||
+      current.state.kind !== 'parameters' ||
+      current.state.surfaceId !== input.surfaceId ||
+      !prepared ||
+      prepared.action !== current.state.action ||
+      !this.parametersMatch(prepared.action, input.parameters)
+    ) {
+      return
+    }
+    prepared.parameters = input.parameters
+    await this.dismissForTransition(current)
+    if (prepared.capture.contextToken) {
+      try {
+        const restored = await this.context.restoreContext(prepared.capture.contextToken)
+        if (!restored.ok) {
+          console.error(`Could not restore captured context: ${restored.error.debugMessage}`)
+        }
+      } catch (error) {
+        console.error('Could not restore captured context.', error)
+      }
+    }
+    const loading = this.presentLoading(prepared.action, prepared.anchor, prepared.inspection)
+    if (loading) {
+      await this.executePrepared(loading)
+    }
+  }
+
+  async back(input: { surfaceId: string }): Promise<void> {
+    const current = this.active
+    const prepared = this.prepared
+    if (
+      !current ||
+      current.state.kind !== 'parameters' ||
+      current.state.surfaceId !== input.surfaceId ||
+      !prepared
+    ) {
+      return
+    }
+
+    await this.dismissForTransition(current)
+    const token = prepared.capture.contextToken
+    if (token) {
+      try {
+        const restored = await this.context.restoreContext(token)
+        if (!restored.ok) {
+          console.error(`Could not restore captured context: ${restored.error.debugMessage}`)
+        }
+      } catch (error) {
+        console.error('Could not restore captured context.', error)
+      }
+      try {
+        await this.context.releaseContext(token)
+      } catch (error) {
+        console.error('Could not release assistant context.', error)
+      }
+    }
+    this.prepared = null
+    this.resultSession = null
+    this.present(
+      { ...prepared.menu, surfaceId: randomUUID() },
+      prepared.anchor,
+      prepared.inspection,
+    )
+  }
+
+  async handleResult(input: SurfaceResultCommandInput): Promise<void> {
+    const current = this.active
+    const session = this.resultSession
+    if (
+      !current ||
+      current.state.kind !== 'result' ||
+      current.state.surfaceId !== input.surfaceId ||
+      !session
+    ) {
+      return
+    }
+    switch (input.command) {
+      case 'copy':
+        clipboard.writeText(session.result)
+        return
+      case 'copyAndClose':
+        clipboard.writeText(session.result)
+        await this.dismissFinal(current)
+        return
+      case 'reject':
+        await this.dismissFinal(current)
+        return
+      case 'retry': {
+        await this.dismissForTransition(current)
+        const loading = this.presentLoading(
+          session.prepared.action,
+          session.prepared.anchor,
+          session.prepared.inspection,
+        )
+        if (loading) {
+          await this.executePrepared(loading)
+        }
+        return
+      }
+      case 'accept':
+        if (session.prepared.behavior === 'preview') {
+          clipboard.writeText(session.result)
+          await this.dismissFinal(current)
+          return
+        }
+        if (!session.prepared.canApply || !session.prepared.capture.contextToken) {
+          return
+        }
+        await this.applyResult(current, session)
+    }
+  }
+
+  dispose(): void {
+    this.disposeNavigation()
+    this.clearSession()
+    this.active = null
+  }
+
+  private parametersMatch(action: AssistantAction, parameters: AssistantActionParameters): boolean {
+    if (action === 'translate') {
+      return parameters.kind === 'translate' && parameters.targetLanguage.trim().length > 0
+    }
+    if (action === 'ask') {
+      return parameters.kind === 'ask' && parameters.question.trim().length > 0
+    }
+    if (action === 'draft') {
+      return parameters.kind === 'draft' && parameters.instruction.trim().length > 0
+    }
+    return parameters.kind === 'none'
+  }
+
+  private async executePrepared(loading: ActiveActionSurface): Promise<void> {
+    const prepared = this.prepared
+    if (!prepared || loading.state.kind !== 'loading') {
+      return
+    }
+    const operation = this.startOperation(loading.state.operationId)
     let result: string
     try {
+      const snapshot = this.settings.getSnapshot()
       result = await this.executor.execute(
         {
-          action,
-          content: actionContent,
-          language: loading.state.language,
+          action: prepared.action,
+          parameters: prepared.parameters,
+          context: projectAssistantContext(prepared.capture),
+          profile: snapshot.profile,
+          language: languagePolicy(prepared.action, prepared.parameters, snapshot.language),
         },
         operation.abortController.signal,
       )
@@ -288,49 +438,256 @@ export class AssistantActionService {
       return
     }
     this.operation = null
-    this.active = null
-    await loading.lease.dismiss()
-    if (this.active) {
+    await this.dismissForTransition(loading)
+    this.resultSession = { prepared, result }
+    this.presentResult(prepared, result, null)
+  }
+
+  private async applyResult(current: ActiveActionSurface, session: ResultSession): Promise<void> {
+    const token = session.prepared.capture.contextToken
+    if (!token) {
       return
     }
-    this.present(
+    const applying = {
+      surfaceId: current.state.surfaceId,
+      kind: 'applying' as const,
+      language: current.state.language,
+      action: session.prepared.action,
+    }
+    current.state = applying
+    current.lease.update(applying)
+    let result
+    try {
+      result = await this.context.applyTextEdit(
+        token,
+        session.prepared.behavior as 'replaceSelection' | 'replaceInput' | 'insertAtCaret',
+        session.result,
+      )
+    } catch (error) {
+      console.error('Could not apply the assistant result.', error)
+      result = {
+        ok: false as const,
+        error: { code: 'textEditFailed', debugMessage: String(error) },
+      }
+    }
+    if (this.active !== current) {
+      return
+    }
+    if (result.ok) {
+      await this.dismissFinal(current)
+      return
+    }
+    console.error(`Could not apply assistant result: ${result.error.debugMessage}`)
+    this.presentResult(session.prepared, session.result, result.error.code, current)
+  }
+
+  private presentResult(
+    prepared: PreparedAction,
+    result: string,
+    errorCode: string | null,
+    existing?: ActiveActionSurface,
+  ): void {
+    const state: ResultSurfaceViewState = {
+      surfaceId: existing?.state.surfaceId ?? randomUUID(),
+      kind: 'result',
+      language: this.settings.getSnapshot().language,
+      action: prepared.action,
+      result,
+      original: prepared.original,
+      behavior: prepared.behavior,
+      canApply: prepared.canApply,
+      errorCode,
+    }
+    if (existing) {
+      existing.state = state
+      existing.lease.update(state)
+      return
+    }
+    this.present(state, prepared.anchor, prepared.inspection)
+  }
+
+  private presentLoading(
+    action: AssistantAction,
+    anchor: PhysicalRect,
+    inspection: ContextInspection,
+  ): ActiveActionSurface | null {
+    const operationId = randomUUID()
+    return this.present(
       {
         surfaceId: randomUUID(),
-        kind: 'result',
-        language: loading.state.language,
+        kind: 'loading',
+        language: this.settings.getSnapshot().language,
+        operationId,
         action,
-        result,
       },
-      loading.anchor,
+      anchor,
       inspection,
+    )
+  }
+
+  private present(
+    state: ActiveActionSurface['state'],
+    anchor: PhysicalRect,
+    inspection: ContextInspection | null,
+  ): ActiveActionSurface | null {
+    const lease = this.surfaces.acquire('action', state.surfaceId, () => {
+      if (this.active?.state.surfaceId === state.surfaceId) {
+        this.active = null
+        this.clearSession()
+      }
+    })
+    if (!lease) {
+      this.clearSession()
+      return null
+    }
+    const active = { lease, state, anchor, inspection }
+    this.active = active
+    void lease
+      .present(state, anchor, inspection ?? undefined)
+      .then((presented) => {
+        if (!presented && this.active === active) {
+          this.active = null
+          this.clearSession()
+        }
+      })
+      .catch((error) => {
+        console.error('Could not present the assistant action surface.', error)
+        if (this.active === active) {
+          this.active = null
+          this.clearSession()
+        }
+      })
+    return active
+  }
+
+  private async dismissForTransition(surface: ActiveActionSurface): Promise<void> {
+    if (this.active === surface) {
+      this.active = null
+    }
+    await surface.lease.dismiss()
+  }
+
+  private async dismissFinal(surface: ActiveActionSurface): Promise<void> {
+    if (this.active === surface) {
+      this.active = null
+    }
+    await surface.lease.dismiss()
+    this.clearSession()
+  }
+
+  private startOperation(operationId: string): ActiveOperation {
+    this.cancelOperation()
+    const operation = { operationId, abortController: new AbortController() }
+    this.operation = operation
+    return operation
+  }
+
+  private isCurrent(operation: ActiveOperation, surface: ActiveActionSurface): boolean {
+    return (
+      this.operation === operation &&
+      this.active === surface &&
+      surface.state.kind === 'loading' &&
+      surface.state.operationId === operation.operationId
     )
   }
 
   private async finishWithError(loading: ActiveActionSurface, errorCode: string): Promise<void> {
     this.operation = null
-    if (this.active === loading) {
-      this.active = null
-    }
-    await loading.lease.dismiss()
-    if (!this.active) {
-      this.showError(errorCode, loading.anchor)
-    }
-  }
-
-  private isCurrent(operation: ActiveOperation, loading: ActiveActionSurface): boolean {
-    return (
-      this.operation === operation &&
-      this.active === loading &&
-      loading.state.kind === 'loading' &&
-      loading.state.operationId === operation.operationId
+    await this.dismissForTransition(loading)
+    this.clearSession()
+    this.present(
+      {
+        surfaceId: randomUUID(),
+        kind: 'error',
+        language: this.settings.getSnapshot().language,
+        errorCode,
+      },
+      loading.anchor,
+      null,
     )
   }
 
-  private cancelOperation(): void {
-    if (!this.operation) {
+  private handleNavigation(requested: SurfaceNavigationRequested): void {
+    const current = this.active
+    if (!current || current.state.surfaceId !== requested.surfaceId) {
       return
     }
-    this.operation.abortController.abort(new Error('The assistant action was cancelled.'))
-    this.operation = null
+    if (current.state.kind === 'result') {
+      if (requested.command === 'next' || requested.command === 'activate') {
+        void this.handleResult({
+          surfaceId: requested.surfaceId,
+          command:
+            current.state.behavior === 'preview' || !current.state.canApply
+              ? 'copyAndClose'
+              : 'accept',
+        })
+      }
+      return
+    }
+    if (current.state.kind !== 'menu') {
+      return
+    }
+
+    const actions = current.state.groups.flatMap((group) => group.actions)
+    if (requested.command === 'activate') {
+      void this.runAction({
+        surfaceId: requested.surfaceId,
+        action: current.state.selectedAction,
+      })
+      return
+    }
+    if (requested.command === 'action') {
+      if (actions.includes(requested.action)) {
+        void this.runAction({ surfaceId: requested.surfaceId, action: requested.action })
+      }
+      return
+    }
+    const currentIndex = Math.max(0, actions.indexOf(current.state.selectedAction))
+    const nextIndex = (() => {
+      switch (requested.command) {
+        case 'previous':
+          return (currentIndex - 1 + actions.length) % actions.length
+        case 'next':
+          return (currentIndex + 1) % actions.length
+        case 'first':
+          return 0
+        case 'last':
+          return actions.length - 1
+      }
+    })()
+    const selectedAction = actions[nextIndex]
+    if (selectedAction && selectedAction !== current.state.selectedAction) {
+      const state = { ...current.state, selectedAction }
+      current.state = state
+      current.lease.update(state)
+    }
+  }
+
+  private cancelOperation(): void {
+    if (this.operation) {
+      this.operation.abortController.abort(new Error('The assistant action was cancelled.'))
+      this.operation = null
+    }
+  }
+
+  private clearSession(): void {
+    this.cancelOperation()
+    const token = this.prepared?.capture.contextToken
+    this.prepared = null
+    this.resultSession = null
+    if (token) {
+      void this.context.releaseContext(token).catch((error) => {
+        console.error('Could not release assistant context.', error)
+      })
+    }
+  }
+
+  private releaseCapture(capture: RichContextCapture | null): void {
+    const token = capture?.contextToken
+    if (token) {
+      void this.context.releaseContext(token).catch((error) => {
+        console.error('Could not release assistant context.', error)
+      })
+    }
   }
 }

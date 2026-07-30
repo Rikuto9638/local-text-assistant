@@ -134,6 +134,10 @@ internal static class SelectionReader
       TextPatternRange range,
       int limit)
   {
+    if (limit <= 0)
+    {
+      return (string.Empty, false);
+    }
     try
     {
       var context = range.Clone();
@@ -159,6 +163,10 @@ internal static class SelectionReader
       TextPatternRange range,
       int limit)
   {
+    if (limit <= 0)
+    {
+      return (string.Empty, false);
+    }
     try
     {
       var context = range.Clone();

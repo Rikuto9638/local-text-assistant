@@ -9,6 +9,8 @@ internal static class MetadataReader
 {
   private static readonly AutomationPattern? TextEditPattern =
       AutomationPattern.LookupById(10032);
+  private static readonly AutomationProperty? AriaRoleProperty =
+      AutomationProperty.LookupById(30101);
 
   internal static WindowSnapshot ReadWindow(nint window)
   {
@@ -85,14 +87,37 @@ internal static class MetadataReader
         Read(() => element.Current.Name, string.Empty),
         Read(() => element.Current.AutomationId, string.Empty),
         Read(() => element.Current.ControlType.ProgrammaticName, string.Empty),
+        Read(() => element.Current.LocalizedControlType, string.Empty),
         Read(() => element.Current.ClassName, string.Empty),
-        Read(() => element.Current.FrameworkId, string.Empty),
+        Read(() => element.Current.HelpText, string.Empty),
+        Read(
+            () => AriaRoleProperty is null
+                ? string.Empty
+                : element.GetCurrentPropertyValue(AriaRoleProperty) as string ?? string.Empty,
+            string.Empty),
         Read(() => string.Join(".", element.GetRuntimeId()), null),
         Read(() => ToPhysicalRect(element.Current.BoundingRectangle), null),
-        Read(() => element.Current.IsEnabled, false),
-        Read(() => element.Current.IsKeyboardFocusable, false),
         isEditable,
-        isReadOnly);
+        isReadOnly,
+        ReadLabelledBy(element));
+  }
+
+  internal static AccessibilityElementReference? ReadLabelledBy(AutomationElement element)
+  {
+    try
+    {
+      var label = element.Current.LabeledBy;
+      return label is null
+          ? null
+          : new AccessibilityElementReference(
+              label.Current.Name,
+              label.Current.ControlType.ProgrammaticName,
+              label.Current.LocalizedControlType);
+    }
+    catch
+    {
+      return null;
+    }
   }
 
   internal static ContextTargetSnapshot ToTarget(

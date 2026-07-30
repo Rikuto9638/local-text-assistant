@@ -8,6 +8,18 @@ internal sealed class ContextCaptureRpcTarget(
     ContextCaptureReader reader,
     EditableContextRegistry editableContexts)
 {
+  [JsonRpcMethod("context.configure", UseSingleObjectParameterDeserialization = true)]
+  public ContextConfigureResult Configure(ContextConfigureRequest request)
+  {
+    if (request.ContextCapture is null)
+    {
+      throw new ArgumentException("Context capture options are required.");
+    }
+    coordinator.Configure(request.ContextCapture);
+    editableContexts.Invalidate();
+    return new ContextConfigureResult(true);
+  }
+
   [JsonRpcMethod("context.inspect", UseSingleObjectParameterDeserialization = true)]
   public async Task<ContextInspectionResult> InspectAsync(ContextRequest request)
   {
@@ -64,5 +76,20 @@ internal sealed class ContextCaptureRpcTarget(
     }
     editableContexts.Add(result.Value);
     return new EditableContextCaptureResult(true, result.Value, null);
+  }
+
+  [JsonRpcMethod("context.captureRich", UseSingleObjectParameterDeserialization = true)]
+  public async Task<RichContextCaptureResult> CaptureRichAsync(ContextRequest request)
+  {
+    var result = await coordinator
+        .CaptureAsync(request, captureRequest => reader.ReadRich(captureRequest))
+        .ConfigureAwait(false);
+    if (result.Value is null)
+    {
+      return new RichContextCaptureResult(false, null, result.Error);
+    }
+    var capture = result.Value;
+    editableContexts.Add(capture);
+    return new RichContextCaptureResult(true, capture, null);
   }
 }

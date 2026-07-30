@@ -80,6 +80,10 @@ const rendererApi: RendererApi = {
       subscribe<SurfaceViewState | null>(ipcChannels.surface.stateChanged, listener),
     rendered: (input) => ipcRenderer.invoke(ipcChannels.surface.rendered, input),
     runAction: (input) => ipcRenderer.invoke(ipcChannels.surface.runAction, input),
+    submitActionParameters: (input) =>
+      ipcRenderer.invoke(ipcChannels.surface.submitActionParameters, input),
+    handleResult: (input) => ipcRenderer.invoke(ipcChannels.surface.handleResult, input),
+    back: (input) => ipcRenderer.invoke(ipcChannels.surface.back, input),
     dismiss: (input) => ipcRenderer.invoke(ipcChannels.surface.dismiss, input),
   },
 }

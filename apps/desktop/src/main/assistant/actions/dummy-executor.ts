@@ -1,4 +1,5 @@
 import type { AssistantActionExecution, AssistantActionExecutor } from './executor'
+import { formatModelRequestPreview } from '../context/request-preview'
 
 const executionDelayMs = 1000
 
@@ -24,22 +25,8 @@ function waitForExecution(signal: AbortSignal): Promise<void> {
 }
 
 export class DummyAssistantActionExecutor implements AssistantActionExecutor {
-  async execute(
-    { action, content, language }: AssistantActionExecution,
-    signal: AbortSignal,
-  ): Promise<string> {
+  async execute(execution: AssistantActionExecution, signal: AbortSignal): Promise<string> {
     await waitForExecution(signal)
-
-    if (action === 'draft') {
-      return language === 'ja'
-        ? 'これは下書きのダミーテキストです。ここに新しい文章が生成されます。'
-        : 'This is dummy draft text. Newly generated writing will appear here.'
-    }
-
-    if (content.kind === 'selection') {
-      return content.selection.selectedText
-    }
-
-    return content.kind === 'input' ? content.input.text : ''
+    return formatModelRequestPreview(execution)
   }
 }

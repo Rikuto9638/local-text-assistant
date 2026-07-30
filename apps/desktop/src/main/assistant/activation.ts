@@ -60,7 +60,13 @@ function createActionGroups(
       actions:
         inspection.input.contentStatus === 'empty'
           ? ['draft']
-          : ['polish', 'translate', 'expand', 'shorten', 'continue'],
+          : [
+              'polish',
+              'translate',
+              'expand',
+              'shorten',
+              ...(inspection.input.caretPosition === 'end' ? (['continue'] as const) : []),
+            ],
     })
   }
   return groups

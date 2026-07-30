@@ -261,6 +261,497 @@ internal sealed class ContextCaptureReader
             isPassword));
   }
 
+  internal RichContextCapture ReadRich(
+      CaptureRequestContext request,
+      bool includeModelContext = true)
+  {
+    var session = StartSession(request);
+    var provider =
+        TextProviderResolver.ResolveFocused(
+            session.FocusedElement,
+            request.ActiveContext.ForegroundWindow) ??
+        session.TextProvider;
+    var isPassword = ReadIsPassword(session.FocusedElement);
+    var selection = SelectionReader.Read(
+        provider?.Pattern,
+        request.Options.SelectedTextLimit,
+        !isPassword);
+    var window = MetadataReader.ReadWindow(request.ActiveContext.ForegroundWindow);
+    var focusedControl = MetadataReader.ReadFocusedControl(
+        session.FocusedElement,
+        provider?.Element);
+    var input = isPassword
+        ? new InputTextReadResult(false, string.Empty, false)
+        : InputReader.ReadInputText(
+            session.FocusedElement,
+            request.Options.InputTextLimit);
+    var surrounding = ReadRichSurroundingText(
+        selection.RawRanges,
+        request.Options.SurroundingTextLimit,
+        isPassword);
+    var document = isPassword
+        ? new RichDocumentContent(
+            "unavailable",
+            string.Empty,
+            0,
+            false,
+            "unavailable",
+            string.Empty,
+            0,
+            false)
+        : ReadDocument(
+            provider?.Pattern,
+            selection.RawRanges,
+            request.Options.DocumentTextLimit);
+    var ancestors = ReadAncestors(
+        session.FocusedElement,
+        request.Options.AccessibilityTreeDepthLimit);
+    var accessibilityTree = includeModelContext
+        ? AccessibilityTreeReader.Read(
+            request.ActiveContext.ForegroundWindow,
+            session.FocusedElement,
+            request.Options)
+        : new RichAccessibilityTree("disabled", [], 0, 0, false);
+    var caretRect = InputReader.ReadCaretRect(provider, selection.RawRanges) ??
+        request.ActiveContext.CaretRect;
+    var caretPosition = "unknown";
+    if (!isPassword &&
+        request.Options.SurroundingTextLimit > 0 &&
+        selection.State.Status == "empty" &&
+        selection.RawRanges.Length == 1)
+    {
+      if (ProseMirrorTextControl.TryReadScopedContext(
+          session.FocusedElement,
+          selection.RawRanges[0],
+          request.Options.SurroundingTextLimit,
+          out var proseMirrorContext))
+      {
+        surrounding = new RichSurroundingTextContent(
+            "available",
+            proseMirrorContext.Before,
+            proseMirrorContext.Before.Length,
+            proseMirrorContext.After,
+            proseMirrorContext.After.Length,
+            proseMirrorContext.BeforeTruncated,
+            proseMirrorContext.AfterTruncated);
+        caretPosition = proseMirrorContext.CaretPosition;
+      }
+      else if (TryScopeValueContext(
+          session.FocusedElement,
+          surrounding.Before,
+          surrounding.After,
+          request.Options.SurroundingTextLimit,
+          out var scopedContext))
+      {
+        surrounding = new RichSurroundingTextContent(
+            "available",
+            scopedContext.Before,
+            scopedContext.Before.Length,
+            scopedContext.After,
+            scopedContext.After.Length,
+            scopedContext.BeforeTruncated,
+            scopedContext.AfterTruncated);
+        caretPosition = scopedContext.CaretPosition;
+      }
+      else
+      {
+        caretPosition = ReadCaretPosition(
+            provider?.Pattern,
+            selection.RawRanges[0],
+            surrounding.Before,
+            surrounding.After,
+            surrounding.BeforeTruncated,
+            surrounding.AfterTruncated);
+      }
+    }
+    else if (!isPassword &&
+             request.Options.SurroundingTextLimit > 0 &&
+             TryReadValueContext(
+                 session.FocusedElement,
+                 request.ActiveContext.FocusWindow,
+                 request.Options.SurroundingTextLimit,
+                 out var valueContext))
+    {
+      surrounding = new RichSurroundingTextContent(
+          "available",
+          valueContext.Before,
+          valueContext.Before.Length,
+          valueContext.After,
+          valueContext.After.Length,
+          valueContext.BeforeTruncated,
+          valueContext.AfterTruncated);
+      caretPosition = valueContext.CaretPosition;
+    }
+    var inputMode = ReadInputMode(
+        session.FocusedElement,
+        provider,
+        request.ActiveContext.FocusWindow);
+
+    EnsureForegroundUnchanged(request);
+    var capturedAt = DateTimeOffset.UtcNow.ToString("O");
+    return new RichContextCapture(
+        isPassword ? null : Guid.NewGuid().ToString("D"),
+        Guid.NewGuid().ToString("D"),
+        request.ActivationId,
+        capturedAt,
+        request.ActiveContext.Cursor,
+        window,
+        focusedControl,
+        MetadataReader.ToTarget(window, focusedControl),
+        new RichSelectionContent(
+            isPassword ? "unavailable" : selection.State.Status,
+            !isPassword && selection.State.HasMeaningfulText,
+            isPassword ? [] : selection.State.Ranges,
+            isPassword ? string.Empty : selection.State.SelectedText,
+            isPassword ? 0 : selection.State.SelectedText.Length,
+            !isPassword && selection.State.SelectedTextTruncated),
+        new RichInputContent(
+            isPassword ? "unavailable" : input.Found ? "available" : "unavailable",
+            isPassword ? string.Empty : input.Text,
+            isPassword ? 0 : input.Text.Length,
+            input.Truncated),
+        surrounding,
+        document,
+        ancestors,
+        accessibilityTree,
+        new EditableInputContext(
+            surrounding.Before,
+            surrounding.After,
+            surrounding.BeforeTruncated,
+            surrounding.AfterTruncated,
+            inputMode,
+            caretPosition,
+            caretRect),
+        new EditableControlContext(
+            focusedControl.IsEditable,
+            focusedControl.IsReadOnly,
+            isPassword),
+        request.ActiveContext.Display);
+  }
+
+  internal bool ApplyTextEdit(
+      CaptureRequestContext request,
+      RichContextCapture expected,
+      string operation,
+      string text)
+  {
+    var current = ReadRich(request, false);
+    if (!MatchesTarget(expected.Target, current.Target))
+    {
+      throw new CaptureException("contextChanged", "The target control changed.");
+    }
+    if (!current.Control.IsEditable ||
+        current.Control.IsReadOnly == true ||
+        current.Control.IsPassword)
+    {
+      throw new CaptureException("editUnsupported", "The target control is not editable.");
+    }
+
+    var session = StartSession(request);
+    var provider =
+        TextProviderResolver.ResolveFocused(
+            session.FocusedElement,
+            request.ActiveContext.ForegroundWindow) ??
+        session.TextProvider;
+    session.FocusedElement.SetFocus();
+
+    switch (operation)
+    {
+      case "replaceSelection":
+        if (expected.Selection.Status != "present" ||
+            expected.Selection.Ranges.Length != 1 ||
+            expected.Selection.Truncated ||
+            current.Selection.Status != "present" ||
+            current.Selection.Truncated ||
+            current.Selection.Text != expected.Selection.Text ||
+            provider is null)
+        {
+          throw new CaptureException("contextChanged", "The selected text changed.");
+        }
+        var selectedRanges = provider.Pattern.GetSelection() ?? [];
+        if (selectedRanges.Length != 1)
+        {
+          throw new CaptureException(
+              "contextChanged",
+              "A single writable selection is no longer available.");
+        }
+        selectedRanges[0].Select();
+        return SendUnicodeText(text);
+
+      case "replaceInput":
+        if (expected.Input.Status != "available" ||
+            expected.Input.Truncated ||
+            current.Input.Status != "available" ||
+            current.Input.Truncated ||
+            current.Input.Text != expected.Input.Text)
+        {
+          throw new CaptureException("contextChanged", "The input text changed.");
+        }
+        if (TrySetValue(session.FocusedElement, text))
+        {
+          return true;
+        }
+        if (provider is null)
+        {
+          throw new CaptureException(
+              "editUnsupported",
+              "The control does not expose a writable text range.");
+        }
+        provider.Pattern.DocumentRange.Select();
+        return SendUnicodeText(text);
+
+      case "insertAtCaret":
+        if (expected.Input.Status != current.Input.Status ||
+            expected.Input.Text != current.Input.Text ||
+            current.Caret.CaretPosition != "end" ||
+            provider is null)
+        {
+          throw new CaptureException("contextChanged", "The insertion point changed.");
+        }
+        var caret = provider.Pattern.DocumentRange.Clone();
+        caret.MoveEndpointByRange(
+            TextPatternRangeEndpoint.Start,
+            provider.Pattern.DocumentRange,
+            TextPatternRangeEndpoint.End);
+        caret.Select();
+        return SendUnicodeText(text);
+
+      default:
+        throw new CaptureException("editUnsupported", "The text edit operation is unsupported.");
+    }
+  }
+
+  private static bool MatchesTarget(
+      ContextTargetSnapshot expected,
+      ContextTargetSnapshot current)
+  {
+    if (expected.Window != current.Window)
+    {
+      return false;
+    }
+    if (expected.FocusedControl.RuntimeId is not null &&
+        current.FocusedControl.RuntimeId is not null)
+    {
+      return expected.FocusedControl.RuntimeId == current.FocusedControl.RuntimeId;
+    }
+    return expected.FocusedControl.AutomationId == current.FocusedControl.AutomationId &&
+           expected.FocusedControl.ControlType == current.FocusedControl.ControlType &&
+           expected.FocusedControl.ClassName == current.FocusedControl.ClassName;
+  }
+
+  private static bool TrySetValue(AutomationElement element, string text)
+  {
+    var current = element;
+    while (current is not null)
+    {
+      try
+      {
+        if (current.TryGetCurrentPattern(ValuePattern.Pattern, out var value) &&
+            value is ValuePattern valuePattern &&
+            !valuePattern.Current.IsReadOnly)
+        {
+          valuePattern.SetValue(text);
+          return true;
+        }
+        current = TreeWalker.ControlViewWalker.GetParent(current);
+      }
+      catch
+      {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  private static bool SendUnicodeText(string text)
+  {
+    var inputs = new NativeMethods.Input[text.Length * 2];
+    for (var index = 0; index < text.Length; index++)
+    {
+      inputs[index * 2] = CreateUnicodeInput(text[index], false);
+      inputs[index * 2 + 1] = CreateUnicodeInput(text[index], true);
+    }
+    return NativeMethods.SendInput(
+        checked((uint)inputs.Length),
+        inputs,
+        System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.Input>()) == inputs.Length;
+  }
+
+  private static NativeMethods.Input CreateUnicodeInput(char character, bool keyUp)
+  {
+    return new NativeMethods.Input
+    {
+      Type = NativeMethods.InputKeyboard,
+      Data = new NativeMethods.InputUnion
+      {
+        Keyboard = new NativeMethods.KeyboardInput
+        {
+          ScanCode = character,
+          Flags = NativeMethods.KeyeventfUnicode |
+              (keyUp ? NativeMethods.KeyeventfKeyup : 0),
+        },
+      },
+    };
+  }
+
+  private static RichDocumentContent ReadDocument(
+      TextPattern? pattern,
+      TextPatternRange[] ranges,
+      int limit)
+  {
+    if (limit <= 0)
+    {
+      return new RichDocumentContent(
+          "disabled",
+          string.Empty,
+          0,
+          false,
+          "disabled",
+          string.Empty,
+          0,
+          false);
+    }
+    if (pattern is null)
+    {
+      return new RichDocumentContent(
+          "unavailable",
+          string.Empty,
+          0,
+          false,
+          "unavailable",
+          string.Empty,
+          0,
+          false);
+    }
+    try
+    {
+      var text = SelectionReader.ReadText(pattern.DocumentRange, limit, out var truncated);
+      var paragraph = string.Empty;
+      var paragraphTruncated = false;
+      var paragraphStatus = "unavailable";
+      var anchor = ranges.FirstOrDefault();
+      if (anchor is not null)
+      {
+        try
+        {
+          var paragraphRange = anchor.Clone();
+          paragraphRange.ExpandToEnclosingUnit(TextUnit.Paragraph);
+          paragraph = SelectionReader.ReadText(
+              paragraphRange,
+              limit,
+              out paragraphTruncated);
+          paragraphStatus = "available";
+        }
+        catch
+        {
+          paragraph = string.Empty;
+          paragraphTruncated = false;
+        }
+      }
+      return new RichDocumentContent(
+          "available",
+          text,
+          text.Length,
+          truncated,
+          paragraphStatus,
+          paragraph,
+          paragraph.Length,
+          paragraphTruncated);
+    }
+    catch
+    {
+      return new RichDocumentContent(
+          "unavailable",
+          string.Empty,
+          0,
+          false,
+          "unavailable",
+          string.Empty,
+          0,
+          false);
+    }
+  }
+
+  private static RichSurroundingTextContent ReadRichSurroundingText(
+      TextPatternRange[] ranges,
+      int limit,
+      bool isPassword)
+  {
+    if (limit == 0)
+    {
+      return new RichSurroundingTextContent(
+          "disabled",
+          string.Empty,
+          0,
+          string.Empty,
+          0,
+          false,
+          false);
+    }
+    if (isPassword || ranges.Length == 0)
+    {
+      return new RichSurroundingTextContent(
+          "unavailable",
+          string.Empty,
+          0,
+          string.Empty,
+          0,
+          false,
+          false);
+    }
+    var surrounding = InputReader.ReadSurroundingText(ranges, limit);
+    return new RichSurroundingTextContent(
+        "available",
+        surrounding.Before,
+        surrounding.Before.Length,
+        surrounding.After,
+        surrounding.After.Length,
+        surrounding.BeforeTruncated,
+        surrounding.AfterTruncated);
+  }
+
+  private static RichAccessibilityAncestors ReadAncestors(
+      AutomationElement focusedElement,
+      int limit)
+  {
+    if (limit <= 0)
+    {
+      return new RichAccessibilityAncestors("disabled", [], 0, false);
+    }
+    var ancestors = new List<AccessibilityAncestorSnapshot>(limit);
+    var current = focusedElement;
+    var unavailable = false;
+    while (ancestors.Count < limit)
+    {
+      try
+      {
+        current = TreeWalker.ControlViewWalker.GetParent(current);
+        if (current is null)
+        {
+          break;
+        }
+        var name = current.Current.Name;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+          continue;
+        }
+        ancestors.Add(new AccessibilityAncestorSnapshot(
+            name,
+            current.Current.ControlType.ProgrammaticName));
+      }
+      catch
+      {
+        unavailable = true;
+        break;
+      }
+    }
+    return new RichAccessibilityAncestors(
+        unavailable && ancestors.Count == 0 ? "unavailable" : "available",
+        ancestors.ToArray(),
+        ancestors.Count,
+        ancestors.Count == limit);
+  }
+
   private static CaptureSession StartSession(CaptureRequestContext request)
   {
     EnsureForegroundUnchanged(request, "before capture started");

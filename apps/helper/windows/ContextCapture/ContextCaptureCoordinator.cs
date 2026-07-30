@@ -24,15 +24,25 @@ internal sealed class ContextCaptureCoordinator
 
   internal void Configure(ContextCaptureOptions options)
   {
-    if (options.SelectedTextLimit <= 0 ||
-        options.InputTextLimit <= 0 ||
-        options.SurroundingTextLimit <= 0 ||
+    if (options.SelectedTextLimit is < 1 or > 262144 ||
+        options.InputTextLimit is < 1 or > 262144 ||
+        options.SurroundingTextLimit is < 0 or > 65536 ||
+        options.DocumentTextLimit is < 0 or > 262144 ||
+        options.AccessibilityTreeNodeLimit is < 0 or > 4096 ||
+        options.AccessibilityTreeDepthLimit is < 0 or > 64 ||
+        options.AccessibilityTreeTextLimit is < 0 or > 262144 ||
         options.SoftTimeoutMs <= 0 ||
         options.HardTimeoutMs <= options.SoftTimeoutMs)
     {
       throw new InvalidOperationException("Context capture limits and timeouts are invalid.");
     }
     _options = options;
+  }
+
+  internal ContextCaptureOptions GetOptions()
+  {
+    return _options ??
+        throw new InvalidOperationException("Context capture has not been configured.");
   }
 
   internal Task<CaptureResult<T>> CaptureAsync<T>(

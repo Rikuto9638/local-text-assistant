@@ -39,9 +39,19 @@ const rangeSchema = z.strictObject({
   textTruncated: z.boolean(),
 })
 
+const accessibilityElementReferenceSchema = z.strictObject({
+  name: z.string(),
+  controlType: z.string(),
+  localizedControlType: z.string(),
+})
+
 export const initializeResultSchema = z.strictObject({
   helperVersion: z.string().min(1),
   capabilities: z.array(z.string().min(1)),
+})
+
+export const contextConfigureResultSchema = z.strictObject({
+  configured: z.boolean(),
 })
 
 export const contextInspectionSchema = z.strictObject({
@@ -60,14 +70,15 @@ export const contextInspectionSchema = z.strictObject({
     name: z.string(),
     automationId: z.string(),
     controlType: z.string(),
+    localizedControlType: z.string(),
     className: z.string(),
-    frameworkId: z.string(),
+    helpText: z.string(),
+    ariaRole: z.string(),
     runtimeId: z.string().nullable(),
     bounds: nullableRectSchema,
-    isEnabled: z.boolean(),
-    isKeyboardFocusable: z.boolean(),
     isEditable: z.boolean(),
     isReadOnly: z.boolean().nullable(),
+    labelledBy: accessibilityElementReferenceSchema.nullable(),
   }),
   selection: z.strictObject({
     status: z.enum(['present', 'empty', 'unavailable']),
@@ -77,6 +88,7 @@ export const contextInspectionSchema = z.strictObject({
   input: z.strictObject({
     contentStatus: z.enum(['empty', 'nonEmpty', 'unknown']),
     caretRect: nullableRectSchema,
+    caretPosition: z.enum(['start', 'middle', 'end', 'unknown']),
   }),
   display: z.strictObject({
     monitorHandle: z.string().regex(/^0x[0-9A-F]+$/),
@@ -188,6 +200,140 @@ export const editableContextCaptureResultSchema = z.discriminatedUnion('ok', [
   z.strictObject({ ok: z.literal(false), error: captureErrorSchema }),
 ])
 
+type AccessibilityNodeWire = {
+  name: string
+  controlType: string
+  localizedControlType: string
+  itemType: string
+  itemStatus: string
+  helpText: string
+  fullDescription: string
+  ariaRole: string
+  positionInSet: number | null
+  sizeOfSet: number | null
+  level: number | null
+  isFocused: boolean
+  isEnabled: boolean
+  isOffscreen: boolean
+  isEditable: boolean
+  isReadOnly: boolean | null
+  toggleState: string | null
+  isSelected: boolean | null
+  expandCollapseState: string | null
+  labelledBy: z.infer<typeof accessibilityElementReferenceSchema> | null
+  value: {
+    status: 'available' | 'unavailable' | 'redacted'
+    text: string
+    actualLength: number
+    truncated: boolean
+  }
+  children: AccessibilityNodeWire[]
+  childrenTruncated: boolean
+}
+
+const accessibilityNodeSchema: z.ZodType<AccessibilityNodeWire> = z.lazy(() =>
+  z.strictObject({
+    name: z.string(),
+    controlType: z.string(),
+    localizedControlType: z.string(),
+    itemType: z.string(),
+    itemStatus: z.string(),
+    helpText: z.string(),
+    fullDescription: z.string(),
+    ariaRole: z.string(),
+    positionInSet: z.number().int().nullable(),
+    sizeOfSet: z.number().int().nullable(),
+    level: z.number().int().nullable(),
+    isFocused: z.boolean(),
+    isEnabled: z.boolean(),
+    isOffscreen: z.boolean(),
+    isEditable: z.boolean(),
+    isReadOnly: z.boolean().nullable(),
+    toggleState: z.string().nullable(),
+    isSelected: z.boolean().nullable(),
+    expandCollapseState: z.string().nullable(),
+    labelledBy: accessibilityElementReferenceSchema.nullable(),
+    value: z.strictObject({
+      status: z.enum(['available', 'unavailable', 'redacted']),
+      text: z.string(),
+      actualLength: z.number().int().nonnegative(),
+      truncated: z.boolean(),
+    }),
+    children: z.array(accessibilityNodeSchema),
+    childrenTruncated: z.boolean(),
+  }),
+)
+
+export const richContextCaptureSchema = z.strictObject({
+  contextToken: z.string().uuid().nullable(),
+  captureId: z.string().uuid(),
+  activationId: z.string().uuid(),
+  capturedAt: z.string(),
+  triggerPoint: pointSchema,
+  window: contextInspectionSchema.shape.window,
+  focusedControl: contextInspectionSchema.shape.focusedControl,
+  target: contextTargetSchema,
+  selection: z.strictObject({
+    status: z.enum(['present', 'empty', 'unavailable']),
+    hasMeaningfulText: z.boolean(),
+    ranges: z.array(rangeSchema),
+    text: z.string(),
+    actualLength: z.number().int().nonnegative(),
+    truncated: z.boolean(),
+  }),
+  input: z.strictObject({
+    status: z.enum(['available', 'unavailable']),
+    text: z.string(),
+    actualLength: z.number().int().nonnegative(),
+    truncated: z.boolean(),
+  }),
+  surroundingText: z.strictObject({
+    status: z.enum(['available', 'unavailable', 'disabled']),
+    before: z.string(),
+    beforeActualLength: z.number().int().nonnegative(),
+    after: z.string(),
+    afterActualLength: z.number().int().nonnegative(),
+    beforeTruncated: z.boolean(),
+    afterTruncated: z.boolean(),
+  }),
+  document: z.strictObject({
+    status: z.enum(['available', 'unavailable', 'disabled']),
+    text: z.string(),
+    actualLength: z.number().int().nonnegative(),
+    truncated: z.boolean(),
+    paragraphStatus: z.enum(['available', 'unavailable', 'disabled']),
+    paragraph: z.string(),
+    paragraphActualLength: z.number().int().nonnegative(),
+    paragraphTruncated: z.boolean(),
+  }),
+  accessibilityAncestors: z.strictObject({
+    status: z.enum(['available', 'unavailable', 'disabled']),
+    actualCount: z.number().int().nonnegative(),
+    truncated: z.boolean(),
+    items: z.array(
+      z.strictObject({
+        name: z.string(),
+        controlType: z.string(),
+      }),
+    ),
+  }),
+  accessibilityTree: z.strictObject({
+    status: z.enum(['available', 'unavailable', 'disabled']),
+    roots: z.array(accessibilityNodeSchema),
+    capturedNodeCount: z.number().int().nonnegative(),
+    textActualLength: z.number().int().nonnegative(),
+    truncated: z.boolean(),
+  }),
+  caret: editableContextCaptureSchema.shape.input,
+  control: editableContextCaptureSchema.shape.control,
+  display: contextInspectionSchema.shape.display,
+})
+
+export const richContextCaptureResultSchema = z.discriminatedUnion('ok', [
+  z.strictObject({ ok: z.literal(true), capture: richContextCaptureSchema }),
+  z.strictObject({ ok: z.literal(false), error: captureErrorSchema }),
+])
+
 export const surfaceDismissedSchema = z.strictObject({
   surfaceId: z.string().min(1),
   reason: z.string().min(1),
@@ -266,6 +412,20 @@ export const textInsertionResultSchema = z.strictObject({
   error: nativeErrorSchema.nullable(),
 })
 
+export const contextRestoreResultSchema = z.strictObject({
+  restored: z.boolean(),
+  error: nativeErrorSchema.nullable(),
+})
+
+export const contextReleaseResultSchema = z.strictObject({
+  released: z.boolean(),
+})
+
+export const textEditResultSchema = z.strictObject({
+  applied: z.boolean(),
+  error: nativeErrorSchema.nullable(),
+})
+
 export type SurfaceDismissed = z.infer<typeof surfaceDismissedSchema>
 export type SurfaceNavigationRequested = z.infer<typeof surfaceNavigationRequestedSchema>
 export type InputActivity = z.infer<typeof inputActivitySchema>
@@ -274,3 +434,5 @@ export type InputInterceptionDismissed = z.infer<typeof inputInterceptionDismiss
 export type InputInterceptionActivateResult = z.infer<typeof inputInterceptionActivateResultSchema>
 export type SurfaceShowResult = z.infer<typeof surfaceShowResultSchema>
 export type TextInsertionResult = z.infer<typeof textInsertionResultSchema>
+export type ContextRestoreResult = z.infer<typeof contextRestoreResultSchema>
+export type TextEditResult = z.infer<typeof textEditResultSchema>

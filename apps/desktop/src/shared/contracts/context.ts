@@ -47,14 +47,15 @@ export type ContextInspection = {
     name: string
     automationId: string
     controlType: string
+    localizedControlType: string
     className: string
-    frameworkId: string
+    helpText: string
+    ariaRole: string
     runtimeId: string | null
     bounds: PhysicalRect | null
-    isEnabled: boolean
-    isKeyboardFocusable: boolean
     isEditable: boolean
     isReadOnly: boolean | null
+    labelledBy: AccessibilityElementReference | null
   }
   selection: {
     status: 'present' | 'empty' | 'unavailable'
@@ -64,6 +65,7 @@ export type ContextInspection = {
   input: {
     contentStatus: 'empty' | 'nonEmpty' | 'unknown'
     caretRect: PhysicalRect | null
+    caretPosition: 'start' | 'middle' | 'end' | 'unknown'
   }
   display: {
     monitorHandle: string
@@ -74,6 +76,43 @@ export type ContextInspection = {
     dpiY: number
     scaleFactor: number
   }
+}
+
+export type AccessibilityElementReference = {
+  name: string
+  controlType: string
+  localizedControlType: string
+}
+
+export type AccessibilityNodeSnapshot = {
+  name: string
+  controlType: string
+  localizedControlType: string
+  itemType: string
+  itemStatus: string
+  helpText: string
+  fullDescription: string
+  ariaRole: string
+  positionInSet: number | null
+  sizeOfSet: number | null
+  level: number | null
+  isFocused: boolean
+  isEnabled: boolean
+  isOffscreen: boolean
+  isEditable: boolean
+  isReadOnly: boolean | null
+  toggleState: string | null
+  isSelected: boolean | null
+  expandCollapseState: string | null
+  labelledBy: AccessibilityElementReference | null
+  value: {
+    status: 'available' | 'unavailable' | 'redacted'
+    text: string
+    actualLength: number
+    truncated: boolean
+  }
+  children: AccessibilityNodeSnapshot[]
+  childrenTruncated: boolean
 }
 
 export type SelectionContentCapture = {
@@ -164,3 +203,73 @@ export type InsertionCaptureResult =
 
 export type EditableContextCaptureResult =
   { ok: true; capture: EditableContextCapture } | { ok: false; error: ContextCaptureError }
+
+export type RichContextCapture = {
+  contextToken: string | null
+  captureId: string
+  activationId: string
+  capturedAt: string
+  triggerPoint: PhysicalPoint
+  window: ContextInspection['window']
+  focusedControl: ContextInspection['focusedControl']
+  target: ContextTarget
+  selection: {
+    status: 'present' | 'empty' | 'unavailable'
+    hasMeaningfulText: boolean
+    ranges: Array<{
+      text: string
+      rectangles: PhysicalRect[]
+      textTruncated: boolean
+    }>
+    text: string
+    actualLength: number
+    truncated: boolean
+  }
+  input: {
+    status: 'available' | 'unavailable'
+    text: string
+    actualLength: number
+    truncated: boolean
+  }
+  surroundingText: {
+    status: 'available' | 'unavailable' | 'disabled'
+    before: string
+    beforeActualLength: number
+    after: string
+    afterActualLength: number
+    beforeTruncated: boolean
+    afterTruncated: boolean
+  }
+  document: {
+    status: 'available' | 'unavailable' | 'disabled'
+    text: string
+    actualLength: number
+    truncated: boolean
+    paragraphStatus: 'available' | 'unavailable' | 'disabled'
+    paragraph: string
+    paragraphActualLength: number
+    paragraphTruncated: boolean
+  }
+  accessibilityAncestors: {
+    status: 'available' | 'unavailable' | 'disabled'
+    actualCount: number
+    truncated: boolean
+    items: Array<{
+      name: string
+      controlType: string
+    }>
+  }
+  accessibilityTree: {
+    status: 'available' | 'unavailable' | 'disabled'
+    roots: AccessibilityNodeSnapshot[]
+    capturedNodeCount: number
+    textActualLength: number
+    truncated: boolean
+  }
+  caret: EditableContextCapture['input']
+  control: EditableContextCapture['control']
+  display: ContextInspection['display']
+}
+
+export type RichContextCaptureResult =
+  { ok: true; capture: RichContextCapture } | { ok: false; error: ContextCaptureError }

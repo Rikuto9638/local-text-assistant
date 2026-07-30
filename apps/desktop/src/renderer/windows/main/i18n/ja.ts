@@ -211,6 +211,36 @@ export const ja = {
       delayLabel: '起動までの待機時間（ミリ秒）',
       delayDescription: '値を小さくすると候補がより頻繁に要求されます。既定値は 500 ミリ秒です。',
     },
+    contextCapture: {
+      title: 'コンテキスト取得',
+      description:
+        'アクションとテキスト補完が読み取るテキストとアクセシビリティ情報の量を設定します。',
+      fields: {
+        selectedTextLimit: '選択テキスト（文字数）',
+        inputTextLimit: '入力テキスト（文字数）',
+        surroundingTextLimit: '前後のテキスト・片側（文字数）',
+        documentTextLimit: 'アクセシブルな文書（文字数）',
+        accessibilityTreeNodeLimit: 'ウィンドウ構造（ノード数）',
+        accessibilityTreeDepthLimit: 'ウィンドウ構造の深さ',
+        accessibilityTreeTextLimit: 'ウィンドウ構造のテキスト（文字数）',
+      },
+      descriptions: {
+        selectedTextLimit:
+          'アクションで取得する選択テキストの最大文字数です。既定値は 32,768 です。',
+        inputTextLimit: '編集欄全体から取得する最大文字数です。既定値は 32,768 です。',
+        surroundingTextLimit:
+          '選択範囲またはカーソルの前後からそれぞれ取得します。既定値は 8,192 です。0 で無効にします。',
+        documentTextLimit:
+          'アクセシブルな文書から取得する最大文字数です。既定値は 32,768 です。0 で無効にします。',
+        accessibilityTreeNodeLimit:
+          '現在のウィンドウのアクセシビリティ構造から取得するコントロール数です。既定値は 512 です。0 で無効にします。',
+        accessibilityTreeDepthLimit:
+          '現在のウィンドウから取得する親子階層の最大深度です。既定値は 16 です。0 で無効にします。',
+        accessibilityTreeTextLimit:
+          'ウィンドウ構造内の名前、ラベル、説明、値に共有する文字数上限です。既定値は 65,536 です。0 で無効にします。',
+      },
+      resourceNotice: '大きな値ほど取得時間とメモリ使用量が増える場合があります。',
+    },
     appData: {
       title: 'アプリデータ',
       description: 'Foundry Local の実行データやその他のアプリケーションファイルを保存します。',

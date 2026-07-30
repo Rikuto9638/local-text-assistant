@@ -42,11 +42,58 @@ const assistantSchema = z
           .default(defaultSettings.assistant.autocomplete.delayMs),
       })
       .default(() => ({ ...defaultSettings.assistant.autocomplete })),
+    contextCapture: z
+      .strictObject({
+        selectedTextLimit: z
+          .number()
+          .int()
+          .min(1)
+          .max(262144)
+          .default(defaultSettings.assistant.contextCapture.selectedTextLimit),
+        inputTextLimit: z
+          .number()
+          .int()
+          .min(1)
+          .max(262144)
+          .default(defaultSettings.assistant.contextCapture.inputTextLimit),
+        surroundingTextLimit: z
+          .number()
+          .int()
+          .min(0)
+          .max(65536)
+          .default(defaultSettings.assistant.contextCapture.surroundingTextLimit),
+        documentTextLimit: z
+          .number()
+          .int()
+          .min(0)
+          .max(262144)
+          .default(defaultSettings.assistant.contextCapture.documentTextLimit),
+        accessibilityTreeNodeLimit: z
+          .number()
+          .int()
+          .min(0)
+          .max(4096)
+          .default(defaultSettings.assistant.contextCapture.accessibilityTreeNodeLimit),
+        accessibilityTreeDepthLimit: z
+          .number()
+          .int()
+          .min(0)
+          .max(64)
+          .default(defaultSettings.assistant.contextCapture.accessibilityTreeDepthLimit),
+        accessibilityTreeTextLimit: z
+          .number()
+          .int()
+          .min(0)
+          .max(262144)
+          .default(defaultSettings.assistant.contextCapture.accessibilityTreeTextLimit),
+      })
+      .default(() => ({ ...defaultSettings.assistant.contextCapture })),
   })
   .default(() => ({
     ...defaultSettings.assistant,
     features: { ...defaultSettings.assistant.features },
     autocomplete: { ...defaultSettings.assistant.autocomplete },
+    contextCapture: { ...defaultSettings.assistant.contextCapture },
   }))
 
 const profileSchema = z

@@ -214,6 +214,35 @@ export const en = {
       delayDescription:
         'Lower values request suggestions more frequently. The default delay is 500 ms.',
     },
+    contextCapture: {
+      title: 'Context capture',
+      description:
+        'Control how much text and accessibility context actions and autocomplete may read.',
+      fields: {
+        selectedTextLimit: 'Selected text (characters)',
+        inputTextLimit: 'Input text (characters)',
+        surroundingTextLimit: 'Surrounding text per side (characters)',
+        documentTextLimit: 'Accessible document text (characters)',
+        accessibilityTreeNodeLimit: 'Window structure (nodes)',
+        accessibilityTreeDepthLimit: 'Window structure depth',
+        accessibilityTreeTextLimit: 'Window structure text (characters)',
+      },
+      descriptions: {
+        selectedTextLimit: 'Maximum selected text captured for an action. Default: 32,768.',
+        inputTextLimit: 'Maximum complete editable-field text captured. Default: 32,768.',
+        surroundingTextLimit:
+          'Maximum text captured on each side of the selection or caret. Default: 8,192. Use 0 to disable.',
+        documentTextLimit:
+          'Maximum text captured from the accessible document. Default: 32,768. Use 0 to disable.',
+        accessibilityTreeNodeLimit:
+          'Maximum controls captured from the current window accessibility structure. Default: 512. Use 0 to disable.',
+        accessibilityTreeDepthLimit:
+          'Maximum parent-child depth captured from the current window. Default: 16. Use 0 to disable.',
+        accessibilityTreeTextLimit:
+          'Shared text budget for names, labels, descriptions, and values in the window structure. Default: 65,536. Use 0 to disable.',
+      },
+      resourceNotice: 'Larger limits can increase capture time and memory use.',
+    },
     appData: {
       title: 'Application data',
       description: 'Foundry Local runtime data and other application files are stored here.',

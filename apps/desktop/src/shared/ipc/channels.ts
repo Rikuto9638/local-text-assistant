@@ -30,6 +30,9 @@ export const ipcChannels = {
     stateChanged: 'surface:state-changed',
     rendered: 'surface:rendered',
     runAction: 'surface:run-action',
+    submitActionParameters: 'surface:submit-action-parameters',
+    handleResult: 'surface:handle-result',
+    back: 'surface:back',
     dismiss: 'surface:dismiss',
   },
   models: {

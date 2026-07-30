@@ -1,4 +1,5 @@
 import type { CompletionExecution, CompletionExecutor } from './executor'
+import { formatModelRequestPreview } from '../context/request-preview'
 
 const dummyDelayMs = 250
 
@@ -21,15 +22,8 @@ function wait(signal: AbortSignal): Promise<void> {
 }
 
 export class DummyCompletionExecutor implements CompletionExecutor {
-  async complete({ context, language }: CompletionExecution, signal: AbortSignal): Promise<string> {
+  async complete(execution: CompletionExecution, signal: AbortSignal): Promise<string> {
     await wait(signal)
-    if (language === 'ja') {
-      return context.input.inputMode === 'multiLine'
-        ? '［ネイティブ補完］\n［次の行］'
-        : '［ネイティブ補完］'
-    }
-    return context.input.inputMode === 'multiLine'
-      ? '[native completion]\n[next line]'
-      : '[native completion]'
+    return formatModelRequestPreview(execution)
   }
 }

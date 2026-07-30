@@ -14,6 +14,34 @@ export const ja = {
     loading: {
       title: '処理中…',
       description: 'リクエストを処理しています',
+      applying: '元のアプリケーションに結果を適用しています',
+    },
+    parameters: {
+      targetLanguage: {
+        title: '翻訳先の言語',
+        placeholder: '翻訳先の言語を選択',
+      },
+      question: {
+        title: '選択内容について質問',
+        placeholder: '質問を入力',
+      },
+      instruction: {
+        title: '文章の下書き',
+        placeholder: '作成したい内容を入力',
+      },
+      submit: '送信',
+      submitSingleLineHint: 'Enter で送信',
+      submitHint: 'Enter で送信 · Shift+Enter で改行',
+    },
+    result: {
+      before: '変更前',
+      after: '変更後',
+      accept: '確定',
+      reject: '破棄',
+      copy: 'コピー',
+      retry: '再生成',
+      applyUnavailable:
+        '取得したテキストが省略されているか、安全に編集できません。結果をコピーしてください。',
     },
     completion: {
       title: '候補',
@@ -21,6 +49,7 @@ export const ja = {
       dismiss: '閉じる',
     },
     error: 'エラー',
+    back: '戻る',
     close: '閉じる',
     errors: {
       contextUnavailable: '現在のテキストコンテキストを判定できませんでした。',
@@ -35,6 +64,11 @@ export const ja = {
       captureCancelled: 'コンテキストの取得がキャンセルされました。',
       automationFailed: 'Windows から現在のアプリケーションコンテキストを取得できませんでした。',
       actionFailed: 'アシスタントはこの操作を完了できませんでした。',
+      editUnsupported: '現在のアプリケーションではこのテキスト編集を利用できません。',
+      contextInvalid: '取得したテキストコンテキストの有効期限が切れました。',
+      focusRestoreFailed: '元のアプリケーションに戻れませんでした。',
+      inputInjectionFailed: '結果の全文を挿入できませんでした。',
+      textEditFailed: '結果を元のテキストに適用できませんでした。',
       unknown: '現在のアプリケーションコンテキストを取得できませんでした。',
     },
   },

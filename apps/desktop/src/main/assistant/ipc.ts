@@ -16,6 +16,21 @@ const actionSchema = z.strictObject({
   action: z.enum(assistantActionIds),
 })
 
+const parametersSchema = z.strictObject({
+  surfaceId: z.string().uuid(),
+  parameters: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('none') }),
+    z.strictObject({ kind: z.literal('translate'), targetLanguage: z.string().trim().min(1) }),
+    z.strictObject({ kind: z.literal('ask'), question: z.string().trim().min(1) }),
+    z.strictObject({ kind: z.literal('draft'), instruction: z.string().trim().min(1) }),
+  ]),
+})
+
+const resultCommandSchema = z.strictObject({
+  surfaceId: z.string().uuid(),
+  command: z.enum(['accept', 'reject', 'copy', 'copyAndClose', 'retry']),
+})
+
 const dismissSchema = z.strictObject({
   surfaceId: z.string().uuid(),
 })
@@ -53,6 +68,15 @@ export function registerAssistantIpc(assistant: Assistant): void {
   )
   ipcMain.handle(ipcChannels.surface.runAction, (_event, input: unknown) =>
     actions.runAction(actionSchema.parse(input)),
+  )
+  ipcMain.handle(ipcChannels.surface.submitActionParameters, (_event, input: unknown) =>
+    actions.submitParameters(parametersSchema.parse(input)),
+  )
+  ipcMain.handle(ipcChannels.surface.handleResult, (_event, input: unknown) =>
+    actions.handleResult(resultCommandSchema.parse(input)),
+  )
+  ipcMain.handle(ipcChannels.surface.back, (_event, input: unknown) =>
+    actions.back(dismissSchema.parse(input)),
   )
   ipcMain.handle(ipcChannels.surface.dismiss, (_event, input: unknown) =>
     overlay.dismiss(dismissSchema.parse(input).surfaceId, true),

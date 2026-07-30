@@ -1,18 +1,19 @@
 import { randomUUID } from 'node:crypto'
 
-import type { EditableContextCapture } from '@shared/contracts/context'
+import type { RichContextCapture } from '@shared/contracts/context'
 import type { PersistedSettings } from '@shared/contracts/settings'
 import type { AssistantSettings, NativeInputActivity } from '../dependencies'
 import type { SurfaceCoordinatorPort, SurfaceLease } from '../overlay/ports'
 import type { CompletionExecutor } from './executor'
 import type { CompletionTargetProvider } from './ports'
 import type { CompletionState, CompletionSuggestion } from './state'
+import { projectAssistantContext } from '../context/projection'
 
 const acceptCommand = 'accept'
 const dismissCommand = 'dismiss'
 
 type InsertedContext = {
-  target: EditableContextCapture['target']
+  target: RichContextCapture['target']
   before: string
   after: string
 }
@@ -67,6 +68,7 @@ export class InlineCompletionService {
         if (!surfaces.isAvailable('completion')) {
           this.cancel()
         }
+        this.reconcileObservation()
       }),
     ]
   }
@@ -96,6 +98,7 @@ export class InlineCompletionService {
       !this.suspended &&
       this.settings?.assistant.enabled &&
       this.settings.assistant.features.autocomplete &&
+      this.surfaces.isAvailable('completion') &&
       this.target.getState().status === 'ready',
     )
   }
@@ -172,11 +175,15 @@ export class InlineCompletionService {
       !capture ||
       !this.isEligible(capture)
     ) {
+      if (result.ok) {
+        await result.session.release()
+      }
       this.finishRevision(revision)
       return
     }
     if (this.matchesInsertedContext(capture)) {
       this.insertedContext = null
+      await result.session.release()
       this.finishRevision(revision)
       return
     }
@@ -188,12 +195,17 @@ export class InlineCompletionService {
     try {
       text = await this.executor.complete(
         {
-          context: capture,
-          language: this.assistantSettings.getSnapshot().language,
+          context: projectAssistantContext(capture),
+          profile: this.assistantSettings.getSnapshot().profile,
+          language: {
+            mode: 'source',
+            appLanguage: this.assistantSettings.getSnapshot().language,
+          },
         },
         abortController.signal,
       )
     } catch (error) {
+      await result.session.release()
       if (!abortController.signal.aborted) {
         this.finishRevision(revision)
         throw error
@@ -206,6 +218,7 @@ export class InlineCompletionService {
       this.state.kind !== 'generating' ||
       this.state.abortController !== abortController
     ) {
+      await result.session.release()
       this.finishRevision(revision)
       return
     }
@@ -221,6 +234,7 @@ export class InlineCompletionService {
       this.handleSurfaceRevoked(suggestion.surfaceId),
     )
     if (!surface) {
+      await result.session.release()
       this.finishRevision(revision)
       return
     }
@@ -233,10 +247,11 @@ export class InlineCompletionService {
         language: this.assistantSettings.getSnapshot().language,
         text,
       },
-      capture.input.caretRect!,
+      capture.caret.caretRect!,
     )
     if (!this.isPreparing(suggestion, surface)) {
       await surface.dismiss()
+      await suggestion.target.release()
       return
     }
     if (!prepared) {
@@ -267,6 +282,7 @@ export class InlineCompletionService {
       if (activated.ok) {
         await suggestion.target.deactivateInputInterception(suggestion.sessionId)
       }
+      await suggestion.target.release()
       return
     }
     if (!activated.ok) {
@@ -283,15 +299,15 @@ export class InlineCompletionService {
     }
   }
 
-  private isEligible(capture: EditableContextCapture): boolean {
+  private isEligible(capture: RichContextCapture): boolean {
     return (
       capture.control.isEditable &&
       capture.control.isReadOnly !== true &&
       !capture.control.isPassword &&
       capture.selection.status === 'empty' &&
-      capture.input.caretPosition === 'end' &&
-      capture.input.caretRect !== null &&
-      capture.input.before.trim().length > 0
+      capture.caret.caretPosition === 'end' &&
+      capture.caret.caretRect !== null &&
+      capture.caret.before.trim().length > 0
     )
   }
 
@@ -330,8 +346,8 @@ export class InlineCompletionService {
       } else {
         this.insertedContext = {
           target: visible.suggestion.target.context.target,
-          before: visible.suggestion.target.context.input.before + visible.suggestion.text,
-          after: visible.suggestion.target.context.input.after,
+          before: visible.suggestion.target.context.caret.before + visible.suggestion.text,
+          after: visible.suggestion.target.context.caret.after,
         }
       }
     } catch (error) {
@@ -341,6 +357,11 @@ export class InlineCompletionService {
       await visible.suggestion.target.deactivateInputInterception(visible.suggestion.sessionId)
     } catch (error) {
       console.error('Could not deactivate native input interception.', error)
+    }
+    try {
+      await visible.suggestion.target.release()
+    } catch (error) {
+      console.error('Could not release completion context.', error)
     }
 
     const pendingActivity = this.state === committing ? committing.pendingActivity : null
@@ -375,6 +396,9 @@ export class InlineCompletionService {
               console.error('Could not deactivate native input interception.', error)
             })
         }
+        void current.suggestion.target.release().catch((error) => {
+          console.error('Could not release completion context.', error)
+        })
         break
       case 'committing':
         break
@@ -399,26 +423,26 @@ export class InlineCompletionService {
     }
   }
 
-  private matchesInsertedContext(capture: EditableContextCapture): boolean {
+  private matchesInsertedContext(capture: RichContextCapture): boolean {
     const inserted = this.insertedContext
     if (!inserted || !this.matchesTarget(inserted.target, capture.target)) {
       return false
     }
 
     const expectedBefore = this.normalizeLineEndings(inserted.before)
-    const actualBefore = this.normalizeLineEndings(capture.input.before)
+    const actualBefore = this.normalizeLineEndings(capture.caret.before)
     const beforeMatches =
       expectedBefore === actualBefore ||
-      (capture.input.beforeTruncated && expectedBefore.endsWith(actualBefore))
+      (capture.caret.beforeTruncated && expectedBefore.endsWith(actualBefore))
     return (
       beforeMatches &&
-      this.normalizeLineEndings(inserted.after) === this.normalizeLineEndings(capture.input.after)
+      this.normalizeLineEndings(inserted.after) === this.normalizeLineEndings(capture.caret.after)
     )
   }
 
   private matchesTarget(
-    expected: EditableContextCapture['target'],
-    actual: EditableContextCapture['target'],
+    expected: RichContextCapture['target'],
+    actual: RichContextCapture['target'],
   ): boolean {
     return (
       expected.window.hwnd === actual.window.hwnd &&

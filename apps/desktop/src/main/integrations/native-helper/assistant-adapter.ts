@@ -40,19 +40,37 @@ export class NativeHelperAssistantAdapter
 
   inspectContext: ContextInspectionPort['inspectContext'] = (activationId) =>
     this.client.inspectContext(activationId)
-  captureSelection: ActionContextPort['captureSelection'] = (activationId) =>
-    this.client.captureSelection(activationId)
-  captureInput: ActionContextPort['captureInput'] = (activationId) =>
-    this.client.captureInput(activationId)
-  captureInsertion: ActionContextPort['captureInsertion'] = (activationId) =>
-    this.client.captureInsertion(activationId)
+  captureRich: ActionContextPort['captureRich'] = (activationId) =>
+    this.client.captureRich(activationId)
+  restoreContext: ActionContextPort['restoreContext'] = async (contextToken) => {
+    const result = await this.client.restoreContext(contextToken)
+    return operationResult(result.restored, result.error)
+  }
+  releaseContext: ActionContextPort['releaseContext'] = (contextToken) =>
+    this.client.releaseContext(contextToken)
+  applyTextEdit: ActionContextPort['applyTextEdit'] = async (contextToken, operation, text) => {
+    const result = await this.client.applyTextEdit(contextToken, operation, text)
+    return operationResult(result.applied, result.error)
+  }
 
   captureTarget: CompletionTargetProvider['captureTarget'] = async (activationId) => {
-    const result = await this.client.captureEditable(activationId)
+    const result = await this.client.captureRich(activationId)
     if (!result.ok) {
       return result
     }
     const context = result.capture
+    if (!context.contextToken) {
+      return {
+        ok: false,
+        error: {
+          code: 'inputUnavailable',
+          debugMessage: 'The captured context cannot be edited.',
+          capturedAt: context.capturedAt,
+          triggerPoint: context.triggerPoint,
+        },
+      }
+    }
+    const contextToken = context.contextToken
     return {
       ok: true,
       session: {
@@ -60,16 +78,17 @@ export class NativeHelperAssistantAdapter
         activateInputInterception: async (input) => {
           const activation = await this.client.activateInputInterception({
             ...input,
-            contextToken: context.contextToken,
+            contextToken,
           })
           return operationResult(activation.active, activation.error)
         },
         deactivateInputInterception: (sessionId) =>
           this.client.deactivateInputInterception(sessionId),
         insertText: async (text) => {
-          const insertion = await this.client.insertText(context.contextToken, text)
+          const insertion = await this.client.insertText(contextToken, text)
           return operationResult(insertion.inserted, insertion.error)
         },
+        release: () => this.client.releaseContext(contextToken),
       },
     }
   }

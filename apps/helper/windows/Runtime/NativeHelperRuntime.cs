@@ -55,6 +55,8 @@ internal sealed class NativeHelperRuntime : IAsyncDisposable
           "inputObservation",
           "inputInterception",
           "textInsertion",
+          "richContextCapture",
+          "textEdit",
         ]));
   }
 

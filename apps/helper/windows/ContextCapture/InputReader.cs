@@ -16,7 +16,8 @@ internal static class InputReader
     var inputText = ReadInputText(focusedElement, inputTextLimit);
     return new InputInspection(
         ToContentStatus(inputText),
-        ReadCaretRect(provider, rawRanges));
+        ReadCaretRect(provider, rawRanges),
+        ReadCaretPosition(provider?.Pattern, rawRanges));
   }
 
   internal static InputContent ReadContent(
@@ -101,7 +102,7 @@ internal static class InputReader
     return false;
   }
 
-  private static InputTextReadResult ReadInputText(
+  internal static InputTextReadResult ReadInputText(
       AutomationElement focusedElement,
       int limit)
   {
@@ -156,7 +157,7 @@ internal static class InputReader
     return new InputTextReadResult(false, string.Empty, false);
   }
 
-  private static string ToContentStatus(InputTextReadResult inputText)
+  internal static string ToContentStatus(InputTextReadResult inputText)
   {
     return inputText.Found
         ? string.IsNullOrWhiteSpace(inputText.Text) ? "empty" : "nonEmpty"
@@ -180,6 +181,42 @@ internal static class InputReader
 
     var caretRect = SelectionReader.ReadRectangles(rawRanges[0]).FirstOrDefault();
     return caretRect ?? ReadAdjacentCaretRect(rawRanges[0]);
+  }
+
+  private static string ReadCaretPosition(
+      TextPattern? pattern,
+      TextPatternRange[] rawRanges)
+  {
+    if (pattern is null ||
+        rawRanges.Length != 1 ||
+        !SelectionReader.IsDegenerate(rawRanges[0]))
+    {
+      return "unknown";
+    }
+    try
+    {
+      var caret = rawRanges[0];
+      var document = pattern.DocumentRange;
+      if (caret.CompareEndpoints(
+          TextPatternRangeEndpoint.End,
+          document,
+          TextPatternRangeEndpoint.End) == 0)
+      {
+        return "end";
+      }
+      if (caret.CompareEndpoints(
+          TextPatternRangeEndpoint.Start,
+          document,
+          TextPatternRangeEndpoint.Start) == 0)
+      {
+        return "start";
+      }
+      return "middle";
+    }
+    catch
+    {
+      return "unknown";
+    }
   }
 
   private static PhysicalRect? ReadAdjacentCaretRect(TextPatternRange caret)

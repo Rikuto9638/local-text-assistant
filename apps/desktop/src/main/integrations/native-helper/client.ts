@@ -16,13 +16,18 @@ import type {
   InputCaptureResult,
   InsertionCaptureResult,
   PhysicalRect,
+  RichContextCaptureResult,
   SelectionCaptureResult,
 } from '@shared/contracts/context'
 import type { NativeHelperState } from '@shared/contracts/native-helper'
 import type { KeyboardShortcut } from '@shared/contracts/settings'
+import type { ContextCaptureLimits } from '@shared/contracts/settings'
 import type { SurfaceActionShortcut } from '@shared/contracts/surface'
 import {
   contextInspectionResultSchema,
+  contextConfigureResultSchema,
+  contextReleaseResultSchema,
+  contextRestoreResultSchema,
   editableContextCaptureResultSchema,
   fatalErrorSchema,
   initializeResultSchema,
@@ -34,6 +39,7 @@ import {
   inputInterceptionDismissedSchema,
   inputObservationResultSchema,
   insertionCaptureResultSchema,
+  richContextCaptureResultSchema,
   selectionCaptureResultSchema,
   surfaceActionShortcutSchema,
   surfaceDismissedSchema,
@@ -41,6 +47,7 @@ import {
   surfaceNavigationRequestedSchema,
   surfaceShowResultSchema,
   textInsertionResultSchema,
+  textEditResultSchema,
   type InputActivity,
   type InputCommandRequested,
   type InputInterceptionActivateResult,
@@ -49,6 +56,8 @@ import {
   type SurfaceNavigationRequested,
   type SurfaceShowResult,
   type TextInsertionResult,
+  type ContextRestoreResult,
+  type TextEditResult,
 } from './protocol'
 
 function helperExecutablePath(): string {
@@ -111,7 +120,7 @@ export class NativeHelperClient {
     return () => this.inputDismissListeners.delete(listener)
   }
 
-  async initialize(): Promise<void> {
+  async initialize(contextCapture: ContextCaptureLimits): Promise<void> {
     this.setState({ status: 'starting', errorCode: null })
     if (process.platform !== 'win32' || (process.arch !== 'x64' && process.arch !== 'arm64')) {
       this.setState({ status: 'disabled', errorCode: 'unsupportedPlatform' })
@@ -210,9 +219,7 @@ export class NativeHelperClient {
             },
             features: {
               contextCapture: {
-                selectedTextLimit: 32768,
-                inputTextLimit: 32768,
-                surroundingTextLimit: 2048,
+                ...contextCapture,
                 softTimeoutMs: 2000,
                 hardTimeoutMs: 5000,
               },
@@ -228,6 +235,8 @@ export class NativeHelperClient {
         'inputObservation',
         'inputInterception',
         'textInsertion',
+        'richContextCapture',
+        'textEdit',
       ] as const
       if (
         requiredCapabilities.some(
@@ -241,6 +250,21 @@ export class NativeHelperClient {
       console.error('Could not initialize the native helper.', error)
       this.setState({ status: 'failed', errorCode: 'helperInitializationFailed' })
       await this.disposeTransport()
+    }
+  }
+
+  async configureContextCapture(contextCapture: ContextCaptureLimits): Promise<void> {
+    const result = contextConfigureResultSchema.parse(
+      await this.sendRequest<unknown>('context.configure', {
+        contextCapture: {
+          ...contextCapture,
+          softTimeoutMs: 2000,
+          hardTimeoutMs: 5000,
+        },
+      }),
+    )
+    if (!result.configured) {
+      throw new Error('The native helper rejected the context capture configuration.')
     }
   }
 
@@ -267,6 +291,34 @@ export class NativeHelperClient {
   async captureEditable(activationId: string): Promise<EditableContextCaptureResult> {
     const result = await this.sendRequest<unknown>('context.captureEditable', { activationId })
     return editableContextCaptureResultSchema.parse(result) as EditableContextCaptureResult
+  }
+
+  async captureRich(activationId: string): Promise<RichContextCaptureResult> {
+    const result = await this.sendRequest<unknown>('context.captureRich', { activationId })
+    return richContextCaptureResultSchema.parse(result) as RichContextCaptureResult
+  }
+
+  async restoreContext(contextToken: string): Promise<ContextRestoreResult> {
+    return contextRestoreResultSchema.parse(
+      await this.sendRequest<unknown>('context.restoreTarget', { contextToken }),
+    )
+  }
+
+  async releaseContext(contextToken: string): Promise<boolean> {
+    const result = contextReleaseResultSchema.parse(
+      await this.sendRequest<unknown>('context.release', { contextToken }),
+    )
+    return result.released
+  }
+
+  async applyTextEdit(
+    contextToken: string,
+    operation: 'replaceSelection' | 'replaceInput' | 'insertAtCaret',
+    text: string,
+  ): Promise<TextEditResult> {
+    return textEditResultSchema.parse(
+      await this.sendRequest<unknown>('textEdit.apply', { contextToken, operation, text }),
+    )
   }
 
   async startInputObservation(observerId: string): Promise<boolean> {

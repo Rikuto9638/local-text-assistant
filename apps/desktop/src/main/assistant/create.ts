@@ -1,11 +1,11 @@
 import type { BrowserWindow } from 'electron'
 
 import type { PersistedSettings } from '@shared/contracts/settings'
-import { DummyAssistantActionExecutor } from './actions/dummy-executor'
+import type { AssistantActionExecutor } from './actions/executor'
 import type { ActionContextPort, ContextInspectionPort } from './actions/ports'
 import { AssistantActionService } from './actions/service'
 import { AssistantActivationService } from './activation'
-import { DummyCompletionExecutor } from './completion/dummy-executor'
+import type { CompletionExecutor } from './completion/executor'
 import { InlineCompletionService } from './completion/service'
 import type { AssistantSettings, IntegrationHealthPort } from './dependencies'
 import { AssistantOverlayController } from './overlay/controller'
@@ -32,15 +32,14 @@ export function createAssistant(
   settings: AssistantSettings,
   nativeHelper: AssistantNativePorts,
   overlayWindow: BrowserWindow,
+  executors: {
+    actions: AssistantActionExecutor
+    completion: CompletionExecutor
+  },
 ): Assistant {
   const overlay = new AssistantOverlayController(overlayWindow, nativeHelper)
   const surfaces = new AssistantSurfaceCoordinator(overlay)
-  const actions = new AssistantActionService(
-    nativeHelper,
-    settings,
-    surfaces,
-    new DummyAssistantActionExecutor(),
-  )
+  const actions = new AssistantActionService(nativeHelper, settings, surfaces, executors.actions)
   const activation = new AssistantActivationService(
     nativeHelper,
     settings,
@@ -51,7 +50,7 @@ export function createAssistant(
     nativeHelper,
     settings,
     surfaces,
-    new DummyCompletionExecutor(),
+    executors.completion,
   )
 
   return {

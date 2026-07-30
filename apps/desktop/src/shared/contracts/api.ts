@@ -16,8 +16,11 @@ import type {
 import type { NativeHelperState } from './native-helper'
 import type {
   SurfaceActionInput,
+  SurfaceBackInput,
   SurfaceDismissInput,
+  SurfaceParametersInput,
   SurfaceRenderedInput,
+  SurfaceResultCommandInput,
   SurfaceViewState,
 } from './surface'
 
@@ -84,6 +87,9 @@ export interface RendererApi {
     onStateChanged: (listener: (state: SurfaceViewState | null) => void) => () => void
     rendered: (input: SurfaceRenderedInput) => Promise<void>
     runAction: (input: SurfaceActionInput) => Promise<void>
+    submitActionParameters: (input: SurfaceParametersInput) => Promise<void>
+    handleResult: (input: SurfaceResultCommandInput) => Promise<void>
+    back: (input: SurfaceBackInput) => Promise<void>
     dismiss: (input: SurfaceDismissInput) => Promise<void>
   }
 }

@@ -199,6 +199,10 @@ internal static partial class NativeMethods
   internal static partial nint GetForegroundWindow();
 
   [LibraryImport("user32.dll")]
+  [return: MarshalAs(UnmanagedType.Bool)]
+  internal static partial bool SetForegroundWindow(nint window);
+
+  [LibraryImport("user32.dll")]
   internal static partial short GetAsyncKeyState(int virtualKey);
 
   [DllImport("user32.dll", SetLastError = true)]

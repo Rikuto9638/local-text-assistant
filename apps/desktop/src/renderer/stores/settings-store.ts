@@ -5,6 +5,7 @@ import { formatError } from '@renderer/lib/format-error'
 import type {
   AppLanguage,
   AssistantFeature,
+  ContextCaptureLimits,
   InferenceParameters,
   ModelSelection,
   PersistedSettings,
@@ -25,6 +26,7 @@ export const settingOperationKeys = [
   'assistant.features.clipboard',
   'assistant.features.formFilling',
   'assistant.autocomplete.delayMs',
+  'assistant.contextCapture',
   'models.selection',
   'models.cacheDirectory',
   'shortcuts.batch',
@@ -55,6 +57,7 @@ type SettingsStore = {
   saveAssistantEnabled: (enabled: boolean) => Promise<PersistedSettings>
   saveFeatureEnabled: (feature: AssistantFeature, enabled: boolean) => Promise<PersistedSettings>
   saveAutocompleteDelay: (delayMs: number) => Promise<PersistedSettings>
+  saveContextCaptureLimits: (limits: ContextCaptureLimits) => Promise<PersistedSettings>
   saveModelSelection: (selection: ModelSelection) => Promise<PersistedSettings>
   saveVariantInferenceParameters: (
     modelId: string,
@@ -197,6 +200,15 @@ export const useSettingsStore = create<SettingsStore>((set) => {
         renderer.settings.updateSettings({
           assistant: {
             autocomplete: { delayMs },
+          },
+        }),
+      ),
+
+    saveContextCaptureLimits: (limits) =>
+      runSave('assistant.contextCapture', () =>
+        renderer.settings.updateSettings({
+          assistant: {
+            contextCapture: limits,
           },
         }),
       ),

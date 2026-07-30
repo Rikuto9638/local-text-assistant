@@ -1,9 +1,10 @@
-import type { EditableContextCapture } from '@shared/contracts/context'
-import type { AppLanguage } from '@shared/contracts/settings'
+import type { AssistantModelContext, LanguagePolicy } from '@shared/contracts/assistant-actions'
+import type { UserProfile } from '@shared/contracts/settings'
 
 export type CompletionExecution = {
-  context: EditableContextCapture
-  language: AppLanguage
+  context: AssistantModelContext
+  profile: UserProfile
+  language: LanguagePolicy
 }
 
 export interface CompletionExecutor {

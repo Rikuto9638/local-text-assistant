@@ -1,10 +1,8 @@
 import type {
   ContextInspection,
   ContextInspectionResult,
-  InputCaptureResult,
-  InsertionCaptureResult,
   PhysicalRect,
-  SelectionCaptureResult,
+  RichContextCaptureResult,
 } from '@shared/contracts/context'
 import type { ActionGroup } from '@shared/contracts/surface'
 import type { SurfaceNavigationRequested } from '../dependencies'
@@ -15,9 +13,14 @@ export interface ContextInspectionPort {
 }
 
 export interface ActionContextPort {
-  captureSelection(activationId: string): Promise<SelectionCaptureResult>
-  captureInput(activationId: string): Promise<InputCaptureResult>
-  captureInsertion(activationId: string): Promise<InsertionCaptureResult>
+  captureRich(activationId: string): Promise<RichContextCaptureResult>
+  restoreContext(contextToken: string): Promise<import('../dependencies').NativeOperationResult>
+  releaseContext(contextToken: string): Promise<boolean>
+  applyTextEdit(
+    contextToken: string,
+    operation: 'replaceSelection' | 'replaceInput' | 'insertAtCaret',
+    text: string,
+  ): Promise<import('../dependencies').NativeOperationResult>
 }
 
 export interface ActionSurfacePort extends SurfaceCoordinatorPort {

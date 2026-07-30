@@ -2,11 +2,15 @@ import { LoaderCircle, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@renderer/components/ui/button'
-import type { LoadingSurfaceViewState } from '@shared/contracts/surface'
+import type { ApplyingSurfaceViewState, LoadingSurfaceViewState } from '@shared/contracts/surface'
 
 import { SurfaceFrame } from './surface-frame'
 
-export function LoadingPanel({ state }: { state: LoadingSurfaceViewState }): React.JSX.Element {
+export function LoadingPanel({
+  state,
+}: {
+  state: LoadingSurfaceViewState | ApplyingSurfaceViewState
+}): React.JSX.Element {
   const { t } = useTranslation()
   const dismiss = (): void => {
     void renderer.surface.dismiss({ surfaceId: state.surfaceId }).catch((error: unknown) => {
@@ -25,7 +29,9 @@ export function LoadingPanel({ state }: { state: LoadingSurfaceViewState }): Rea
           <X />
         </Button>
       </div>
-      <p className="surface-loading">{t('overlay.loading.description')}</p>
+      <p className="surface-loading">
+        {t(state.kind === 'applying' ? 'overlay.loading.applying' : 'overlay.loading.description')}
+      </p>
     </SurfaceFrame>
   )
 }

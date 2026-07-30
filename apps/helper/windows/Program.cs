@@ -45,6 +45,10 @@ using var inputRpc = new InputRpcTarget(
     contextCaptureReader,
     editableContexts,
     rpc);
+var textEditRpc = new TextEditRpcTarget(
+    contextCaptureCoordinator,
+    contextCaptureReader,
+    editableContexts);
 await using var runtime = new NativeHelperRuntime(
     rpc,
     contextCaptureCoordinator,
@@ -55,6 +59,7 @@ rpc.AddLocalRpcTarget(runtime);
 rpc.AddLocalRpcTarget(contextCaptureRpc);
 rpc.AddLocalRpcTarget(surfaceRpc);
 rpc.AddLocalRpcTarget(inputRpc);
+rpc.AddLocalRpcTarget(textEditRpc);
 rpc.StartListening();
 
 await Task.WhenAny(rpc.Completion, runtime.FatalExit);

@@ -86,9 +86,6 @@ export function createOverlayWindow(): {
   })
 
   window.setIgnoreMouseEvents(true)
-  window.webContents.on('before-input-event', (event) => {
-    event.preventDefault()
-  })
 
   const ready = loadRendererWindow(window, 'overlay').then(() => {
     if (process.platform === 'win32' && !window.isDestroyed()) {

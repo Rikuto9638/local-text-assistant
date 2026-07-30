@@ -19,14 +19,15 @@ internal sealed record FocusedControlSnapshot(
     string Name,
     string AutomationId,
     string ControlType,
+    string LocalizedControlType,
     string ClassName,
-    string FrameworkId,
+    string HelpText,
+    string AriaRole,
     string? RuntimeId,
     PhysicalRect? Bounds,
-    bool IsEnabled,
-    bool IsKeyboardFocusable,
     bool IsEditable,
-    bool? IsReadOnly);
+    bool? IsReadOnly,
+    AccessibilityElementReference? LabelledBy);
 
 internal sealed record DisplaySnapshot(
     string MonitorHandle,
@@ -66,7 +67,8 @@ internal sealed record SelectionInspection(
 
 internal sealed record InputInspection(
     string ContentStatus,
-    PhysicalRect? CaretRect);
+    PhysicalRect? CaretRect,
+    string CaretPosition);
 
 internal sealed record ContextInspection(
     string InspectionId,
@@ -180,5 +182,117 @@ internal sealed record EditableContextCaptureResult(
     bool Ok,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     EditableContextCapture? Capture,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ContextCaptureError? Error);
+
+internal sealed record RichSelectionContent(
+    string Status,
+    bool HasMeaningfulText,
+    ContextTextRange[] Ranges,
+    string Text,
+    int ActualLength,
+    bool Truncated);
+
+internal sealed record RichInputContent(
+    string Status,
+    string Text,
+    int ActualLength,
+    bool Truncated);
+
+internal sealed record RichDocumentContent(
+    string Status,
+    string Text,
+    int ActualLength,
+    bool Truncated,
+    string ParagraphStatus,
+    string Paragraph,
+    int ParagraphActualLength,
+    bool ParagraphTruncated);
+
+internal sealed record AccessibilityAncestorSnapshot(
+    string Name,
+    string ControlType);
+
+internal sealed record AccessibilityElementReference(
+    string Name,
+    string ControlType,
+    string LocalizedControlType);
+
+internal sealed record AccessibilityTextSnapshot(
+    string Status,
+    string Text,
+    int ActualLength,
+    bool Truncated);
+
+internal sealed record AccessibilityNodeSnapshot(
+    string Name,
+    string ControlType,
+    string LocalizedControlType,
+    string ItemType,
+    string ItemStatus,
+    string HelpText,
+    string FullDescription,
+    string AriaRole,
+    int? PositionInSet,
+    int? SizeOfSet,
+    int? Level,
+    bool IsFocused,
+    bool IsEnabled,
+    bool IsOffscreen,
+    bool IsEditable,
+    bool? IsReadOnly,
+    string? ToggleState,
+    bool? IsSelected,
+    string? ExpandCollapseState,
+    AccessibilityElementReference? LabelledBy,
+    AccessibilityTextSnapshot Value,
+    AccessibilityNodeSnapshot[] Children,
+    bool ChildrenTruncated);
+
+internal sealed record RichAccessibilityTree(
+    string Status,
+    AccessibilityNodeSnapshot[] Roots,
+    int CapturedNodeCount,
+    int TextActualLength,
+    bool Truncated);
+
+internal sealed record RichSurroundingTextContent(
+    string Status,
+    string Before,
+    int BeforeActualLength,
+    string After,
+    int AfterActualLength,
+    bool BeforeTruncated,
+    bool AfterTruncated);
+
+internal sealed record RichAccessibilityAncestors(
+    string Status,
+    AccessibilityAncestorSnapshot[] Items,
+    int ActualCount,
+    bool Truncated);
+
+internal sealed record RichContextCapture(
+    string? ContextToken,
+    string CaptureId,
+    string ActivationId,
+    string CapturedAt,
+    PhysicalPoint TriggerPoint,
+    WindowSnapshot Window,
+    FocusedControlSnapshot FocusedControl,
+    ContextTargetSnapshot Target,
+    RichSelectionContent Selection,
+    RichInputContent Input,
+    RichSurroundingTextContent SurroundingText,
+    RichDocumentContent Document,
+    RichAccessibilityAncestors AccessibilityAncestors,
+    RichAccessibilityTree AccessibilityTree,
+    EditableInputContext Caret,
+    EditableControlContext Control,
+    DisplaySnapshot Display);
+
+internal sealed record RichContextCaptureResult(
+    bool Ok,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    RichContextCapture? Capture,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     ContextCaptureError? Error);

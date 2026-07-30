@@ -1,4 +1,5 @@
 import type { AppLanguage, KeyboardShortcut } from './settings'
+import type { AssistantActionParameters } from './assistant-actions'
 
 export const assistantActionIds = [
   'polish',
@@ -43,10 +44,25 @@ export type LoadingSurfaceViewState = SurfaceViewStateBase & {
   action: AssistantAction
 }
 
+export type ParametersSurfaceViewState = SurfaceViewStateBase & {
+  kind: 'parameters'
+  action: 'translate' | 'ask' | 'draft'
+  parameterKind: 'targetLanguage' | 'question' | 'instruction'
+}
+
 export type ResultSurfaceViewState = SurfaceViewStateBase & {
   kind: 'result'
   action: AssistantAction
   result: string
+  original: string
+  behavior: 'replaceSelection' | 'replaceInput' | 'insertAtCaret' | 'preview'
+  canApply: boolean
+  errorCode: string | null
+}
+
+export type ApplyingSurfaceViewState = SurfaceViewStateBase & {
+  kind: 'applying'
+  action: AssistantAction
 }
 
 export type ErrorSurfaceViewState = SurfaceViewStateBase & {
@@ -61,8 +77,10 @@ export type CompletionSurfaceViewState = SurfaceViewStateBase & {
 
 export type SurfaceViewState =
   | MenuSurfaceViewState
+  | ParametersSurfaceViewState
   | LoadingSurfaceViewState
   | ResultSurfaceViewState
+  | ApplyingSurfaceViewState
   | ErrorSurfaceViewState
   | CompletionSurfaceViewState
 
@@ -77,6 +95,20 @@ export type SurfaceActionInput = {
   action: AssistantAction
 }
 
+export type SurfaceParametersInput = {
+  surfaceId: string
+  parameters: AssistantActionParameters
+}
+
+export type SurfaceResultCommandInput = {
+  surfaceId: string
+  command: 'accept' | 'reject' | 'copy' | 'copyAndClose' | 'retry'
+}
+
 export type SurfaceDismissInput = {
+  surfaceId: string
+}
+
+export type SurfaceBackInput = {
   surfaceId: string
 }

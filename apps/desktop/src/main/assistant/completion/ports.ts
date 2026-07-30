@@ -1,4 +1,4 @@
-import type { ContextCaptureError, EditableContextCapture } from '@shared/contracts/context'
+import type { ContextCaptureError, RichContextCapture } from '@shared/contracts/context'
 import type { KeyboardShortcut } from '@shared/contracts/settings'
 import type {
   NativeInputActivity,
@@ -21,10 +21,11 @@ export type CompletionInputSessionRequest = {
 }
 
 export interface CompletionTargetSession {
-  readonly context: EditableContextCapture
+  readonly context: RichContextCapture
   activateInputInterception(input: CompletionInputSessionRequest): Promise<NativeOperationResult>
   deactivateInputInterception(sessionId: string): Promise<boolean>
   insertText(text: string): Promise<NativeOperationResult>
+  release(): Promise<boolean>
 }
 
 export type CompletionTargetCaptureResult =

@@ -146,6 +146,12 @@ export class AssistantOverlayController {
     }
 
     const physicalBounds = screen.dipToScreenRect(this.window, bounds)
+    if (current.state.kind === 'parameters') {
+      current.renderReady(true)
+      current.renderReady = () => undefined
+      this.activateWindow(true, true)
+      return
+    }
     const menuState = current.state.kind === 'menu' ? current.state : null
     const actionShortcuts = menuState
       ? menuState.groups
@@ -158,7 +164,7 @@ export class AssistantOverlayController {
     const shown = await this.helper.showSurface(
       input.surfaceId,
       physicalBounds,
-      current.state.kind === 'menu',
+      current.state.kind === 'menu' || current.state.kind === 'result',
       actionShortcuts,
     )
     if (!shown.ok) {
@@ -173,7 +179,7 @@ export class AssistantOverlayController {
     }
     current.renderReady(true)
     current.renderReady = () => undefined
-    this.activateWindow(true)
+    this.activateWindow(true, false)
   }
 
   async dismiss(surfaceId: string, notifyHelper: boolean): Promise<void> {
@@ -216,18 +222,24 @@ export class AssistantOverlayController {
     this.window.hide()
   }
 
-  private activateWindow(interactive: boolean): void {
+  private activateWindow(interactive: boolean, textInput = false): void {
     if (this.window.isDestroyed()) {
       return
     }
+    this.window.setFocusable(textInput)
     this.window.setOpacity(1)
     this.window.setIgnoreMouseEvents(!interactive)
+    if (textInput) {
+      this.window.focus()
+    }
   }
 
   private deactivateWindow(): void {
     if (this.window.isDestroyed()) {
       return
     }
+    this.window.blur()
+    this.window.setFocusable(false)
     this.window.setIgnoreMouseEvents(true)
     this.window.setOpacity(0)
   }

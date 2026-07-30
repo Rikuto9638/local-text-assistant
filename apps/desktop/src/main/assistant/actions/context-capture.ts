@@ -1,18 +1,15 @@
 import type {
-  ActionContentCapture,
-  ContextCaptureError,
   ContextInspection,
   ContextTarget,
   PhysicalRect,
+  RichContextCapture,
 } from '@shared/contracts/context'
 import type { AssistantAction } from '@shared/contracts/surface'
-import type { ActionContextPort } from './ports'
 
 function rectanglesMatch(first: PhysicalRect | null, second: PhysicalRect | null): boolean {
   if (!first || !second) {
     return first === second
   }
-
   const tolerance = 4
   return (
     Math.abs(first.x - second.x) <= tolerance &&
@@ -23,65 +20,46 @@ function rectanglesMatch(first: PhysicalRect | null, second: PhysicalRect | null
 }
 
 export function isSameContextTarget(inspection: ContextInspection, target: ContextTarget): boolean {
-  const activationControl = inspection.focusedControl
-  const actionControl = target.focusedControl
-
+  const inspected = inspection.focusedControl
+  const captured = target.focusedControl
   if (
     inspection.window.hwnd !== target.window.hwnd ||
     inspection.window.processId !== target.window.processId
   ) {
     return false
   }
-
-  if (
-    activationControl.runtimeId &&
-    actionControl.runtimeId &&
-    activationControl.runtimeId === actionControl.runtimeId
-  ) {
-    return true
+  if (inspected.runtimeId && captured.runtimeId) {
+    return inspected.runtimeId === captured.runtimeId
   }
-
   return (
-    activationControl.automationId === actionControl.automationId &&
-    activationControl.controlType === actionControl.controlType &&
-    activationControl.className === actionControl.className &&
-    rectanglesMatch(activationControl.bounds, actionControl.bounds)
+    inspected.automationId === captured.automationId &&
+    inspected.controlType === captured.controlType &&
+    inspected.className === captured.className &&
+    rectanglesMatch(inspected.bounds, captured.bounds)
   )
 }
 
 export function hasRequiredActionContent(
   action: AssistantAction,
   inspection: ContextInspection,
-  content: ActionContentCapture,
+  capture: RichContextCapture,
 ): boolean {
   if (inspection.selection.hasMeaningfulText) {
-    return content.kind === 'selection' && content.selection.selectedText.trim().length > 0
+    return capture.selection.status === 'present' && capture.selection.text.trim().length > 0
   }
-
-  if (!content.target.focusedControl.isEditable) {
+  if (
+    !capture.control.isEditable ||
+    capture.control.isReadOnly === true ||
+    capture.control.isPassword ||
+    capture.input.status !== 'available'
+  ) {
     return false
   }
-
   if (action === 'draft') {
-    return content.kind === 'insertion' && content.input.contentStatus === 'empty'
+    return capture.input.text.trim().length === 0
   }
-
-  return content.kind === 'input' && content.input.text.trim().length > 0
-}
-
-type ActionCaptureResult =
-  { ok: true; capture: ActionContentCapture } | { ok: false; error: ContextCaptureError }
-
-export function captureActionContent(
-  helper: ActionContextPort,
-  action: AssistantAction,
-  inspection: ContextInspection,
-): Promise<ActionCaptureResult> {
-  if (inspection.selection.hasMeaningfulText) {
-    return helper.captureSelection(inspection.activationId)
+  if (action === 'continue') {
+    return capture.input.text.trim().length > 0 && capture.caret.caretPosition === 'end'
   }
-  if (action === 'draft') {
-    return helper.captureInsertion(inspection.activationId)
-  }
-  return helper.captureInput(inspection.activationId)
+  return capture.input.text.trim().length > 0
 }

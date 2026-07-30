@@ -1,4 +1,5 @@
 import {
+  defaultContextCaptureLimits,
   defaultKeyboardShortcuts,
   shortcutIds,
   type PersistedSettings,
@@ -27,6 +28,7 @@ export function createDefaultSettings(): PersistedSettings {
       autocomplete: {
         delayMs: 500,
       },
+      contextCapture: { ...defaultContextCaptureLimits },
     },
     shortcuts: Object.fromEntries(
       shortcutIds.map((shortcutId) => [

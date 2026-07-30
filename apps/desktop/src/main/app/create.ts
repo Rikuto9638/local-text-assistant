@@ -2,6 +2,8 @@ import { optimizer } from '@electron-toolkit/utils'
 import { app } from 'electron'
 
 import { createAssistant } from '@main/assistant/create'
+import { DummyAssistantActionExecutor } from '@main/assistant/actions/dummy-executor'
+import { DummyCompletionExecutor } from '@main/assistant/completion/dummy-executor'
 import { createFoundry } from '@main/foundry/create'
 import { NativeHelperClient } from '@main/integrations/native-helper/client'
 import { NativeHelperAssistantAdapter } from '@main/integrations/native-helper/assistant-adapter'
@@ -27,8 +29,16 @@ export async function createApplication(runtimePaths: RuntimePaths): Promise<App
   const nativeHelper = new NativeHelperClient()
   const assistantNativeIntegration = new NativeHelperAssistantAdapter(nativeHelper)
   const overlayWindow = createOverlayWindow()
-  const assistant = createAssistant(settings, assistantNativeIntegration, overlayWindow.window)
-  const disposeSettingsSubscription = settings.onCommitted(assistant.applySettings)
+  const assistant = createAssistant(settings, assistantNativeIntegration, overlayWindow.window, {
+    actions: new DummyAssistantActionExecutor(),
+    completion: new DummyCompletionExecutor(),
+  })
+  const disposeSettingsSubscription = settings.onCommitted((snapshot) => {
+    assistant.applySettings(snapshot)
+    void nativeHelper
+      .configureContextCapture(snapshot.assistant.contextCapture)
+      .catch((error) => console.error('Could not update native context capture limits.', error))
+  })
   const lifecycle = createAppLifecycle(assistant, nativeHelper, disposeSettingsSubscription)
 
   registerApplicationIpc({
@@ -50,8 +60,9 @@ export async function createApplication(runtimePaths: RuntimePaths): Promise<App
 
       createMainWindow()
       await overlayWindow.ready
-      await nativeHelper.initialize()
-      assistant.applySettings(settings.getSnapshot())
+      const snapshot = settings.getSnapshot()
+      await nativeHelper.initialize(snapshot.assistant.contextCapture)
+      assistant.applySettings(snapshot)
 
       app.on('activate', () => {
         createMainWindow()
