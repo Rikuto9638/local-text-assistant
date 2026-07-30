@@ -5,7 +5,6 @@ import type {
   NativeInputCommandRequested,
   NativeInputInterceptionDismissed,
   NativeOperationResult,
-  NativeStatePort,
 } from '../dependencies'
 
 export type CompletionInputSessionRequest = {
@@ -31,7 +30,7 @@ export interface CompletionTargetSession {
 export type CompletionTargetCaptureResult =
   { ok: true; session: CompletionTargetSession } | { ok: false; error: ContextCaptureError }
 
-export interface CompletionTargetProvider extends NativeStatePort {
+export interface CompletionTargetProvider {
   captureTarget(activationId: string): Promise<CompletionTargetCaptureResult>
   startInputObservation(observerId: string): Promise<boolean>
   stopInputObservation(observerId: string): Promise<boolean>

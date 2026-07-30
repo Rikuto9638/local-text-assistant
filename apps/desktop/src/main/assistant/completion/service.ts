@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import type { RichContextCapture } from '@shared/contracts/context'
 import type { PersistedSettings } from '@shared/contracts/settings'
-import type { AssistantSettings, NativeInputActivity } from '../dependencies'
+import type { AssistantSettings, NativeInputActivity, NativeStatePort } from '../dependencies'
 import type { SurfaceCoordinatorPort, SurfaceLease } from '../overlay/ports'
 import type { CompletionExecutor } from './executor'
 import type { CompletionTargetProvider } from './ports'
@@ -32,6 +32,7 @@ export class InlineCompletionService {
 
   constructor(
     private readonly target: CompletionTargetProvider,
+    private readonly nativeState: NativeStatePort,
     private readonly assistantSettings: AssistantSettings,
     private readonly surfaces: SurfaceCoordinatorPort,
     private readonly executor: CompletionExecutor,
@@ -63,7 +64,7 @@ export class InlineCompletionService {
           this.cancel(false)
         }
       }),
-      target.onStateChanged(() => this.reconcileObservation()),
+      nativeState.onStateChanged(() => this.reconcileObservation()),
       surfaces.onAvailabilityChanged(() => {
         if (!surfaces.isAvailable('completion')) {
           this.cancel()
@@ -99,7 +100,7 @@ export class InlineCompletionService {
       this.settings?.assistant.enabled &&
       this.settings.assistant.features.autocomplete &&
       this.surfaces.isAvailable('completion') &&
-      this.target.getState().status === 'ready',
+      this.nativeState.getState().status === 'ready',
     )
   }
 

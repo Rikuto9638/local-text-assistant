@@ -14,11 +14,8 @@ import { AssistantSurfaceCoordinator } from './overlay/surface-coordinator'
 import { GlobalShortcutService } from './shortcuts'
 import type { CompletionTargetProvider } from './completion/ports'
 
-type AssistantNativePorts = ActionContextPort &
-  ContextInspectionPort &
-  CompletionTargetProvider &
-  IntegrationHealthPort &
-  OverlayInteractionPort
+type AssistantProviderPorts = ActionContextPort & ContextInspectionPort & CompletionTargetProvider
+type AssistantNativePorts = IntegrationHealthPort & OverlayInteractionPort
 
 export type Assistant = {
   overlay: AssistantOverlayController
@@ -30,6 +27,7 @@ export type Assistant = {
 
 export function createAssistant(
   settings: AssistantSettings,
+  provider: AssistantProviderPorts,
   nativeHelper: AssistantNativePorts,
   overlayWindow: BrowserWindow,
   executors: {
@@ -39,14 +37,16 @@ export function createAssistant(
 ): Assistant {
   const overlay = new AssistantOverlayController(overlayWindow, nativeHelper)
   const surfaces = new AssistantSurfaceCoordinator(overlay)
-  const actions = new AssistantActionService(nativeHelper, settings, surfaces, executors.actions)
+  const actions = new AssistantActionService(provider, settings, surfaces, executors.actions)
   const activation = new AssistantActivationService(
     nativeHelper,
+    provider,
     settings,
     new GlobalShortcutService(),
     actions,
   )
   const completion = new InlineCompletionService(
+    provider,
     nativeHelper,
     settings,
     surfaces,

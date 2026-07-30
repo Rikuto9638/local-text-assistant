@@ -13,6 +13,7 @@ export function createAppLifecycle(
   nativeHelper: NativeHelperClient,
   browserExtensionServer: BrowserExtensionServer,
   disposeSettingsSubscription: () => void,
+  disposeProviders: () => void,
 ): AppLifecycle {
   let exitOperation: Promise<void> | null = null
 
@@ -21,6 +22,7 @@ export function createAppLifecycle(
       exitOperation ??= (async () => {
         disposeSettingsSubscription()
         assistant.dispose()
+        disposeProviders()
         await browserExtensionServer.stop()
         await nativeHelper.shutdown()
         if (relaunch) {

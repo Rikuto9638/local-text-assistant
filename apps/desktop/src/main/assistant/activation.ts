@@ -80,7 +80,8 @@ export class AssistantActivationService {
   private shortcutCaptureActive = false
 
   constructor(
-    private readonly helper: IntegrationHealthPort & ContextInspectionPort,
+    private readonly integrationHealth: IntegrationHealthPort,
+    private readonly context: ContextInspectionPort,
     private readonly settings: AssistantSettings,
     private readonly shortcuts: GlobalShortcutService,
     private readonly surfaces: ActivationSurfacePort,
@@ -130,12 +131,12 @@ export class AssistantActivationService {
       return
     }
 
-    const helperState = this.helper.getState()
+    const helperState = this.integrationHealth.getState()
     const helperAvailable =
       helperState.status === 'ready' || helperState.errorCode === 'hotkeyUnavailable'
     if (!settings.assistant.enabled || !helperAvailable) {
       this.shortcuts.unregister(activationShortcutId)
-      this.helper.clearIntegrationError('hotkeyUnavailable')
+      this.integrationHealth.clearIntegrationError('hotkeyUnavailable')
       return
     }
 
@@ -152,10 +153,10 @@ export class AssistantActivationService {
       console.error('Could not register the assistant activation shortcut.', error)
     }
     if (!registered) {
-      this.helper.reportIntegrationError('hotkeyUnavailable')
+      this.integrationHealth.reportIntegrationError('hotkeyUnavailable')
       return
     }
-    this.helper.clearIntegrationError('hotkeyUnavailable')
+    this.integrationHealth.clearIntegrationError('hotkeyUnavailable')
   }
 
   dispose(): void {
@@ -171,7 +172,7 @@ export class AssistantActivationService {
     const generation = this.generation
     const activationId = randomUUID()
     try {
-      const result = await this.helper.inspectContext(activationId)
+      const result = await this.context.inspectContext(activationId)
       if (this.disposed || generation !== this.generation) {
         return
       }
