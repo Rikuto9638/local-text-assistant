@@ -8,15 +8,17 @@
     "build": "pnpm --filter app build",
     "build:win": "pnpm helper:win:publish && pnpm --filter app build:win",
     "helper:win:restore": "dotnet restore apps/helper/windows/LocalTextAssistant.NativeHelper.csproj",
+    "helper:win:format": "dotnet format apps/helper/windows/LocalTextAssistant.NativeHelper.csproj --no-restore",
     "helper:win:build": "dotnet build apps/helper/windows/LocalTextAssistant.NativeHelper.csproj --configuration Release --runtime win-x64",
     "helper:win:build:debug": "dotnet build apps/helper/windows/LocalTextAssistant.NativeHelper.csproj --configuration Debug --runtime win-x64 --output apps/helper/windows/bin/Debug",
     "helper:win:publish": "dotnet publish apps/helper/windows/LocalTextAssistant.NativeHelper.csproj --configuration Release --runtime win-x64 --self-contained true --output apps/helper/windows/out",
     "typecheck": "pnpm --filter app typecheck",
-    "format": "prettier --write .",
+    "format": "prettier --write . --ignore-unknown && pnpm helper:win:format",
     "lint": "oxlint",
     "prepare": "husky"
   },
   "lint-staged": {
+    "apps/helper/windows/**/*.cs": "dotnet format apps/helper/windows/LocalTextAssistant.NativeHelper.csproj --no-restore --include",
     "*": "prettier --write --ignore-unknown"
   },
   "devDependencies": {
