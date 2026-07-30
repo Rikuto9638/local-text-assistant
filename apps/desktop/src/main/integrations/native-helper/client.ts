@@ -51,7 +51,7 @@ import {
 function helperExecutablePath(): string {
   const executableName = 'local-text-assistant-helper.exe'
   return app.isPackaged
-    ? join(process.resourcesPath, 'native', 'windows-x64', executableName)
+    ? join(process.resourcesPath, 'native', `windows-${process.arch}`, executableName)
     : join(app.getAppPath(), '..', 'helper', 'windows', 'bin', 'Debug', executableName)
 }
 
@@ -110,7 +110,7 @@ export class NativeHelperClient {
 
   async initialize(): Promise<void> {
     this.setState({ status: 'starting', errorCode: null })
-    if (process.platform !== 'win32' || process.arch !== 'x64') {
+    if (process.platform !== 'win32' || (process.arch !== 'x64' && process.arch !== 'arm64')) {
       this.setState({ status: 'disabled', errorCode: 'unsupportedPlatform' })
       return
     }

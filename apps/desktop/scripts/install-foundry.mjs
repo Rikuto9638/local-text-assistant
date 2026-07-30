@@ -5,7 +5,18 @@ import path from 'node:path'
 
 const require = createRequire(import.meta.url)
 const sdkRoot = path.dirname(require.resolve('foundry-local-sdk/package.json'))
-const platformKey = `${process.platform}-${process.arch}`
+const requestedArch = process.argv[2]
+
+if (requestedArch !== undefined && requestedArch !== 'x64' && requestedArch !== 'arm64') {
+  throw new Error(`Unsupported Foundry Local target architecture: ${requestedArch}`)
+}
+if (requestedArch !== undefined && requestedArch !== process.arch) {
+  throw new Error(
+    `Foundry Local cannot be installed for ${requestedArch} from a ${process.arch} Node.js process. Run this build with ${requestedArch} Node.js.`,
+  )
+}
+
+const platformKey = `${process.platform}-${requestedArch ?? process.arch}`
 const coreDirectory = path.join(sdkRoot, 'foundry-local-core', platformKey)
 const extension =
   process.platform === 'win32' ? '.dll' : process.platform === 'darwin' ? '.dylib' : '.so'

@@ -15,11 +15,11 @@ win:
   executableName: app
   extraResources:
     - from: ../helper/windows/out
-      to: native/windows-x64
+      to: native/windows-${arch}
       filter:
         - local-text-assistant-helper.exe
 nsis:
-  artifactName: ${name}-${version}-setup.${ext}
+  artifactName: ${name}-${version}-${arch}-setup.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
