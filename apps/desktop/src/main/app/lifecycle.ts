@@ -1,6 +1,7 @@
 import { app } from 'electron'
 
 import type { Assistant } from '@main/assistant/create'
+import type { InlineCompletionServer } from '@main/integrations/inline-completion/create'
 import type { NativeHelperClient } from '@main/integrations/native-helper/client'
 
 export type AppLifecycle = {
@@ -10,6 +11,7 @@ export type AppLifecycle = {
 export function createAppLifecycle(
   assistant: Assistant,
   nativeHelper: NativeHelperClient,
+  inlineCompletion: InlineCompletionServer,
   disposeSettingsSubscription: () => void,
 ): AppLifecycle {
   let exitOperation: Promise<void> | null = null
@@ -19,6 +21,7 @@ export function createAppLifecycle(
       exitOperation ??= (async () => {
         disposeSettingsSubscription()
         assistant.dispose()
+        await inlineCompletion.stop()
         await nativeHelper.shutdown()
         if (relaunch) {
           app.relaunch()

@@ -92,7 +92,7 @@ Edge で入力中のテキストの続きを、ローカル AI モデルに書�
 
 ### ⑤ ネイティブホスト → アプリ (名前付きパイプ + JSON-RPC 2.0)
 
-パイプ名は `\\.\pipe\local-text-assistant.inline-completion.v1`、フレーミングは LSP と同じ `Content-Length: <bytes>\r\n\r\n<json>` です。アプリ側は `vscode-jsonrpc` の `StreamMessageReader` / `StreamMessageWriter` をパイプの socket に繋ぐだけで実装できます。
+パイプ名は `\\.\pipe\local-text-assistant.inline-completion.v1`、フレーミングは LSP と同じ `Content-Length: <bytes>\r\n\r\n<json>` です。アプリ側は `vscode-jsonrpc` の `SocketMessageReader` / `SocketMessageWriter` をパイプの socket に繋ぐだけで実装できます。
 
 <!-- prettier-ignore -->
 ```jsonc
@@ -167,7 +167,24 @@ Edge で入力中のテキストの続きを、ローカル AI モデルに書�
 | `openai`     | 任意の OpenAI 互換エンドポイント      | `native-host/prompt.js` | LM Studio / Ollama など単体での検証      |
 | `mock`       | 決め打ちのルール                      | —                       | プロトコルと拡張機能だけを切り離して確認 |
 
-> **現状の注意**: `main` ブランチのデスクトップアプリはまだこのパイプを開いていません (root README の実装状況表の「文章支援」が未実装)。そのため既定の `config.json` は `"fallback": "mock"` にしてあり、アプリに接続できないときはモック補完でゴーストの表示だけ確認できます。アプリ側の実装は別ブランチで進めます。`"fallback": "none"` にすると、接続できない場合は候補を出さず `reason` だけを返します。
+アプリに接続できないときの挙動は `fallback` で決まります。既定の `config.json` は `"fallback": "mock"` にしてあり、アプリを起動していなくてもゴーストの表示だけ確認できます。`"fallback": "none"` にすると候補を出さず `reason` だけを返します。
+
+### アプリ側の実装
+
+| ファイル                                                           | 役割                                                     |
+| ------------------------------------------------------------------ | -------------------------------------------------------- |
+| `apps/desktop/src/main/integrations/inline-completion/server.ts`   | 名前付きパイプの待ち受けと JSON-RPC 配線、キャンセル処理 |
+| `apps/desktop/src/main/integrations/inline-completion/protocol.ts` | 外部から届く JSON の検証と長さ上限                       |
+| `apps/desktop/src/main/integrations/inline-completion/prompt.ts`   | プロンプト構築 (プロフィール設定を反映)                  |
+| `apps/desktop/src/main/integrations/inline-completion/service.ts`  | ロード済みモデルでの推論、推論パラメータの適用           |
+| `apps/desktop/src/shared/contracts/inline-completion.ts`           | リクエスト・レスポンス型とエラーコード                   |
+
+アプリ側の挙動で押さえておく点:
+
+- **アシスタント設定に従う**: 「アシスタントを有効化」と「テキスト補完」が両方オンでなければ `featureDisabled` を返します
+- **推論パラメータ**: ホーム画面で保存した temperature / topP / topK / frequencyPenalty / presencePenalty をそのまま使います。`maxTokens` だけは補完用に 64 トークンを上限として抑えます
+- **同時実行は 1 件**: ローカルモデルは同時に 1 件しか処理できないため、生成中に来た要求は待たせずに `busy` を返します。待たせても返す頃には入力が進んで候補が無効になっているだけです
+- **キャンセルの限界**: Foundry Local SDK の `completeChat` は FFI 呼び出しで、開始後は中断できません。`$/cancelRequest` を受けても生成自体は完走し、結果を破棄します
 
 ---
 
@@ -189,8 +206,9 @@ edge-inline-completion/
 │   ├── install.ps1     # Edge へのホスト登録
 │   └── uninstall.ps1
 └── test/
-    ├── protocol.test.mjs # 両方のプロトコルの自動テスト
-    └── test-page.html    # 手動テスト用ページ
+    ├── protocol.test.mjs    # ホストのプロトコル自動テスト
+    ├── app-interop.test.mjs # アプリ (vscode-jsonrpc) との相互運用テスト
+    └── test-page.html       # 手動テスト用ページ
 ```
 
 ---
@@ -230,9 +248,18 @@ cd edge-inline-completion\native-host
 
 1. `native-host/config.json` を `"mode": "app"` にする (既定)
 2. リポジトリルートで `pnpm dev` でアプリを起動し、ホーム画面でモデルを選んで「適用」する
-3. アプリがパイプを開いていれば、入力に応じてアプリのモデルが候補を返す
+3. 設定画面で「アシスタントを有効化」と「テキスト補完」をオンにする
+4. Edge の入力欄に入力すると、アプリのモデルが候補を返す
 
-`host.log` に `connected \\.\pipe\...` が出れば接続できています。`reason: "notRunning"` が続く場合はアプリがパイプを開いていません。
+アプリ側は起動時にパイプを開き、コンソールに `Inline completion pipe is listening on \\.\pipe\...` を出します。ホスト側は `host.log` に `connected \\.\pipe\...` が出れば接続できています。
+
+| `reason`          | 原因                                                |
+| ----------------- | --------------------------------------------------- |
+| `notRunning`      | アプリが起動していない / パイプを開けていない       |
+| `modelNotLoaded`  | ホーム画面でモデルを「適用」していない              |
+| `featureDisabled` | アシスタント設定でアシスタントかテキスト補完がオフ  |
+| `busy`            | 直前の生成がまだ終わっていない (入力を止めれば解消) |
+| `timeout`         | 生成が `requestTimeoutMs` 以内に終わらなかった      |
 
 ### 5. アプリを使わず OpenAI 互換エンドポイントに直接繋ぐ (任意)
 
@@ -272,14 +299,17 @@ cd edge-inline-completion\native-host
 
 ## 自動テスト
 
-拡張機能 ↔ ホスト (長さプレフィックス付き JSON) と、ホスト ↔ アプリ (名前付きパイプ + JSON-RPC) の両方を検証します。アプリの代わりにテスト内でパイプサーバーを立てるため、アプリの起動は不要です。
+いずれもアプリの起動は不要です (テスト内でアプリ役を立てます)。
 
 ```powershell
 cd edge-inline-completion
 node test\protocol.test.mjs
+node test\app-interop.test.mjs
 ```
 
-検証内容: ping/pong、モック補完、連結フレームの分割、アプリ未起動時の理由コード、mock フォールバック、アプリからの候補受け取り、エラーコードの変換、`$/cancelRequest` の転送。
+`protocol.test.mjs` はホストを実際に起動して検証します: ping/pong、モック補完、連結フレームの分割、アプリ未起動時の理由コード、mock フォールバック、アプリからの候補受け取り、エラーコードの変換、`$/cancelRequest` の転送。
+
+`app-interop.test.mjs` は `app-client.js` の手書きフレーミングが、アプリ側が使う `vscode-jsonrpc` の `SocketMessageReader` / `SocketMessageWriter` と本当に噛み合うかを実物同士で確認します (`protocol.test.mjs` のアプリ役も手書きなので、両方が同じ勘違いをしていると気づけないため)。リポジトリルートで `pnpm install` していない場合はスキップされます。
 
 ---
 

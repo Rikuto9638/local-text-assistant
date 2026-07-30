@@ -2,7 +2,7 @@
 //
 // トランスポートは Windows 名前付きパイプ (`\\.\pipe\...`)、
 // フレーミングは LSP と同じ `Content-Length: <bytes>\r\n\r\n<json>` 形式。
-// アプリ側は vscode-jsonrpc の StreamMessageReader / StreamMessageWriter を
+// アプリ側は vscode-jsonrpc の SocketMessageReader / SocketMessageWriter を
 // そのままパイプの socket に接続すれば実装できる。
 //
 // このクライアントは「プロンプトを組まない」。ページから集めた素材を構造化した

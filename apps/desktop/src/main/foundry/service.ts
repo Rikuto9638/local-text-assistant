@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { FoundryLocalManager, type IModel } from 'foundry-local-sdk'
+import { FoundryLocalManager, type ChatClient, type IModel } from 'foundry-local-sdk'
 import type {
   FoundryRuntimeSnapshot,
   ModelCatalogItem,
@@ -149,6 +149,27 @@ export class FoundryService {
 
   getDownloadSnapshot(): ModelDownloadSnapshot {
     return cloneDownloadSnapshot(this.downloadSnapshot)
+  }
+
+  /**
+   * ロード済みモデルのチャットクライアントを返す。モデルが未ロードなら null。
+   *
+   * 推論は操作キューを通さない。カタログ更新やダウンロードは数分かかることがあり、
+   * その後ろで補完が待たされると使い物にならないため。
+   */
+  createChatSession(): {
+    client: ChatClient
+    target: { modelId: string; variantId: string }
+  } | null {
+    const model = this.loadedModel
+    if (!model) {
+      return null
+    }
+
+    return {
+      client: model.createChatClient(),
+      target: { modelId: model.alias, variantId: model.id },
+    }
   }
 
   subscribeCatalog(listener: SnapshotListener<ModelCatalogSnapshot>): () => void {
