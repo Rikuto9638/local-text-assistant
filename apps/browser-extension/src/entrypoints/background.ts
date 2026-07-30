@@ -1,4 +1,4 @@
-import { DesktopConnection } from '../src/background/desktop-connection'
+import { DesktopConnection } from '@/background/desktop-connection'
 
 export default defineBackground(() => {
   const connection = new DesktopConnection()

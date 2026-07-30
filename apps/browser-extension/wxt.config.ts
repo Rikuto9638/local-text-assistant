@@ -1,6 +1,7 @@
 import { defineConfig } from 'wxt'
 
 export default defineConfig({
+  srcDir: 'src',
   manifest: ({ browser }) => ({
     name: 'Local Text Assistant',
     description: 'Browser extension for Local Text Assistant',

@@ -19,8 +19,8 @@ import {
 import type {
   BrowserExtensionDiagnosticCommand,
   BrowserExtensionDiagnosticSnapshot,
-} from '../diagnostics'
-import { probeActivePage } from './page-probe'
+} from '@/diagnostics'
+import { probeActivePage } from '@/background/page-probe'
 
 const portStorageKey = 'browserExtensionPort'
 const instanceIdStorageKeys = {

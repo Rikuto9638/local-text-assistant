@@ -1,7 +1,7 @@
 import type {
   BrowserExtensionDiagnosticCommand,
   BrowserExtensionDiagnosticSnapshot,
-} from '../../src/diagnostics'
+} from '@/diagnostics'
 
 const connection = browser.runtime.connect({ name: 'browser-extension-diagnostics' })
 
