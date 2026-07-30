@@ -37,9 +37,7 @@ export async function createApplication(runtimePaths: RuntimePaths): Promise<App
   const browserExtensionServer = new BrowserExtensionServer(settings, !app.isPackaged)
   const assistantNativeIntegration = new NativeHelperAssistantAdapter(nativeHelper)
   const providerRegistry = new ProviderRegistry()
-  const disposeNativeProvider = providerRegistry.register(
-    new NativeApplicationProvider(assistantNativeIntegration),
-  )
+  providerRegistry.register(new NativeApplicationProvider(assistantNativeIntegration))
   const providerRouter = new ProviderRouter(providerRegistry, nativeApplicationProviderId)
   const overlayWindow = createOverlayWindow()
   const assistant = createAssistant(
@@ -65,7 +63,6 @@ export async function createApplication(runtimePaths: RuntimePaths): Promise<App
     disposeSettingsSubscription,
     () => {
       providerRouter.dispose()
-      disposeNativeProvider()
       providerRegistry.dispose()
     },
   )

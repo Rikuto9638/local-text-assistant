@@ -6,23 +6,30 @@ import type {
 } from '../completion/ports'
 import { ProviderLease } from './lease'
 import type { ProviderRegistry } from './registry'
-import { providerCapabilities, type AssistantProvider, type ProviderCapability } from './types'
+import {
+  providerCapabilities,
+  type NativeApplicationProviderContract,
+  type ProviderCapability,
+  type ProviderRegistration,
+} from './types'
+
+type NativeProviderLease = ProviderLease<NativeApplicationProviderContract>
 
 export class ProviderRouter
   implements ContextInspectionPort, ActionContextPort, CompletionTargetProvider
 {
-  private readonly contextLeases = new Map<string, ProviderLease>()
-  private readonly observerLeases = new Map<string, ProviderLease>()
+  private readonly contextLeases = new Map<string, NativeProviderLease>()
+  private readonly observerLeases = new Map<string, NativeProviderLease>()
   private readonly subscriptions = new Set<() => void>()
   private disposed = false
 
   constructor(
     private readonly registry: ProviderRegistry,
-    private readonly defaultProviderId: string,
+    private readonly nativeProviderId: string,
   ) {}
 
   inspectContext: ContextInspectionPort['inspectContext'] = async (activationId) => {
-    const lease = this.acquire(providerCapabilities.inspectContext)
+    const lease = this.acquire()
     try {
       return await lease.use(providerCapabilities.inspectContext).inspectContext(activationId)
     } finally {
@@ -31,7 +38,7 @@ export class ProviderRouter
   }
 
   captureRich: ActionContextPort['captureRich'] = async (activationId) => {
-    const lease = this.acquire(providerCapabilities.captureContext)
+    const lease = this.acquire()
     try {
       const result = await lease.use(providerCapabilities.captureContext).captureRich(activationId)
       const contextToken = result.ok ? result.capture.contextToken : null
@@ -76,7 +83,7 @@ export class ProviderRouter
   }
 
   captureTarget: CompletionTargetProvider['captureTarget'] = async (activationId) => {
-    const lease = this.acquire(providerCapabilities.captureCompletion)
+    const lease = this.acquire()
     try {
       const result = await lease
         .use(providerCapabilities.captureCompletion)
@@ -99,7 +106,7 @@ export class ProviderRouter
     if (this.observerLeases.has(observerId)) {
       throw new Error(`Input observer "${observerId}" is already active.`)
     }
-    const lease = this.acquire(providerCapabilities.observeInput)
+    const lease = this.acquire()
     try {
       const started = await lease
         .use(providerCapabilities.observeInput)
@@ -173,26 +180,29 @@ export class ProviderRouter
     }
   }
 
-  private acquire(requiredCapability: ProviderCapability): ProviderLease {
+  private acquire(): NativeProviderLease {
     if (this.disposed) {
       throw new Error('The provider router has been disposed.')
     }
-    const registration = this.registry.get(this.defaultProviderId)
+    const registration = this.registry.get(this.nativeProviderId)
     if (!registration) {
-      throw new Error(`Provider "${this.defaultProviderId}" is not registered.`)
+      throw new Error(`Provider "${this.nativeProviderId}" is not registered.`)
     }
-    if (!registration.provider.capabilities.has(requiredCapability)) {
+    if (registration.provider.kind !== 'native-application') {
       throw new Error(
-        `Provider "${this.defaultProviderId}" does not support capability "${requiredCapability}".`,
+        `Provider "${registration.provider.id}" is not a native application provider.`,
       )
     }
-    return new ProviderLease(this.registry, registration)
+    return new ProviderLease(
+      this.registry,
+      registration as ProviderRegistration<NativeApplicationProviderContract>,
+    )
   }
 
   private contextProvider(
     contextToken: string,
     requiredCapability: ProviderCapability,
-  ): AssistantProvider {
+  ): NativeApplicationProviderContract {
     const lease = this.contextLeases.get(contextToken)
     if (!lease) {
       throw new Error(`Context token "${contextToken}" does not have an active provider lease.`)
@@ -201,7 +211,7 @@ export class ProviderRouter
   }
 
   private wrapCompletionSession(
-    lease: ProviderLease,
+    lease: NativeProviderLease,
     session: CompletionTargetSession,
   ): CompletionTargetSession {
     let released = false
@@ -242,9 +252,9 @@ export class ProviderRouter
 
   private subscribe(
     capability: ProviderCapability,
-    subscribe: (provider: AssistantProvider) => () => void,
+    subscribe: (provider: NativeApplicationProviderContract) => () => void,
   ): () => void {
-    const lease = this.acquire(capability)
+    const lease = this.acquire()
     let disposeProviderSubscription: () => void
     try {
       disposeProviderSubscription = subscribe(lease.use(capability))

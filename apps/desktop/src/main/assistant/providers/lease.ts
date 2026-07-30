@@ -1,20 +1,16 @@
 import type { ProviderRegistry } from './registry'
 import type { AssistantProvider, ProviderCapability, ProviderRegistration } from './types'
 
-export class ProviderLease {
+export class ProviderLease<TProvider extends AssistantProvider = AssistantProvider> {
   private released = false
 
   constructor(
     private readonly registry: ProviderRegistry,
-    private readonly registration: ProviderRegistration,
+    private readonly registration: ProviderRegistration<TProvider>,
   ) {}
 
   get providerId(): string {
     return this.registration.provider.id
-  }
-
-  get providerKind(): AssistantProvider['kind'] {
-    return this.registration.provider.kind
   }
 
   isValid(): boolean {
@@ -24,7 +20,7 @@ export class ProviderLease {
     )
   }
 
-  use(requiredCapability: ProviderCapability): AssistantProvider {
+  use(requiredCapability: ProviderCapability): TProvider {
     if (!this.isValid()) {
       throw new Error(`Provider lease for "${this.providerId}" is no longer valid.`)
     }

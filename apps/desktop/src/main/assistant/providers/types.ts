@@ -14,14 +14,18 @@ export type ProviderCapability = (typeof providerCapabilities)[keyof typeof prov
 
 export type ProviderKind = 'native-application' | 'browser-page'
 
-export interface AssistantProvider
-  extends ContextInspectionPort, ActionContextPort, CompletionTargetProvider {
+export interface AssistantProvider {
   readonly id: string
   readonly kind: ProviderKind
   readonly capabilities: ReadonlySet<ProviderCapability>
 }
 
-export type ProviderRegistration = {
-  provider: AssistantProvider
+export interface NativeApplicationProviderContract
+  extends AssistantProvider, ContextInspectionPort, ActionContextPort, CompletionTargetProvider {
+  readonly kind: 'native-application'
+}
+
+export type ProviderRegistration<TProvider extends AssistantProvider = AssistantProvider> = {
+  provider: TProvider
   generation: number
 }
