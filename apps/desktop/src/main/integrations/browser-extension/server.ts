@@ -16,9 +16,11 @@ import {
   type BrowserProviderIdentity,
   type BrowserProviderResponseMessage,
 } from '@local-text-assistant/protocols/providers/browser'
+import type { ProviderRegistry } from '@main/assistant/providers/registry'
 import type { SettingsService } from '@main/settings/service'
 import type { PersistedSettings } from '@shared/contracts/settings'
 import { WebSocket, WebSocketServer, type RawData } from 'ws'
+import { BrowserPageProvider } from './provider'
 
 const handshakeTimeoutMs = 5_000
 const requestTimeoutMs = 5_000
@@ -35,6 +37,7 @@ type BrowserConnection = {
   connectionId: string
   identity: BrowserProviderIdentity
   pendingRequests: Map<string, PendingRequest>
+  unregisterProvider: (() => void) | null
 }
 
 function errorMessage(error: unknown): string {
@@ -53,6 +56,7 @@ export class BrowserExtensionServer {
   constructor(
     private readonly settings: SettingsService,
     private readonly development: boolean,
+    private readonly providerRegistry: ProviderRegistry,
   ) {
     const configuredPort = settings.getSnapshot().browserExtension.port
     this.port = configuredPort ?? getDefaultBrowserProviderPort(development)
@@ -174,6 +178,7 @@ export class BrowserExtensionServer {
           connectionId: randomUUID(),
           identity: parsed.data.identity,
           pendingRequests: new Map(),
+          unregisterProvider: null,
         }
         this.connections.set(connection.connectionId, connection)
         this.send(socket, {
@@ -198,6 +203,8 @@ export class BrowserExtensionServer {
         return
       }
       this.connections.delete(connection.connectionId)
+      connection.unregisterProvider?.()
+      connection.unregisterProvider = null
       for (const pending of connection.pendingRequests.values()) {
         clearTimeout(pending.timeout)
         pending.reject(new Error('The browser extension disconnected.'))
@@ -251,6 +258,19 @@ export class BrowserExtensionServer {
       if (result.sessionId !== connection.identity.sessionId) {
         throw new Error('The health response session does not match the hello message.')
       }
+      if (
+        connection.socket.readyState !== WebSocket.OPEN ||
+        this.connections.get(connection.connectionId) !== connection
+      ) {
+        return
+      }
+      connection.unregisterProvider = this.providerRegistry.register(
+        new BrowserPageProvider(
+          connection.endpointId,
+          connection.connectionId,
+          connection.identity,
+        ),
+      )
     } catch (error) {
       connection.socket.close(1011, `Health check failed: ${errorMessage(error)}`.slice(0, 123))
     }

@@ -34,11 +34,15 @@ export async function createApplication(runtimePaths: RuntimePaths): Promise<App
   const settings = await createSettings(runtimePaths.userData)
   const foundry = createFoundry(runtimePaths.appData, settings.getSnapshot().models.cacheDirectory)
   const nativeHelper = new NativeHelperClient()
-  const browserExtensionServer = new BrowserExtensionServer(settings, !app.isPackaged)
   const assistantNativeIntegration = new NativeHelperAssistantAdapter(nativeHelper)
   const providerRegistry = new ProviderRegistry()
   providerRegistry.register(new NativeApplicationProvider(assistantNativeIntegration))
   const providerRouter = new ProviderRouter(providerRegistry, nativeApplicationProviderId)
+  const browserExtensionServer = new BrowserExtensionServer(
+    settings,
+    !app.isPackaged,
+    providerRegistry,
+  )
   const overlayWindow = createOverlayWindow()
   const assistant = createAssistant(
     settings,

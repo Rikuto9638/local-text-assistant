@@ -22,8 +22,8 @@ export function createAppLifecycle(
       exitOperation ??= (async () => {
         disposeSettingsSubscription()
         assistant.dispose()
-        disposeProviders()
         await browserExtensionServer.stop()
+        disposeProviders()
         await nativeHelper.shutdown()
         if (relaunch) {
           app.relaunch()

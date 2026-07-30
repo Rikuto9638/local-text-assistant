@@ -1,4 +1,4 @@
-import type { AssistantProvider, ProviderRegistration } from './types'
+import type { AssistantProvider, ProviderKind, ProviderRegistration } from './types'
 
 export class ProviderRegistry {
   private readonly registrations = new Map<string, ProviderRegistration>()
@@ -28,6 +28,11 @@ export class ProviderRegistry {
 
   get(providerId: string): ProviderRegistration | null {
     return this.registrations.get(providerId) ?? null
+  }
+
+  list(kind?: ProviderKind): AssistantProvider[] {
+    const providers = [...this.registrations.values()].map(({ provider }) => provider)
+    return kind ? providers.filter((provider) => provider.kind === kind) : providers
   }
 
   isCurrent(providerId: string, generation: number): boolean {
