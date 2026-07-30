@@ -271,3 +271,6 @@ export type SurfaceNavigationRequested = z.infer<typeof surfaceNavigationRequest
 export type InputActivity = z.infer<typeof inputActivitySchema>
 export type InputCommandRequested = z.infer<typeof inputCommandRequestedSchema>
 export type InputInterceptionDismissed = z.infer<typeof inputInterceptionDismissedSchema>
+export type InputInterceptionActivateResult = z.infer<typeof inputInterceptionActivateResultSchema>
+export type SurfaceShowResult = z.infer<typeof surfaceShowResultSchema>
+export type TextInsertionResult = z.infer<typeof textInsertionResultSchema>

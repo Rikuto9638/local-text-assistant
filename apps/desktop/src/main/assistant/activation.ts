@@ -2,12 +2,12 @@ import { screen } from 'electron'
 import { randomUUID } from 'node:crypto'
 
 import type { GlobalShortcutService } from './shortcuts'
-import type { AssistantOverlayController } from './overlay/controller'
 import { pointAnchor } from './overlay/positioning'
 import type { ContextInspection, PhysicalRect } from '@shared/contracts/context'
 import type { PersistedSettings, ShortcutId } from '@shared/contracts/settings'
 import type { ActionGroup } from '@shared/contracts/surface'
-import type { AssistantNativeIntegration, AssistantSettings } from './dependencies'
+import type { AssistantSettings, IntegrationHealthPort } from './dependencies'
+import type { ActivationSurfacePort, ContextInspectionPort } from './actions/ports'
 
 const activationShortcutId = 'assistant.activate' satisfies ShortcutId
 
@@ -74,10 +74,10 @@ export class AssistantActivationService {
   private shortcutCaptureActive = false
 
   constructor(
-    private readonly helper: AssistantNativeIntegration,
+    private readonly helper: IntegrationHealthPort & ContextInspectionPort,
     private readonly settings: AssistantSettings,
     private readonly shortcuts: GlobalShortcutService,
-    private readonly surfaces: AssistantOverlayController,
+    private readonly surfaces: ActivationSurfacePort,
   ) {}
 
   applySettings(settings: PersistedSettings): void {

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using LocalTextAssistant.NativeHelper.Windows.ContextCapture;
 using LocalTextAssistant.NativeHelper.Windows.Input;
+using LocalTextAssistant.NativeHelper.Windows.Interaction;
 using LocalTextAssistant.NativeHelper.Windows.Runtime;
 using LocalTextAssistant.NativeHelper.Windows.Surface;
 using LocalTextAssistant.NativeHelper.Windows.Win32;
@@ -36,10 +37,10 @@ var contextCaptureRpc =
         contextCaptureCoordinator,
         contextCaptureReader,
         editableContexts);
-using var surfaceMonitor = new NativeInteractionMonitor(dispatcher);
-using var surfaceRpc = new SurfaceRpcTarget(surfaceMonitor, rpc);
+using var hookHost = new SharedHookHost(dispatcher);
+using var surfaceRpc = new SurfaceRpcTarget(hookHost, rpc);
 using var inputRpc = new InputRpcTarget(
-    surfaceMonitor,
+    hookHost,
     contextCaptureCoordinator,
     contextCaptureReader,
     editableContexts,
@@ -47,7 +48,7 @@ using var inputRpc = new InputRpcTarget(
 await using var runtime = new NativeHelperRuntime(
     rpc,
     contextCaptureCoordinator,
-    surfaceMonitor,
+    hookHost,
     dispatcher);
 
 rpc.AddLocalRpcTarget(runtime);

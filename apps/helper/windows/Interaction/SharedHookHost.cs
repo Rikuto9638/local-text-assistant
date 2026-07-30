@@ -1,13 +1,14 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using LocalTextAssistant.NativeHelper.Windows.Input;
 using LocalTextAssistant.NativeHelper.Windows.Protocol;
 using LocalTextAssistant.NativeHelper.Windows.Surface;
 using LocalTextAssistant.NativeHelper.Windows.Win32;
 using LocalTextAssistant.NativeHelper.Windows.Win32.Interop;
 
-namespace LocalTextAssistant.NativeHelper.Windows.Input;
+namespace LocalTextAssistant.NativeHelper.Windows.Interaction;
 
-internal sealed class NativeInteractionMonitor : IDisposable
+internal sealed class SharedHookHost : IDisposable
 {
   private readonly Win32Dispatcher _dispatcher;
   private readonly NativeMethods.HookProc _mouseHookCallback;
@@ -18,8 +19,8 @@ internal sealed class NativeInteractionMonitor : IDisposable
   private nint _foregroundHook;
   private nint _focusHook;
   private nint _valueChangeHook;
-  private ActiveSurface? _surface;
-  private ActiveInputInterception? _inputInterception;
+  private SurfaceInteractionSession? _surface;
+  private InputInterceptionSession? _inputInterception;
   private readonly HashSet<string> _inputObservers = [];
   private readonly Dictionary<SuppressedKey, SuppressedInput> _suppressedKeys = [];
   private long _inputSequence;
@@ -27,7 +28,7 @@ internal sealed class NativeInteractionMonitor : IDisposable
   private nint _lastFocusWindow;
   private bool _disposed;
 
-  internal NativeInteractionMonitor(Win32Dispatcher dispatcher)
+  internal SharedHookHost(Win32Dispatcher dispatcher)
   {
     _dispatcher = dispatcher;
     _mouseHookCallback = MouseHookCallback;
@@ -96,7 +97,7 @@ internal sealed class NativeInteractionMonitor : IDisposable
       {
         EnsureHooks();
         RefreshFocusSnapshot();
-        _inputInterception = new ActiveInputInterception(
+        _inputInterception = new InputInterceptionSession(
             request.SessionId,
             request.Bindings,
             request.DismissOnOtherKeyboardInput,
@@ -176,7 +177,7 @@ internal sealed class NativeInteractionMonitor : IDisposable
           installedKeyboard = true;
         }
 
-        _surface = new ActiveSurface(
+        _surface = new SurfaceInteractionSession(
             request.SurfaceId,
             request.Bounds,
             request.KeyboardNavigation,
@@ -701,36 +702,4 @@ internal sealed class NativeInteractionMonitor : IDisposable
     }
   }
 
-  private sealed record ActiveSurface(
-      string Id,
-      PhysicalRect Bounds,
-      bool KeyboardNavigation,
-      IReadOnlyList<SurfaceActionShortcut> ActionShortcuts,
-      bool ActionDispatched = false);
-
-  private sealed record SuppressedKey(
-      uint VirtualKey,
-      uint ScanCode,
-      bool Extended)
-  {
-    internal static SuppressedKey From(NativeMethods.KeyboardHookData data)
-    {
-      return new SuppressedKey(
-          data.VirtualKey,
-          data.ScanCode,
-          (data.Flags & 0x01) != 0);
-    }
-  }
-
-  private sealed record SuppressedInput(
-      string SurfaceId,
-      string? NavigationCommand);
-
-  private sealed record ActiveInputInterception(
-      string Id,
-      IReadOnlyList<InputBinding> Bindings,
-      bool DismissOnOtherKeyboardInput,
-      bool DismissOnPointerInput,
-      bool DismissOnFocusChange,
-      bool CommandDispatched = false);
 }

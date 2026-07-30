@@ -6,7 +6,7 @@ import type {
   PhysicalRect,
 } from '@shared/contracts/context'
 import type { AssistantAction } from '@shared/contracts/surface'
-import type { AssistantNativeIntegration } from '../dependencies'
+import type { ActionContextPort } from './ports'
 
 function rectanglesMatch(first: PhysicalRect | null, second: PhysicalRect | null): boolean {
   if (!first || !second) {
@@ -73,7 +73,7 @@ type ActionCaptureResult =
   { ok: true; capture: ActionContentCapture } | { ok: false; error: ContextCaptureError }
 
 export function captureActionContent(
-  helper: AssistantNativeIntegration,
+  helper: ActionContextPort,
   action: AssistantAction,
   inspection: ContextInspection,
 ): Promise<ActionCaptureResult> {

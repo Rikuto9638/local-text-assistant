@@ -21,7 +21,7 @@ const dismissSchema = z.strictObject({
 })
 
 export function registerAssistantIpc(assistant: Assistant): void {
-  const { overlay } = assistant
+  const { actions, overlay } = assistant
   const shortcutCaptureOwners = new Set<number>()
   const observedWebContents = new Set<number>()
   const updateShortcutCaptureState = (): void => {
@@ -52,7 +52,7 @@ export function registerAssistantIpc(assistant: Assistant): void {
     overlay.rendered(renderedSchema.parse(input)),
   )
   ipcMain.handle(ipcChannels.surface.runAction, (_event, input: unknown) =>
-    overlay.runAction(actionSchema.parse(input)),
+    actions.runAction(actionSchema.parse(input)),
   )
   ipcMain.handle(ipcChannels.surface.dismiss, (_event, input: unknown) =>
     overlay.dismiss(dismissSchema.parse(input).surfaceId, true),

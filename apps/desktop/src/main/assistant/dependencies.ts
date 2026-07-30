@@ -1,14 +1,6 @@
-import type {
-  ContextInspectionResult,
-  EditableContextCaptureResult,
-  InputCaptureResult,
-  InsertionCaptureResult,
-  PhysicalRect,
-  SelectionCaptureResult,
-} from '@shared/contracts/context'
 import type { NativeHelperState } from '@shared/contracts/native-helper'
-import type { KeyboardShortcut, PersistedSettings } from '@shared/contracts/settings'
-import type { AssistantAction, SurfaceActionShortcut } from '@shared/contracts/surface'
+import type { PersistedSettings } from '@shared/contracts/settings'
+import type { AssistantAction } from '@shared/contracts/surface'
 
 export type SurfaceNavigationRequested =
   | {
@@ -41,51 +33,19 @@ export interface AssistantSettings {
   getSnapshot(): PersistedSettings
 }
 
-export interface AssistantNativeIntegration {
+export interface NativeStatePort {
   getState(): NativeHelperState
   onStateChanged(listener: (state: NativeHelperState) => void): () => void
-  onSurfaceDismissed(
-    listener: (dismissed: { surfaceId: string; reason: string }) => void,
-  ): () => void
-  onSurfaceNavigationRequested(
-    listener: (requested: SurfaceNavigationRequested) => void,
-  ): () => void
-  inspectContext(activationId: string): Promise<ContextInspectionResult>
-  captureSelection(activationId: string): Promise<SelectionCaptureResult>
-  captureInput(activationId: string): Promise<InputCaptureResult>
-  captureInsertion(activationId: string): Promise<InsertionCaptureResult>
-  captureEditable(activationId: string): Promise<EditableContextCaptureResult>
-  startInputObservation(observerId: string): Promise<boolean>
-  stopInputObservation(observerId: string): Promise<boolean>
-  onInputActivity(listener: (activity: NativeInputActivity) => void): () => void
-  onInputCommandRequested(listener: (requested: NativeInputCommandRequested) => void): () => void
-  onInputInterceptionDismissed(
-    listener: (dismissed: NativeInputInterceptionDismissed) => void,
-  ): () => void
-  activateInputInterception(input: {
-    sessionId: string
-    contextToken: string
-    bindings: Array<{
-      shortcut: KeyboardShortcut
-      command: string
-      suppress: boolean
-    }>
-    dismissOnOtherKeyboardInput: boolean
-    dismissOnPointerInput: boolean
-    dismissOnFocusChange: boolean
-  }): Promise<boolean>
-  deactivateInputInterception(sessionId: string): Promise<boolean>
-  insertText(
-    contextToken: string,
-    text: string,
-  ): Promise<{ inserted: boolean; errorCode: string | null }>
-  showSurface(
-    surfaceId: string,
-    bounds: PhysicalRect,
-    keyboardNavigation: boolean,
-    actionShortcuts: SurfaceActionShortcut[],
-  ): Promise<boolean>
-  hideSurface(surfaceId: string): Promise<boolean>
+}
+
+export interface IntegrationHealthPort extends NativeStatePort {
   reportIntegrationError(errorCode: string): void
   clearIntegrationError(errorCode: string): void
 }
+
+export type NativeOperationError = {
+  code: string
+  debugMessage: string
+}
+
+export type NativeOperationResult = { ok: true } | { ok: false; error: NativeOperationError }

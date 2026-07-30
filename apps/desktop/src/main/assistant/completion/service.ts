@@ -2,23 +2,14 @@ import { randomUUID } from 'node:crypto'
 
 import type { EditableContextCapture } from '@shared/contracts/context'
 import type { PersistedSettings } from '@shared/contracts/settings'
-import type {
-  AssistantNativeIntegration,
-  AssistantSettings,
-  NativeInputActivity,
-} from '../dependencies'
-import type { AssistantOverlayController } from '../overlay/controller'
+import type { AssistantSettings, NativeInputActivity } from '../dependencies'
+import type { SurfaceCoordinatorPort, SurfaceLease } from '../overlay/ports'
 import type { CompletionExecutor } from './executor'
+import type { CompletionTargetProvider } from './ports'
+import type { CompletionState, CompletionSuggestion } from './state'
 
 const acceptCommand = 'accept'
 const dismissCommand = 'dismiss'
-
-type ActiveCompletion = {
-  surfaceId: string
-  sessionId: string
-  capture: EditableContextCapture
-  text: string
-}
 
 type InsertedContext = {
   target: EditableContextCapture['target']
@@ -30,45 +21,53 @@ export class InlineCompletionService {
   private readonly observerId = randomUUID()
   private readonly disposers: Array<() => void>
   private settings: PersistedSettings | null = null
-  private debounceTimer: NodeJS.Timeout | null = null
-  private operation: AbortController | null = null
-  private active: ActiveCompletion | null = null
+  private state: CompletionState = { kind: 'idle' }
   private insertedContext: InsertedContext | null = null
-  private generation = 0
+  private revision = 0
   private observationActive = false
   private observationTransition: Promise<void> = Promise.resolve()
   private suspended = false
   private disposed = false
 
   constructor(
-    private readonly native: AssistantNativeIntegration,
+    private readonly target: CompletionTargetProvider,
     private readonly assistantSettings: AssistantSettings,
-    private readonly overlay: AssistantOverlayController,
+    private readonly surfaces: SurfaceCoordinatorPort,
     private readonly executor: CompletionExecutor,
   ) {
     this.disposers = [
-      native.onInputActivity((activity) => this.handleInputActivity(activity)),
-      native.onInputCommandRequested((requested) => {
-        if (requested.sessionId !== this.active?.sessionId) {
+      target.onInputActivity((activity) => this.handleInputActivity(activity)),
+      target.onInputCommandRequested((requested) => {
+        if (
+          this.state.kind !== 'visible' ||
+          requested.sessionId !== this.state.suggestion.sessionId
+        ) {
           return
         }
         if (requested.command === acceptCommand) {
-          void this.commit(this.active).catch((error) => {
+          void this.commit(this.state).catch((error) => {
             console.error('Could not commit native text insertion.', error)
           })
           return
         }
         if (requested.command === dismissCommand) {
-          this.clearActive(true)
+          this.cancel()
         }
       }),
-      native.onInputInterceptionDismissed((dismissed) => {
-        if (dismissed.sessionId === this.active?.sessionId) {
-          this.clearActive(false)
+      target.onInputInterceptionDismissed((dismissed) => {
+        if (
+          (this.state.kind === 'preparing' || this.state.kind === 'visible') &&
+          dismissed.sessionId === this.state.suggestion.sessionId
+        ) {
+          this.cancel(false)
         }
       }),
-      native.onStateChanged(() => this.reconcileObservation()),
-      overlay.onActionSurfaceStarted(() => this.cancel()),
+      target.onStateChanged(() => this.reconcileObservation()),
+      surfaces.onAvailabilityChanged(() => {
+        if (!surfaces.isAvailable('completion')) {
+          this.cancel()
+        }
+      }),
     ]
   }
 
@@ -97,7 +96,7 @@ export class InlineCompletionService {
       !this.suspended &&
       this.settings?.assistant.enabled &&
       this.settings.assistant.features.autocomplete &&
-      this.native.getState().status === 'ready',
+      this.target.getState().status === 'ready',
     )
   }
 
@@ -109,10 +108,10 @@ export class InlineCompletionService {
           return
         }
         if (shouldObserve) {
-          this.observationActive = await this.native.startInputObservation(this.observerId)
+          this.observationActive = await this.target.startInputObservation(this.observerId)
           return
         }
-        await this.native.stopInputObservation(this.observerId)
+        await this.target.stopInputObservation(this.observerId)
         this.observationActive = false
       })
       .catch((error) => {
@@ -125,90 +124,128 @@ export class InlineCompletionService {
     if (!this.isEnabled()) {
       return
     }
+    if (this.state.kind === 'committing') {
+      this.state.pendingActivity = activity
+      if (activity.kind !== 'textChanged') {
+        this.insertedContext = null
+      }
+      return
+    }
     if (activity.kind !== 'textChanged') {
       this.insertedContext = null
     }
     this.cancel()
-    if (
-      (activity.kind !== 'textChanged' && activity.kind !== 'potentialTextEdit') ||
-      this.overlay.isActionSurfaceActive()
-    ) {
+    if (!this.surfaces.isAvailable('completion')) {
+      return
+    }
+    if (activity.kind !== 'textChanged' && activity.kind !== 'potentialTextEdit') {
       return
     }
 
-    const generation = this.generation
+    const revision = this.revision
     const delayMs = this.settings?.assistant.autocomplete.delayMs ?? 500
-    this.debounceTimer = setTimeout(() => {
-      this.debounceTimer = null
-      void this.generate(generation).catch((error) => {
+    const timer = setTimeout(() => {
+      if (this.state.kind !== 'waiting' || this.state.revision !== revision) {
+        return
+      }
+      void this.generate(revision).catch((error) => {
+        if (this.isCurrent(revision)) {
+          this.cancel()
+        }
         console.error('Could not generate inline completion.', error)
       })
     }, delayMs)
+    this.state = { kind: 'waiting', revision, timer }
   }
 
-  private async generate(generation: number): Promise<void> {
-    if (!this.isCurrent(generation) || this.overlay.isActionSurfaceActive()) {
+  private async generate(revision: number): Promise<void> {
+    if (!this.isCurrent(revision) || !this.surfaces.isAvailable('completion')) {
       return
     }
-
-    const result = await this.native.captureEditable(randomUUID())
-    if (!this.isCurrent(generation) || !result.ok || !this.isEligible(result.capture)) {
+    this.state = { kind: 'capturing', revision }
+    const result = await this.target.captureTarget(randomUUID())
+    const capture = result.ok ? result.session.context : null
+    if (
+      !this.isCurrent(revision) ||
+      this.state.kind !== 'capturing' ||
+      !result.ok ||
+      !capture ||
+      !this.isEligible(capture)
+    ) {
+      this.finishRevision(revision)
       return
     }
-    if (this.matchesInsertedContext(result.capture)) {
+    if (this.matchesInsertedContext(capture)) {
       this.insertedContext = null
+      this.finishRevision(revision)
       return
     }
     this.insertedContext = null
 
-    const operation = new AbortController()
-    this.operation = operation
+    const abortController = new AbortController()
+    this.state = { kind: 'generating', revision, abortController }
     let text: string
     try {
       text = await this.executor.complete(
         {
-          context: result.capture,
+          context: capture,
           language: this.assistantSettings.getSnapshot().language,
         },
-        operation.signal,
+        abortController.signal,
       )
     } catch (error) {
-      if (!operation.signal.aborted) {
+      if (!abortController.signal.aborted) {
+        this.finishRevision(revision)
         throw error
       }
       return
-    } finally {
-      if (this.operation === operation) {
-        this.operation = null
-      }
     }
-    if (!text || !this.isCurrent(generation) || operation.signal.aborted) {
+    if (
+      !text ||
+      !this.isCurrent(revision) ||
+      this.state.kind !== 'generating' ||
+      this.state.abortController !== abortController
+    ) {
+      this.finishRevision(revision)
       return
     }
 
-    const surfaceId = randomUUID()
-    const sessionId = randomUUID()
-    const active = {
-      surfaceId,
-      sessionId,
-      capture: result.capture,
+    const suggestion: CompletionSuggestion = {
+      revision,
+      surfaceId: randomUUID(),
+      sessionId: randomUUID(),
+      target: result.session,
       text,
     }
-    this.active = active
-    const prepared = await this.overlay.prepareCompletion(
-      surfaceId,
-      text,
-      this.assistantSettings.getSnapshot().language,
-      result.capture.input.caretRect!,
+    const surface = this.surfaces.acquire('completion', suggestion.surfaceId, () =>
+      this.handleSurfaceRevoked(suggestion.surfaceId),
     )
-    if (!prepared || !this.isCurrent(generation) || this.active !== active) {
-      this.clearActive(true)
+    if (!surface) {
+      this.finishRevision(revision)
       return
     }
 
-    const activated = await this.native.activateInputInterception({
-      sessionId,
-      contextToken: result.capture.contextToken,
+    this.state = { kind: 'preparing', suggestion, surface }
+    const prepared = await surface.present(
+      {
+        surfaceId: suggestion.surfaceId,
+        kind: 'completion',
+        language: this.assistantSettings.getSnapshot().language,
+        text,
+      },
+      capture.input.caretRect!,
+    )
+    if (!this.isPreparing(suggestion, surface)) {
+      await surface.dismiss()
+      return
+    }
+    if (!prepared) {
+      this.cancel()
+      return
+    }
+
+    const activated = await suggestion.target.activateInputInterception({
+      sessionId: suggestion.sessionId,
       bindings: [
         {
           shortcut: { modifiers: [], key: 'Tab' },
@@ -225,13 +262,24 @@ export class InlineCompletionService {
       dismissOnPointerInput: true,
       dismissOnFocusChange: true,
     })
-    if (!activated || !this.isCurrent(generation) || this.active !== active) {
-      this.clearActive(activated)
+    if (!this.isPreparing(suggestion, surface)) {
+      await surface.dismiss()
+      if (activated.ok) {
+        await suggestion.target.deactivateInputInterception(suggestion.sessionId)
+      }
+      return
+    }
+    if (!activated.ok) {
+      console.error(
+        `Native input interception failed: ${activated.error.code}: ${activated.error.debugMessage}`,
+      )
+      this.cancel(false)
       return
     }
 
-    if (!this.overlay.revealCompletion(surfaceId)) {
-      this.clearActive(true)
+    this.state = { kind: 'visible', suggestion, surface }
+    if (!surface.reveal()) {
+      this.cancel()
     }
   }
 
@@ -247,42 +295,108 @@ export class InlineCompletionService {
     )
   }
 
-  private isCurrent(generation: number): boolean {
-    return this.isEnabled() && generation === this.generation
+  private isCurrent(revision: number): boolean {
+    return this.isEnabled() && revision === this.revision
   }
 
-  private async commit(active: ActiveCompletion): Promise<void> {
-    if (this.active !== active) {
+  private isPreparing(suggestion: CompletionSuggestion, surface: SurfaceLease): boolean {
+    return (
+      this.state.kind === 'preparing' &&
+      this.state.suggestion === suggestion &&
+      this.state.surface === surface &&
+      this.isCurrent(suggestion.revision)
+    )
+  }
+
+  private async commit(visible: Extract<CompletionState, { kind: 'visible' }>): Promise<void> {
+    if (this.state !== visible) {
       return
     }
-    this.generation += 1
-    this.active = null
-    await this.overlay.dismissCompletion(active.surfaceId)
+    const committing: Extract<CompletionState, { kind: 'committing' }> = {
+      kind: 'committing',
+      suggestion: visible.suggestion,
+      surface: visible.surface,
+      pendingActivity: null,
+    }
+    this.state = committing
+    this.revision += 1
+    await visible.surface.dismiss()
     try {
-      const result = await this.native.insertText(active.capture.contextToken, active.text)
-      if (!result.inserted) {
-        console.error(`Native text insertion failed: ${result.errorCode ?? 'unknown error'}`)
+      const result = await visible.suggestion.target.insertText(visible.suggestion.text)
+      if (!result.ok) {
+        console.error(
+          `Native text insertion failed: ${result.error.code}: ${result.error.debugMessage}`,
+        )
       } else {
         this.insertedContext = {
-          target: active.capture.target,
-          before: active.capture.input.before + active.text,
-          after: active.capture.input.after,
+          target: visible.suggestion.target.context.target,
+          before: visible.suggestion.target.context.input.before + visible.suggestion.text,
+          after: visible.suggestion.target.context.input.after,
         }
       }
-    } finally {
-      await this.native.deactivateInputInterception(active.sessionId)
+    } catch (error) {
+      console.error('Native text insertion failed.', error)
+    }
+    try {
+      await visible.suggestion.target.deactivateInputInterception(visible.suggestion.sessionId)
+    } catch (error) {
+      console.error('Could not deactivate native input interception.', error)
+    }
+
+    const pendingActivity = this.state === committing ? committing.pendingActivity : null
+    if (this.state === committing) {
+      this.state = { kind: 'idle' }
+    }
+    if (pendingActivity) {
+      this.handleInputActivity(pendingActivity)
     }
   }
 
-  private cancel(): void {
-    this.generation += 1
-    if (this.debounceTimer) {
-      clearTimeout(this.debounceTimer)
-      this.debounceTimer = null
+  private cancel(deactivateInput = true): void {
+    this.revision += 1
+    const current = this.state
+    this.state = { kind: 'idle' }
+    switch (current.kind) {
+      case 'waiting':
+        clearTimeout(current.timer)
+        break
+      case 'generating':
+        current.abortController.abort(new Error('Inline completion was superseded.'))
+        break
+      case 'preparing':
+      case 'visible':
+        void current.surface.dismiss().catch((error) => {
+          console.error('Could not dismiss inline completion.', error)
+        })
+        if (deactivateInput) {
+          void current.suggestion.target
+            .deactivateInputInterception(current.suggestion.sessionId)
+            .catch((error) => {
+              console.error('Could not deactivate native input interception.', error)
+            })
+        }
+        break
+      case 'committing':
+        break
+      case 'idle':
+      case 'capturing':
+        break
     }
-    this.operation?.abort(new Error('Inline completion was superseded.'))
-    this.operation = null
-    this.clearActive(true)
+  }
+
+  private finishRevision(revision: number): void {
+    if (revision === this.revision) {
+      this.state = { kind: 'idle' }
+    }
+  }
+
+  private handleSurfaceRevoked(surfaceId: string): void {
+    if (
+      (this.state.kind === 'preparing' || this.state.kind === 'visible') &&
+      this.state.suggestion.surfaceId === surfaceId
+    ) {
+      this.cancel()
+    }
   }
 
   private matchesInsertedContext(capture: EditableContextCapture): boolean {
@@ -320,22 +434,6 @@ export class InlineCompletionService {
     return value.replaceAll('\r\n', '\n')
   }
 
-  private clearActive(deactivate: boolean): void {
-    const active = this.active
-    if (!active) {
-      return
-    }
-    this.active = null
-    void this.overlay.dismissCompletion(active.surfaceId).catch((error) => {
-      console.error('Could not dismiss inline completion.', error)
-    })
-    if (deactivate) {
-      void this.native.deactivateInputInterception(active.sessionId).catch((error) => {
-        console.error('Could not deactivate native input interception.', error)
-      })
-    }
-  }
-
   dispose(): void {
     if (this.disposed) {
       return
@@ -349,7 +447,7 @@ export class InlineCompletionService {
     this.observationTransition = this.observationTransition
       .then(async () => {
         if (this.observationActive) {
-          await this.native.stopInputObservation(this.observerId)
+          await this.target.stopInputObservation(this.observerId)
           this.observationActive = false
         }
       })

@@ -1,5 +1,5 @@
 using LocalTextAssistant.NativeHelper.Windows.ContextCapture;
-using LocalTextAssistant.NativeHelper.Windows.Input;
+using LocalTextAssistant.NativeHelper.Windows.Interaction;
 using LocalTextAssistant.NativeHelper.Windows.Protocol;
 using LocalTextAssistant.NativeHelper.Windows.Surface;
 using LocalTextAssistant.NativeHelper.Windows.Win32;
@@ -11,7 +11,7 @@ internal sealed class NativeHelperRuntime : IAsyncDisposable
 {
   private readonly JsonRpc _rpc;
   private readonly ContextCaptureCoordinator _contextCapture;
-  private readonly NativeInteractionMonitor _surface;
+  private readonly SharedHookHost _hookHost;
   private readonly Win32Dispatcher _dispatcher;
   private readonly TaskCompletionSource _fatalExit =
       new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -23,12 +23,12 @@ internal sealed class NativeHelperRuntime : IAsyncDisposable
   internal NativeHelperRuntime(
       JsonRpc rpc,
       ContextCaptureCoordinator contextCapture,
-      NativeInteractionMonitor surface,
+      SharedHookHost hookHost,
       Win32Dispatcher dispatcher)
   {
     _rpc = rpc;
     _contextCapture = contextCapture;
-    _surface = surface;
+    _hookHost = hookHost;
     _dispatcher = dispatcher;
     _contextCapture.Fatal += OnFatal;
   }
@@ -133,7 +133,7 @@ internal sealed class NativeHelperRuntime : IAsyncDisposable
 
   private async Task StopPlatformCoreAsync()
   {
-    await _surface.StopAsync().ConfigureAwait(false);
+    await _hookHost.StopAsync().ConfigureAwait(false);
     await _dispatcher.StopAsync().ConfigureAwait(false);
   }
 }

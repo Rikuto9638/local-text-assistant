@@ -1,22 +1,22 @@
 using LocalTextAssistant.NativeHelper.Windows.Protocol;
-using LocalTextAssistant.NativeHelper.Windows.Input;
+using LocalTextAssistant.NativeHelper.Windows.Interaction;
 using StreamJsonRpc;
 
 namespace LocalTextAssistant.NativeHelper.Windows.Surface;
 
 internal sealed class SurfaceRpcTarget : IDisposable
 {
-  private readonly NativeInteractionMonitor _monitor;
+  private readonly SharedHookHost _hookHost;
   private readonly JsonRpc _rpc;
 
   internal SurfaceRpcTarget(
-      NativeInteractionMonitor monitor,
+      SharedHookHost hookHost,
       JsonRpc rpc)
   {
-    _monitor = monitor;
+    _hookHost = hookHost;
     _rpc = rpc;
-    _monitor.SurfaceDismissed += OnSurfaceDismissed;
-    _monitor.SurfaceNavigationRequested += OnSurfaceNavigationRequested;
+    _hookHost.SurfaceDismissed += OnSurfaceDismissed;
+    _hookHost.SurfaceNavigationRequested += OnSurfaceNavigationRequested;
   }
 
   [JsonRpcMethod("surface.show", UseSingleObjectParameterDeserialization = true)]
@@ -35,13 +35,13 @@ internal sealed class SurfaceRpcTarget : IDisposable
     {
       throw new ArgumentException("Surface id and bounds are required.");
     }
-    return _monitor.ShowAsync(request);
+    return _hookHost.ShowAsync(request);
   }
 
   [JsonRpcMethod("surface.hide", UseSingleObjectParameterDeserialization = true)]
   public Task<SurfaceHideResult> HideAsync(SurfaceHideRequest request)
   {
-    return _monitor.HideAsync(request.SurfaceId);
+    return _hookHost.HideAsync(request.SurfaceId);
   }
 
   private void OnSurfaceDismissed(SurfaceDismissed dismissed)
@@ -69,7 +69,7 @@ internal sealed class SurfaceRpcTarget : IDisposable
 
   public void Dispose()
   {
-    _monitor.SurfaceDismissed -= OnSurfaceDismissed;
-    _monitor.SurfaceNavigationRequested -= OnSurfaceNavigationRequested;
+    _hookHost.SurfaceDismissed -= OnSurfaceDismissed;
+    _hookHost.SurfaceNavigationRequested -= OnSurfaceNavigationRequested;
   }
 }

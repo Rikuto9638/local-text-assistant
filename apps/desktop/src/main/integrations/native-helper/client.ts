@@ -43,9 +43,12 @@ import {
   textInsertionResultSchema,
   type InputActivity,
   type InputCommandRequested,
+  type InputInterceptionActivateResult,
   type InputInterceptionDismissed,
   type SurfaceDismissed,
   type SurfaceNavigationRequested,
+  type SurfaceShowResult,
+  type TextInsertionResult,
 } from './protocol'
 
 function helperExecutablePath(): string {
@@ -291,17 +294,11 @@ export class NativeHelperClient {
     dismissOnOtherKeyboardInput: boolean
     dismissOnPointerInput: boolean
     dismissOnFocusChange: boolean
-  }): Promise<boolean> {
+  }): Promise<InputInterceptionActivateResult> {
     const operation = this.inputInterceptionTransition.then(async () => {
-      const result = inputInterceptionActivateResultSchema.parse(
+      return inputInterceptionActivateResultSchema.parse(
         await this.sendRequest<unknown>('inputInterception.activate', input),
       )
-      if (!result.active) {
-        console.error(
-          `Native input interception failed: ${result.error?.debugMessage ?? 'unknown error'}`,
-        )
-      }
-      return result.active
     })
     this.inputInterceptionTransition = operation.catch(() => undefined)
     return operation
@@ -318,17 +315,10 @@ export class NativeHelperClient {
     return operation
   }
 
-  async insertText(
-    contextToken: string,
-    text: string,
-  ): Promise<{ inserted: boolean; errorCode: string | null }> {
-    const result = textInsertionResultSchema.parse(
+  async insertText(contextToken: string, text: string): Promise<TextInsertionResult> {
+    return textInsertionResultSchema.parse(
       await this.sendRequest<unknown>('textInsertion.insert', { contextToken, text }),
     )
-    return {
-      inserted: result.inserted,
-      errorCode: result.error?.code ?? null,
-    }
   }
 
   async showSurface(
@@ -336,7 +326,7 @@ export class NativeHelperClient {
     bounds: PhysicalRect,
     keyboardNavigation: boolean,
     actionShortcuts: SurfaceActionShortcut[],
-  ): Promise<boolean> {
+  ): Promise<SurfaceShowResult> {
     await this.inputInterceptionTransition
     const result = surfaceShowResultSchema.parse(
       await this.sendRequest<unknown>('surface.show', {
@@ -348,16 +338,7 @@ export class NativeHelperClient {
         ),
       }),
     )
-    if (!result.shown) {
-      console.error(
-        `Native helper could not activate surface ${surfaceId}: ${result.error?.debugMessage ?? 'unknown error'}`,
-      )
-      this.setState({
-        status: 'failed',
-        errorCode: result.error?.code ?? 'hookInstallFailed',
-      })
-    }
-    return result.shown
+    return result
   }
 
   async hideSurface(surfaceId: string): Promise<boolean> {

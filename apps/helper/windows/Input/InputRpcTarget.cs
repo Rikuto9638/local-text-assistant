@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using LocalTextAssistant.NativeHelper.Windows.ContextCapture;
+using LocalTextAssistant.NativeHelper.Windows.Interaction;
 using LocalTextAssistant.NativeHelper.Windows.Protocol;
 using LocalTextAssistant.NativeHelper.Windows.Win32.Interop;
 using StreamJsonRpc;
@@ -9,39 +10,39 @@ namespace LocalTextAssistant.NativeHelper.Windows.Input;
 
 internal sealed class InputRpcTarget : IDisposable
 {
-  private readonly NativeInteractionMonitor _monitor;
+  private readonly SharedHookHost _hookHost;
   private readonly ContextCaptureCoordinator _coordinator;
   private readonly ContextCaptureReader _reader;
   private readonly EditableContextRegistry _editableContexts;
   private readonly JsonRpc _rpc;
 
   internal InputRpcTarget(
-      NativeInteractionMonitor monitor,
+      SharedHookHost hookHost,
       ContextCaptureCoordinator coordinator,
       ContextCaptureReader reader,
       EditableContextRegistry editableContexts,
       JsonRpc rpc)
   {
-    _monitor = monitor;
+    _hookHost = hookHost;
     _coordinator = coordinator;
     _reader = reader;
     _editableContexts = editableContexts;
     _rpc = rpc;
-    _monitor.InputActivity += OnInputActivity;
-    _monitor.InputCommandRequested += OnInputCommandRequested;
-    _monitor.InputInterceptionDismissed += OnInputInterceptionDismissed;
+    _hookHost.InputActivity += OnInputActivity;
+    _hookHost.InputCommandRequested += OnInputCommandRequested;
+    _hookHost.InputInterceptionDismissed += OnInputInterceptionDismissed;
   }
 
   [JsonRpcMethod("inputObservation.start", UseSingleObjectParameterDeserialization = true)]
   public Task<InputObservationResult> StartObservationAsync(InputObservationRequest request)
   {
-    return _monitor.StartInputObservationAsync(request.ObserverId);
+    return _hookHost.StartInputObservationAsync(request.ObserverId);
   }
 
   [JsonRpcMethod("inputObservation.stop", UseSingleObjectParameterDeserialization = true)]
   public Task<InputObservationResult> StopObservationAsync(InputObservationRequest request)
   {
-    return _monitor.StopInputObservationAsync(request.ObserverId);
+    return _hookHost.StopInputObservationAsync(request.ObserverId);
   }
 
   [JsonRpcMethod("inputInterception.activate", UseSingleObjectParameterDeserialization = true)]
@@ -91,7 +92,7 @@ internal sealed class InputRpcTarget : IDisposable
               "The editable context changed before input interception."));
     }
 
-    return await _monitor
+    return await _hookHost
         .ActivateInputInterceptionAsync(
             request,
             () => _editableContexts.Contains(request.ContextToken))
@@ -102,7 +103,7 @@ internal sealed class InputRpcTarget : IDisposable
   public Task<InputInterceptionDeactivateResult> DeactivateInterceptionAsync(
       InputInterceptionDeactivateRequest request)
   {
-    return _monitor.DeactivateInputInterceptionAsync(request.SessionId);
+    return _hookHost.DeactivateInputInterceptionAsync(request.SessionId);
   }
 
   [JsonRpcMethod("textInsertion.insert", UseSingleObjectParameterDeserialization = true)]
@@ -225,8 +226,8 @@ internal sealed class InputRpcTarget : IDisposable
 
   public void Dispose()
   {
-    _monitor.InputActivity -= OnInputActivity;
-    _monitor.InputCommandRequested -= OnInputCommandRequested;
-    _monitor.InputInterceptionDismissed -= OnInputInterceptionDismissed;
+    _hookHost.InputActivity -= OnInputActivity;
+    _hookHost.InputCommandRequested -= OnInputCommandRequested;
+    _hookHost.InputInterceptionDismissed -= OnInputInterceptionDismissed;
   }
 }
