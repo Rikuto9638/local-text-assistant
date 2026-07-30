@@ -14,6 +14,9 @@
     "compile": "tsc --noEmit",
     "postinstall": "wxt prepare"
   },
+  "dependencies": {
+    "@local-text-assistant/protocols": "workspace:*"
+  },
   "devDependencies": {
     "typescript": "^7.0.2",
     "vite": "^8.1.5",

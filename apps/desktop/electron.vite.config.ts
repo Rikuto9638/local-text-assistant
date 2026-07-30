@@ -8,6 +8,11 @@ export default defineConfig({
     resolve: {
       tsconfigPaths: true,
     },
+    build: {
+      externalizeDeps: {
+        exclude: ['@local-text-assistant/protocols'],
+      },
+    },
   },
   preload: {
     resolve: {

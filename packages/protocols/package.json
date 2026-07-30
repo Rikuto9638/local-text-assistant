@@ -1,0 +1,22 @@
+{
+  "name": "@local-text-assistant/protocols",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./browser-provider": {
+      "types": "./src/browser-provider/index.ts",
+      "import": "./src/browser-provider/index.ts"
+    }
+  },
+  "scripts": {
+    "compile": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}

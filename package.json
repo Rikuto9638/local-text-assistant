@@ -13,6 +13,7 @@
     "extension:dev": "pnpm --filter @local-text-assistant/browser-extension dev",
     "extension:build": "pnpm --filter @local-text-assistant/browser-extension build",
     "extension:build:firefox": "pnpm --filter @local-text-assistant/browser-extension build:firefox",
+    "protocols:compile": "pnpm --filter @local-text-assistant/protocols compile",
     "helper:win:restore": "dotnet restore apps/helper/windows/LocalTextAssistant.NativeHelper.csproj",
     "helper:win:format": "dotnet format apps/helper/windows/LocalTextAssistant.NativeHelper.csproj --no-restore",
     "helper:win:build": "dotnet build apps/helper/windows/LocalTextAssistant.NativeHelper.csproj --configuration Release --os win",
