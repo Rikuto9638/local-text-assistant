@@ -7,46 +7,144 @@
     BlinkMacSystemFont,
     'Segoe UI',
     sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
-  color-scheme: light dark;
   color: #f4f4f5;
   background: #272934;
+  color-scheme: dark light;
   font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 }
 
 body {
   margin: 0;
-  min-width: 320px;
-  min-height: 160px;
+  min-width: 360px;
 }
 
 main {
-  padding: 24px;
+  padding: 20px;
 }
 
 h1 {
   margin: 0;
-  font-size: 20px;
-  line-height: 1.25;
+  font-size: 19px;
 }
 
-p {
-  margin: 12px 0 0;
+.subtitle {
+  margin: 4px 0 16px;
   color: #c7c9d1;
-  font-size: 14px;
+  font-size: 13px;
+}
+
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+#status-indicator {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #a1a1aa;
+}
+
+#status-indicator[data-state='connected'] {
+  background: #22c55e;
+}
+
+#status-indicator[data-state='error'] {
+  background: #ef4444;
+}
+
+#status-indicator[data-state='connecting'],
+#status-indicator[data-state='handshaking'] {
+  background: #f59e0b;
+}
+
+form {
+  margin-top: 4px;
+}
+
+label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.port-controls {
+  display: flex;
+  gap: 6px;
+}
+
+input,
+button {
+  box-sizing: border-box;
+  min-height: 32px;
+  border: 1px solid #565966;
+  border-radius: 6px;
+  color: inherit;
+  background: #30323e;
+  font: inherit;
+}
+
+input {
+  min-width: 0;
+  flex: 1;
+  padding: 5px 8px;
+}
+
+button {
+  padding: 5px 10px;
+  border-color: #5965db;
+  background: #5965db;
+  cursor: pointer;
+}
+
+button.secondary {
+  border-color: #565966;
+  background: transparent;
+}
+
+.error {
+  min-height: 0;
+  margin: 8px 0 0;
+  color: #fca5a5;
+  font-size: 12px;
+}
+
+.error:empty {
+  display: none;
 }
 
 @media (prefers-color-scheme: light) {
   :root {
     color: #27272a;
-    background: #ffffff;
+    background: #fff;
   }
 
-  p {
-    color: #52525b;
+  .subtitle {
+    color: #62636d;
+  }
+
+  dl,
+  input,
+  button {
+    border-color: #d4d4d8;
+    background: #f7f7f8;
+  }
+
+  button {
+    border-color: #4f46e5;
+    color: #fff;
+    background: #4f46e5;
+  }
+
+  button.secondary {
+    color: #27272a;
+    background: transparent;
+  }
+
+  .error {
+    color: #b91c1c;
   }
 }

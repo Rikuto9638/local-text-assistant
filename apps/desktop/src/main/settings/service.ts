@@ -13,6 +13,7 @@ import {
   type SettingsPatch,
 } from '@shared/contracts/settings'
 import { keyboardShortcutIdentity, normalizeKeyboardShortcut } from '@shared/keyboard-shortcuts'
+import { browserProviderPortSchema } from '@local-text-assistant/protocols/browser-provider'
 import type { SettingsRepository } from './repository'
 import {
   inferenceParametersPatchSchema,
@@ -27,6 +28,7 @@ function cloneSettings(settings: PersistedSettings): PersistedSettings {
   return {
     ...settings,
     ui: { ...settings.ui },
+    browserExtension: { ...settings.browserExtension },
     profile: { ...settings.profile },
     assistant: {
       ...settings.assistant,
@@ -141,6 +143,11 @@ export class SettingsService {
     if (Object.hasOwn(patch, 'shortcuts')) {
       throw new TypeError('Shortcut settings must be updated through their dedicated operations.')
     }
+    if (Object.hasOwn(patch, 'browserExtension')) {
+      throw new TypeError(
+        'Browser extension settings must be updated through their dedicated operations.',
+      )
+    }
 
     return this.commit((settings) =>
       persistedSettingsSchema.parse(
@@ -154,6 +161,16 @@ export class SettingsService {
         ),
       ),
     )
+  }
+
+  setBrowserExtensionPort(port: number | null): Promise<PersistedSettings> {
+    const validatedPort = port === null ? null : browserProviderPortSchema.parse(port)
+    return this.commit((settings) => ({
+      ...settings,
+      browserExtension: {
+        port: validatedPort,
+      },
+    }))
   }
 
   getShortcut(shortcutId: ShortcutId): KeyboardShortcut {

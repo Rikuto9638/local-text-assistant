@@ -3,6 +3,7 @@ import {
   HardDrive,
   Languages,
   LoaderCircle,
+  RadioTower,
   RotateCcw,
   ScanText,
   Timer,
@@ -109,6 +110,11 @@ export function SettingsPage(): React.JSX.Element {
   const [isSavingModelCache, setIsSavingModelCache] = useState(false)
   const [moveExistingModelCache, setMoveExistingModelCache] = useState(false)
   const [autocompleteDelayDraft, setAutocompleteDelayDraft] = useState('500')
+  const [defaultBrowserExtensionPort, setDefaultBrowserExtensionPort] = useState<number | null>(
+    null,
+  )
+  const [browserExtensionPortDraft, setBrowserExtensionPortDraft] = useState('')
+  const [isSavingBrowserExtensionPort, setIsSavingBrowserExtensionPort] = useState(false)
   const [contextCaptureDraft, setContextCaptureDraft] = useState<
     Record<keyof ContextCaptureLimits, string>
   >({
@@ -160,8 +166,22 @@ export function SettingsPage(): React.JSX.Element {
     if (committedSettings) {
       setAutocompleteDelayDraft(String(committedSettings.assistant.autocomplete.delayMs))
       setContextCaptureDraft(contextCaptureDrafts(committedSettings.assistant.contextCapture))
+      if (defaultBrowserExtensionPort !== null) {
+        setBrowserExtensionPortDraft(
+          String(committedSettings.browserExtension.port ?? defaultBrowserExtensionPort),
+        )
+      }
     }
-  }, [committedSettings])
+  }, [committedSettings, defaultBrowserExtensionPort])
+
+  useEffect(() => {
+    void renderer.browserExtension
+      .getDefaultPort()
+      .then(setDefaultBrowserExtensionPort)
+      .catch((error: unknown) => {
+        toast.error(formatError(error, 'Could not read the browser extension default port.'))
+      })
+  }, [])
 
   const handleLanguageChange = (value: string | null): void => {
     if (value !== 'en' && value !== 'ja') {
@@ -213,6 +233,47 @@ export function SettingsPage(): React.JSX.Element {
     } catch {
       setContextCaptureDraft(contextCaptureDrafts(current))
     }
+  }
+
+  const saveBrowserExtensionPort = async (port: number | null): Promise<void> => {
+    if (
+      !committedSettings ||
+      defaultBrowserExtensionPort === null ||
+      isSavingBrowserExtensionPort
+    ) {
+      return
+    }
+    setIsSavingBrowserExtensionPort(true)
+    try {
+      const settings = await renderer.browserExtension.setPort(port)
+      setBrowserExtensionPortDraft(
+        String(settings.browserExtension.port ?? defaultBrowserExtensionPort),
+      )
+    } catch (error) {
+      setBrowserExtensionPortDraft(
+        String(committedSettings.browserExtension.port ?? defaultBrowserExtensionPort),
+      )
+      toast.error(formatError(error, 'Could not change the browser extension connection port.'))
+    } finally {
+      setIsSavingBrowserExtensionPort(false)
+    }
+  }
+
+  const commitBrowserExtensionPort = async (): Promise<void> => {
+    if (!committedSettings || defaultBrowserExtensionPort === null) {
+      return
+    }
+    const port = Number(browserExtensionPortDraft.trim())
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+      setBrowserExtensionPortDraft(
+        String(committedSettings.browserExtension.port ?? defaultBrowserExtensionPort),
+      )
+      return
+    }
+    if (port === (committedSettings.browserExtension.port ?? defaultBrowserExtensionPort)) {
+      return
+    }
+    await saveBrowserExtensionPort(port)
   }
 
   const requestAppDataChange = async (directory: string): Promise<void> => {
@@ -402,6 +463,65 @@ export function SettingsPage(): React.JSX.Element {
                     <SelectItem value="ja">{t('settings.language.japanese')}</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex items-start gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600/10 text-emerald-600">
+                  <RadioTower aria-hidden="true" className="size-[18px]" />
+                </div>
+                <div className="space-y-1">
+                  <CardTitle className="font-semibold">
+                    {t('settings.browserExtension.title')}
+                  </CardTitle>
+                  <CardDescription>{t('settings.browserExtension.description')}</CardDescription>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="max-w-md space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="browser-extension-port">
+                    {t('settings.browserExtension.port')}
+                  </Label>
+                  {committedSettings.browserExtension.port != null ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={isSavingBrowserExtensionPort}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => void saveBrowserExtensionPort(null)}
+                    >
+                      <RotateCcw aria-hidden="true" />
+                      {t('settings.browserExtension.useDefault')}
+                    </Button>
+                  ) : null}
+                </div>
+                <Input
+                  id="browser-extension-port"
+                  type="number"
+                  min={1024}
+                  max={65535}
+                  step={1}
+                  value={browserExtensionPortDraft}
+                  disabled={defaultBrowserExtensionPort === null || isSavingBrowserExtensionPort}
+                  onChange={(event) => setBrowserExtensionPortDraft(event.currentTarget.value)}
+                  onBlur={() => void commitBrowserExtensionPort()}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.currentTarget.blur()
+                    }
+                  }}
+                />
+                <p className="text-xs leading-5 text-muted-foreground">
+                  {t('settings.browserExtension.portDescription', {
+                    port: defaultBrowserExtensionPort ?? '—',
+                  })}
+                </p>
               </div>
             </CardContent>
           </Card>

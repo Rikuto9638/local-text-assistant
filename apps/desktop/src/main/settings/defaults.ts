@@ -12,6 +12,9 @@ export function createDefaultSettings(): PersistedSettings {
     ui: {
       sidebarOpen: true,
     },
+    browserExtension: {
+      port: null,
+    },
     profile: {
       personalContext: '',
       responseGuidelines: '',

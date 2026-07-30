@@ -19,6 +19,10 @@ export const ipcChannels = {
     setModelCacheDirectory: 'settings:set-model-cache-directory',
     changed: 'settings:changed',
   },
+  browserExtension: {
+    getDefaultPort: 'browser-extension:get-default-port',
+    setPort: 'browser-extension:set-port',
+  },
   assistant: {
     setShortcutCaptureActive: 'assistant:set-shortcut-capture-active',
   },

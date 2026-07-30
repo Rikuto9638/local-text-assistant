@@ -75,6 +75,10 @@ export interface RendererApi {
     setAppDataDirectory: (directory: string) => Promise<void>
   }
   settings: SettingsApi
+  browserExtension: {
+    getDefaultPort: () => Promise<number>
+    setPort: (port: number | null) => Promise<PersistedSettings>
+  }
   assistant: {
     setShortcutCaptureActive: (active: boolean) => Promise<void>
   }

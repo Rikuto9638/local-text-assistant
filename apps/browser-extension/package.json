@@ -1,6 +1,6 @@
 {
   "name": "@local-text-assistant/browser-extension",
-  "description": "Browser provider for Local Text Assistant",
+  "description": "Browser extension for Local Text Assistant",
   "private": true,
   "version": "0.1.0",
   "type": "module",

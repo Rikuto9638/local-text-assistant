@@ -9,7 +9,25 @@
   <body>
     <main>
       <h1>Local Text Assistant</h1>
-      <p>Connect supported web pages to the Local Text Assistant desktop app.</p>
+      <p class="subtitle">Desktop application connection</p>
+
+      <div class="status-row">
+        <span id="status-indicator" aria-hidden="true"></span>
+        <strong id="status">Loading…</strong>
+      </div>
+
+      <form id="port-form">
+        <label for="port">Connection port</label>
+        <div class="port-controls">
+          <input id="port" type="number" min="1024" max="65535" required />
+          <button type="submit">Save</button>
+          <button id="reset-port" type="button" class="secondary">Reset</button>
+        </div>
+        <p id="port-error" class="error" role="alert"></p>
+      </form>
+
+      <p id="last-error" class="error" role="alert"></p>
     </main>
+    <script type="module" src="./main.ts"></script>
   </body>
 </html>

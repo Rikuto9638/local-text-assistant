@@ -46,6 +46,10 @@ const rendererApi: RendererApi = {
       }),
     onChanged: (listener) => subscribe<PersistedSettings>(ipcChannels.settings.changed, listener),
   },
+  browserExtension: {
+    getDefaultPort: () => ipcRenderer.invoke(ipcChannels.browserExtension.getDefaultPort),
+    setPort: (port) => ipcRenderer.invoke(ipcChannels.browserExtension.setPort, port),
+  },
   assistant: {
     setShortcutCaptureActive: (active) =>
       ipcRenderer.invoke(ipcChannels.assistant.setShortcutCaptureActive, active),

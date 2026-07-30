@@ -3,8 +3,10 @@ import { defineConfig } from 'wxt'
 export default defineConfig({
   manifest: ({ browser }) => ({
     name: 'Local Text Assistant',
-    description: 'Browser provider for Local Text Assistant',
+    description: 'Browser extension for Local Text Assistant',
+    permissions: ['alarms', 'storage'],
     host_permissions: ['<all_urls>'],
+    incognito: browser === 'chrome' ? 'split' : 'not_allowed',
     ...(browser === 'chrome'
       ? {
           minimum_chrome_version: '116',

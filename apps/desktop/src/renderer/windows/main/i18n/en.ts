@@ -207,6 +207,14 @@ export const en = {
       english: 'English',
       japanese: '日本語',
     },
+    browserExtension: {
+      title: 'Browser Extension',
+      description: 'Allow installed browser extensions to connect to this desktop application.',
+      port: 'Connection port',
+      portDescription:
+        'Use the same port in the browser extension. Default: {{port}}. Valid range: 1024–65535.',
+      useDefault: 'Reset',
+    },
     autocomplete: {
       title: 'Text autocomplete',
       description: 'Configure when native inline suggestions are requested after typing.',

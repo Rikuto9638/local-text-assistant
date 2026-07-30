@@ -230,6 +230,9 @@ export type PersistedSettings = {
   ui: {
     sidebarOpen: boolean
   }
+  browserExtension: {
+    port: number | null
+  }
   profile: UserProfile
   assistant: {
     enabled: boolean
@@ -249,4 +252,6 @@ export type PersistedSettings = {
   }
 }
 
-export type SettingsPatch = DeepPartial<Omit<PersistedSettings, 'models' | 'shortcuts'>>
+export type SettingsPatch = DeepPartial<
+  Omit<PersistedSettings, 'models' | 'shortcuts' | 'browserExtension'>
+>

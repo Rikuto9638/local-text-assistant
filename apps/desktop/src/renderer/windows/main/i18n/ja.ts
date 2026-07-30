@@ -205,6 +205,15 @@ export const ja = {
       english: 'English',
       japanese: '日本語',
     },
+    browserExtension: {
+      title: 'ブラウザー拡張機能',
+      description:
+        'インストール済みのブラウザー拡張機能がこのデスクトップアプリへ接続できるようにします。',
+      port: '接続ポート',
+      portDescription:
+        'ブラウザー拡張機能と同じポートを指定してください。既定値：{{port}}。有効範囲：1024～65535。',
+      useDefault: 'リセット',
+    },
     autocomplete: {
       title: 'テキスト補完',
       description: '入力後にネイティブインライン候補を要求するタイミングを設定します。',

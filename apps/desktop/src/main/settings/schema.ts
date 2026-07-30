@@ -9,6 +9,7 @@ import {
 import { z } from 'zod'
 import { createDefaultSettings } from './defaults'
 import { isReservedActionShortcut, keyboardShortcutIdentity } from '@shared/keyboard-shortcuts'
+import { browserProviderPortSchema } from '@local-text-assistant/protocols/browser-provider'
 
 const defaultSettings = createDefaultSettings()
 
@@ -222,6 +223,11 @@ const storedInferenceParametersSchema = z.object(
 export const persistedSettingsSchema = z.strictObject({
   language: z.enum(['en', 'ja']).default(defaultSettings.language),
   ui: uiSchema,
+  browserExtension: z
+    .strictObject({
+      port: browserProviderPortSchema.nullable().default(defaultSettings.browserExtension.port),
+    })
+    .default(() => ({ ...defaultSettings.browserExtension })),
   profile: profileSchema,
   assistant: assistantSchema,
   shortcuts: shortcutsSchema,

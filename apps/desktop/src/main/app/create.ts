@@ -7,6 +7,7 @@ import { DummyCompletionExecutor } from '@main/assistant/completion/dummy-execut
 import { createFoundry } from '@main/foundry/create'
 import { NativeHelperClient } from '@main/integrations/native-helper/client'
 import { NativeHelperAssistantAdapter } from '@main/integrations/native-helper/assistant-adapter'
+import { BrowserExtensionServer } from '@main/integrations/browser-extension/server'
 import { createSettings } from '@main/settings/create'
 import { registerApplicationIpc } from './ipc'
 import { createAppLifecycle } from './lifecycle'
@@ -27,6 +28,7 @@ export async function createApplication(runtimePaths: RuntimePaths): Promise<App
   const settings = await createSettings(runtimePaths.userData)
   const foundry = createFoundry(runtimePaths.appData, settings.getSnapshot().models.cacheDirectory)
   const nativeHelper = new NativeHelperClient()
+  const browserExtensionServer = new BrowserExtensionServer(settings, !app.isPackaged)
   const assistantNativeIntegration = new NativeHelperAssistantAdapter(nativeHelper)
   const overlayWindow = createOverlayWindow()
   const assistant = createAssistant(settings, assistantNativeIntegration, overlayWindow.window, {
@@ -39,10 +41,16 @@ export async function createApplication(runtimePaths: RuntimePaths): Promise<App
       .configureContextCapture(snapshot.assistant.contextCapture)
       .catch((error) => console.error('Could not update native context capture limits.', error))
   })
-  const lifecycle = createAppLifecycle(assistant, nativeHelper, disposeSettingsSubscription)
+  const lifecycle = createAppLifecycle(
+    assistant,
+    nativeHelper,
+    browserExtensionServer,
+    disposeSettingsSubscription,
+  )
 
   registerApplicationIpc({
     assistant,
+    browserExtensionServer,
     foundry,
     nativeHelper,
     settings,
@@ -60,6 +68,7 @@ export async function createApplication(runtimePaths: RuntimePaths): Promise<App
 
       createMainWindow()
       await overlayWindow.ready
+      await browserExtensionServer.start()
       const snapshot = settings.getSnapshot()
       await nativeHelper.initialize(snapshot.assistant.contextCapture)
       assistant.applySettings(snapshot)

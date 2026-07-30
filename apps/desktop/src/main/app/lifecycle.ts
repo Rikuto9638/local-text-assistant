@@ -2,6 +2,7 @@ import { app } from 'electron'
 
 import type { Assistant } from '@main/assistant/create'
 import type { NativeHelperClient } from '@main/integrations/native-helper/client'
+import type { BrowserExtensionServer } from '@main/integrations/browser-extension/server'
 
 export type AppLifecycle = {
   shutdownAndExit(relaunch?: boolean): Promise<void>
@@ -10,6 +11,7 @@ export type AppLifecycle = {
 export function createAppLifecycle(
   assistant: Assistant,
   nativeHelper: NativeHelperClient,
+  browserExtensionServer: BrowserExtensionServer,
   disposeSettingsSubscription: () => void,
 ): AppLifecycle {
   let exitOperation: Promise<void> | null = null
@@ -19,6 +21,7 @@ export function createAppLifecycle(
       exitOperation ??= (async () => {
         disposeSettingsSubscription()
         assistant.dispose()
+        await browserExtensionServer.stop()
         await nativeHelper.shutdown()
         if (relaunch) {
           app.relaunch()

@@ -1,0 +1,374 @@
+import {
+  browserProviderCapabilities,
+  browserProviderHealthParamsSchema,
+  browserProviderIdentitySchema,
+  browserProviderHeartbeatIntervalMs,
+  browserProviderMaxMessageBytes,
+  browserProviderPortSchema,
+  browserProviderProtocolVersion,
+  browserProviderTransportSchemaVersion,
+  browserProviderWelcomeMessageSchema,
+  createBrowserProviderUrl,
+  getDefaultBrowserProviderPort,
+  parseBrowserProviderEnvelope,
+  type BrowserContext,
+  type BrowserFamily,
+  type BrowserProviderEnvelope,
+} from '@local-text-assistant/protocols/browser-provider'
+import type {
+  BrowserExtensionDiagnosticCommand,
+  BrowserExtensionDiagnosticSnapshot,
+} from '../diagnostics'
+
+const portStorageKey = 'browserExtensionPort'
+const instanceIdStorageKeys = {
+  regular: 'browserExtensionInstanceId.regular',
+  incognito: 'browserExtensionInstanceId.incognito',
+} as const
+const diagnosticPortName = 'browser-extension-diagnostics'
+const reconnectAlarmName = 'browser-extension-reconnect'
+const handshakeTimeoutMs = 5_000
+const reconnectDelays = [1_000, 2_000, 5_000, 10_000, 30_000] as const
+
+function detectBrowserVersion(family: BrowserFamily): string {
+  const expression = family === 'firefox' ? /Firefox\/([^\s]+)/ : /(?:Edg|Chrome)\/([^\s]+)/
+  const version = expression.exec(navigator.userAgent)?.[1]
+  if (!version) {
+    throw new Error('Could not determine the browser version.')
+  }
+  return version
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+export class DesktopConnection {
+  private readonly diagnosticPorts = new Set<Browser.runtime.Port>()
+  private socket: WebSocket | null = null
+  private heartbeat: ReturnType<typeof setInterval> | null = null
+  private handshakeTimeout: ReturnType<typeof setTimeout> | null = null
+  private reconnectTimeout: ReturnType<typeof setTimeout> | null = null
+  private pendingPingId: string | null = null
+  private generation = 0
+  private started = false
+  private snapshot!: BrowserExtensionDiagnosticSnapshot
+
+  async start(): Promise<void> {
+    if (this.started) {
+      return
+    }
+    this.started = true
+
+    browser.runtime.onConnect.addListener((port) => {
+      if (port.name !== diagnosticPortName) {
+        return
+      }
+      this.diagnosticPorts.add(port)
+      if (this.snapshot) {
+        port.postMessage(this.snapshot)
+      }
+      port.onMessage.addListener((message: BrowserExtensionDiagnosticCommand) => {
+        void this.handleDiagnosticCommand(message)
+      })
+      port.onDisconnect.addListener(() => this.diagnosticPorts.delete(port))
+    })
+    browser.alarms.onAlarm.addListener((alarm) => {
+      if (alarm.name === reconnectAlarmName) {
+        this.connect()
+      }
+    })
+
+    const family: BrowserFamily = import.meta.env.BROWSER === 'firefox' ? 'firefox' : 'chromium'
+    const context: BrowserContext = browser.extension.inIncognitoContext ? 'incognito' : 'regular'
+    const stored = await browser.storage.local.get([portStorageKey, instanceIdStorageKeys[context]])
+    const storedPort = browserProviderPortSchema.safeParse(stored[portStorageKey])
+    const port = storedPort.success
+      ? storedPort.data
+      : getDefaultBrowserProviderPort(import.meta.env.DEV)
+    const storedInstanceId = stored[instanceIdStorageKeys[context]]
+    const parsedInstanceId =
+      browserProviderIdentitySchema.shape.instanceId.safeParse(storedInstanceId)
+    const instanceId = parsedInstanceId.success ? parsedInstanceId.data : crypto.randomUUID()
+    if (!parsedInstanceId.success) {
+      await browser.storage.local.set({ [instanceIdStorageKeys[context]]: instanceId })
+    }
+
+    this.snapshot = {
+      state: 'disconnected',
+      browserFamily: family,
+      context,
+      instanceId,
+      sessionId: crypto.randomUUID(),
+      connectionId: null,
+      protocolVersion: browserProviderProtocolVersion,
+      supportedFeatures: [browserProviderCapabilities.health],
+      port,
+      address: `127.0.0.1:${port}`,
+      reconnectAttempt: 0,
+      reconnectInMs: null,
+      lastError: null,
+    }
+
+    this.updateSnapshot({})
+    this.connect()
+  }
+
+  private connect(): void {
+    const generation = ++this.generation
+    this.clearConnectionTimers()
+    void browser.alarms.clear(reconnectAlarmName)
+    this.updateSnapshot({
+      state: 'connecting',
+      connectionId: null,
+      reconnectInMs: null,
+      lastError: null,
+    })
+
+    const socket = new WebSocket(createBrowserProviderUrl(this.snapshot.port))
+    this.socket = socket
+
+    socket.addEventListener('open', () => {
+      if (generation !== this.generation) {
+        return
+      }
+      this.updateSnapshot({ state: 'handshaking' })
+      try {
+        this.send({
+          type: 'hello',
+          protocolVersion: browserProviderProtocolVersion,
+          transportSchemaVersion: browserProviderTransportSchemaVersion,
+          identity: {
+            providerKind: 'browser-page',
+            instanceId: this.snapshot.instanceId,
+            sessionId: this.snapshot.sessionId,
+            browser: {
+              family: this.snapshot.browserFamily,
+              version: detectBrowserVersion(this.snapshot.browserFamily),
+            },
+            context: this.snapshot.context,
+            schemas: [],
+            capabilities: [browserProviderCapabilities.health],
+          },
+        })
+      } catch (error) {
+        this.updateSnapshot({ state: 'error', lastError: errorMessage(error) })
+        socket.close(1011, 'Could not identify the browser.')
+        return
+      }
+      this.handshakeTimeout = setTimeout(() => {
+        socket.close(1002, 'The desktop application did not complete the handshake.')
+      }, handshakeTimeoutMs)
+    })
+
+    socket.addEventListener('message', (event) => {
+      if (generation !== this.generation) {
+        return
+      }
+      if (typeof event.data !== 'string') {
+        socket.close(1003, 'Binary messages are not supported.')
+        return
+      }
+      if (new TextEncoder().encode(event.data).byteLength > browserProviderMaxMessageBytes) {
+        socket.close(1009, 'The message exceeds the size limit.')
+        return
+      }
+
+      let input: unknown
+      try {
+        input = JSON.parse(event.data)
+      } catch {
+        socket.close(1002, 'The message is not valid JSON.')
+        return
+      }
+
+      if (this.snapshot.state === 'handshaking') {
+        const welcome = browserProviderWelcomeMessageSchema.safeParse(input)
+        if (!welcome.success) {
+          socket.close(1002, 'The desktop application returned an invalid welcome message.')
+          return
+        }
+        this.clearHandshakeTimeout()
+        this.updateSnapshot({
+          state: 'connected',
+          connectionId: welcome.data.connectionId,
+          reconnectAttempt: 0,
+          reconnectInMs: null,
+          lastError: null,
+        })
+        this.startHeartbeat()
+        return
+      }
+
+      let message: BrowserProviderEnvelope
+      try {
+        message = parseBrowserProviderEnvelope(input)
+      } catch {
+        socket.close(1002, 'The protocol message is malformed.')
+        return
+      }
+      this.handleMessage(message)
+    })
+
+    socket.addEventListener('close', (event) => {
+      if (generation !== this.generation) {
+        return
+      }
+      this.socket = null
+      this.clearConnectionTimers()
+      const reason = event.reason || `Connection closed with code ${event.code}.`
+      this.updateSnapshot({
+        state: event.code === 1000 || event.code === 1001 ? 'disconnected' : 'error',
+        connectionId: null,
+        lastError: reason,
+      })
+      this.scheduleReconnect()
+    })
+
+    socket.addEventListener('error', () => {
+      if (generation === this.generation) {
+        this.updateSnapshot({
+          state: 'error',
+          lastError: 'Could not connect to the desktop application.',
+        })
+      }
+    })
+  }
+
+  private handleMessage(message: BrowserProviderEnvelope): void {
+    if (message.type === 'pong') {
+      if (message.pingId !== this.pendingPingId) {
+        this.socket?.close(1002, 'The heartbeat response does not match.')
+        return
+      }
+      this.pendingPingId = null
+      return
+    }
+    if (message.type === 'ping') {
+      this.send({ type: 'pong', pingId: message.pingId })
+      return
+    }
+    if (message.type === 'request') {
+      if (message.method !== browserProviderCapabilities.health) {
+        this.send({
+          type: 'response',
+          requestId: message.requestId,
+          ok: false,
+          error: {
+            code: 'method-not-found',
+            message: 'The requested method is not supported.',
+          },
+        })
+        return
+      }
+      const params = browserProviderHealthParamsSchema.safeParse(message.params)
+      if (!params.success) {
+        this.send({
+          type: 'response',
+          requestId: message.requestId,
+          ok: false,
+          error: {
+            code: 'invalid-params',
+            message: 'The health request parameters are invalid.',
+          },
+        })
+        return
+      }
+      this.send({
+        type: 'response',
+        requestId: message.requestId,
+        ok: true,
+        result: {
+          status: 'ok',
+          sessionId: this.snapshot.sessionId,
+        },
+      })
+      return
+    }
+
+    this.socket?.close(1002, 'The message is not valid in this connection state.')
+  }
+
+  private startHeartbeat(): void {
+    this.heartbeat = setInterval(() => {
+      if (this.pendingPingId) {
+        this.socket?.close(1011, 'The desktop application stopped responding.')
+        return
+      }
+      this.pendingPingId = crypto.randomUUID()
+      this.send({ type: 'ping', pingId: this.pendingPingId })
+    }, browserProviderHeartbeatIntervalMs)
+  }
+
+  private scheduleReconnect(): void {
+    const attempt = this.snapshot.reconnectAttempt + 1
+    const delay = reconnectDelays.at(Math.min(attempt - 1, reconnectDelays.length - 1))!
+    this.updateSnapshot({ reconnectAttempt: attempt, reconnectInMs: delay })
+    browser.alarms.create(reconnectAlarmName, { when: Date.now() + delay })
+    this.reconnectTimeout = setTimeout(() => this.connect(), delay)
+  }
+
+  private async handleDiagnosticCommand(command: BrowserExtensionDiagnosticCommand): Promise<void> {
+    if (!this.snapshot) {
+      return
+    }
+    try {
+      const port =
+        command.type === 'reset-port'
+          ? getDefaultBrowserProviderPort(import.meta.env.DEV)
+          : browserProviderPortSchema.parse(command.port)
+      if (command.type === 'reset-port') {
+        await browser.storage.local.remove(portStorageKey)
+      } else {
+        await browser.storage.local.set({ [portStorageKey]: port })
+      }
+      if (port === this.snapshot.port) {
+        this.updateSnapshot({})
+        return
+      }
+      this.updateSnapshot({
+        port,
+        address: `127.0.0.1:${port}`,
+        reconnectAttempt: 0,
+        lastError: null,
+      })
+      this.socket?.close(1000, 'Connection port changed.')
+      this.connect()
+    } catch (error) {
+      this.updateSnapshot({ lastError: errorMessage(error) })
+    }
+  }
+
+  private send(message: BrowserProviderEnvelope): void {
+    if (this.socket?.readyState === WebSocket.OPEN) {
+      this.socket.send(JSON.stringify(message))
+    }
+  }
+
+  private updateSnapshot(patch: Partial<BrowserExtensionDiagnosticSnapshot>): void {
+    this.snapshot = { ...this.snapshot, ...patch }
+    for (const port of this.diagnosticPorts) {
+      port.postMessage(this.snapshot)
+    }
+  }
+
+  private clearHandshakeTimeout(): void {
+    if (this.handshakeTimeout) {
+      clearTimeout(this.handshakeTimeout)
+      this.handshakeTimeout = null
+    }
+  }
+
+  private clearConnectionTimers(): void {
+    this.clearHandshakeTimeout()
+    if (this.heartbeat) {
+      clearInterval(this.heartbeat)
+      this.heartbeat = null
+    }
+    if (this.reconnectTimeout) {
+      clearTimeout(this.reconnectTimeout)
+      this.reconnectTimeout = null
+    }
+    this.pendingPingId = null
+  }
+}
