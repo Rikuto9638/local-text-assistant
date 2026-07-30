@@ -132,6 +132,9 @@ export type UserProfile = {
 
 export type PersistedSettings = {
   language: AppLanguage
+  ui: {
+    sidebarOpen: boolean
+  }
   profile: UserProfile
   assistant: {
     enabled: boolean

@@ -11,6 +11,12 @@ import { createDefaultSettings } from './defaults'
 
 const defaultSettings = createDefaultSettings()
 
+const uiSchema = z
+  .strictObject({
+    sidebarOpen: z.boolean().default(defaultSettings.ui.sidebarOpen),
+  })
+  .default(() => ({ ...defaultSettings.ui }))
+
 const assistantFeaturesSchema = z
   .object({
     readingAssistance: z.boolean().default(defaultSettings.assistant.features.readingAssistance),
@@ -92,6 +98,7 @@ const storedInferenceParametersSchema = z.object(
 
 export const persistedSettingsSchema = z.strictObject({
   language: z.enum(['en', 'ja']).default(defaultSettings.language),
+  ui: uiSchema,
   profile: profileSchema,
   assistant: assistantSchema,
   shortcuts: shortcutsSchema,

@@ -47,6 +47,7 @@ type SettingsStore = {
   clearOperationError: (key: SettingOperationKey) => void
 
   saveLanguage: (language: AppLanguage) => Promise<PersistedSettings>
+  saveSidebarOpen: (open: boolean) => Promise<void>
   saveProfile: (profile: UserProfile) => Promise<PersistedSettings>
   saveAssistantEnabled: (enabled: boolean) => Promise<PersistedSettings>
   saveFeatureEnabled: (feature: AssistantFeature, enabled: boolean) => Promise<PersistedSettings>
@@ -158,6 +159,16 @@ export const useSettingsStore = create<SettingsStore>((set) => {
 
     saveLanguage: (language) =>
       runSave('language', () => renderer.settings.updateSettings({ language })),
+
+    saveSidebarOpen: async (open) => {
+      try {
+        await renderer.settings.updateSettings({ ui: { sidebarOpen: open } })
+      } catch (error) {
+        const message = formatError(error, 'Failed to save the sidebar state.')
+        toast.error(message)
+        throw error
+      }
+    },
 
     saveProfile: (profile) =>
       runSave('profile', () => renderer.settings.updateSettings({ profile })),

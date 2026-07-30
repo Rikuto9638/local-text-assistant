@@ -3,6 +3,9 @@ import type { PersistedSettings } from '@shared/contracts/settings'
 export function createDefaultSettings(): PersistedSettings {
   return {
     language: 'en',
+    ui: {
+      sidebarOpen: true,
+    },
     profile: {
       personalContext: '',
       responseGuidelines: '',

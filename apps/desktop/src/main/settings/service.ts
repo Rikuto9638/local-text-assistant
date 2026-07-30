@@ -23,6 +23,7 @@ import {
 function cloneSettings(settings: PersistedSettings): PersistedSettings {
   return {
     ...settings,
+    ui: { ...settings.ui },
     profile: { ...settings.profile },
     assistant: {
       ...settings.assistant,
