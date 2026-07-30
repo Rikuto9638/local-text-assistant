@@ -291,7 +291,7 @@ async function testAppCompletion() {
   const app = createFakeApp('complete', (message, respond) => {
     if (message.method !== 'completion.complete') return
     if (message.params.text.before === 'error please') {
-      respond({ error: { code: -32001, message: 'モデルが読み込まれていません。' } })
+      respond({ error: { code: -31001, message: 'モデルが読み込まれていません。' } })
       return
     }
     respond({

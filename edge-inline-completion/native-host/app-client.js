@@ -15,11 +15,13 @@ const net = require('node:net')
 const CONTENT_LENGTH_PATTERN = /^Content-Length:\s*(\d+)\s*$/i
 const HEADER_SEPARATOR = '\r\n\r\n'
 
-// アプリが返す JSON-RPC エラーコード → 呼び出し側で扱う理由コード
+// アプリが返す JSON-RPC エラーコード → 呼び出し側で扱う理由コード。
+// -32768〜-32000 は JSON-RPC の予約帯なので、アプリ固有のコードは -31000 番台を使う。
+// キャンセルの -32800 は LSP (vscode-jsonrpc の RequestCancelled) の慣例に合わせる。
 const ERROR_REASONS = new Map([
-  [-32001, 'modelNotLoaded'],
-  [-32002, 'featureDisabled'],
-  [-32003, 'busy'],
+  [-31001, 'modelNotLoaded'],
+  [-31002, 'featureDisabled'],
+  [-31003, 'busy'],
   [-32800, 'cancelled'],
 ])
 
