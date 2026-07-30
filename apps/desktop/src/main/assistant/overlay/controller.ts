@@ -33,6 +33,7 @@ type ActiveSurface = {
   anchor: PhysicalRect
   inspection: ContextInspection | null
   renderTimer: NodeJS.Timeout
+  renderReady: ((ready: boolean) => void) | null
 }
 
 type ActiveOperation = {
@@ -47,6 +48,7 @@ export class AssistantOverlayController {
   private current: ActiveSurface | null = null
   private operation: ActiveOperation | null = null
   private readonly disposers: Array<() => void>
+  private readonly actionSurfaceListeners = new Set<() => void>()
 
   constructor(
     private readonly window: BrowserWindow,
@@ -75,6 +77,50 @@ export class AssistantOverlayController {
 
   getCurrentState(): SurfaceViewState | null {
     return this.current?.state ?? null
+  }
+
+  onActionSurfaceStarted(listener: () => void): () => void {
+    this.actionSurfaceListeners.add(listener)
+    return () => this.actionSurfaceListeners.delete(listener)
+  }
+
+  isActionSurfaceActive(): boolean {
+    return this.current !== null && this.current.state.kind !== 'completion'
+  }
+
+  prepareCompletion(
+    surfaceId: string,
+    text: string,
+    language: SurfaceViewState['language'],
+    caretRect: PhysicalRect,
+  ): Promise<boolean> {
+    return new Promise((resolve) => {
+      this.beginSurface(
+        {
+          surfaceId,
+          kind: 'completion',
+          language,
+          text,
+        },
+        caretRect,
+        null,
+        resolve,
+      )
+    })
+  }
+
+  revealCompletion(surfaceId: string): boolean {
+    if (this.current?.state.surfaceId !== surfaceId || this.current.state.kind !== 'completion') {
+      return false
+    }
+    this.activateWindow(false)
+    return true
+  }
+
+  async dismissCompletion(surfaceId: string): Promise<void> {
+    if (this.current?.state.surfaceId === surfaceId && this.current.state.kind === 'completion') {
+      await this.dismiss(surfaceId, false)
+    }
   }
 
   showMenu(inspection: ContextInspection, groups: ActionGroup[]): void {
@@ -143,6 +189,7 @@ export class AssistantOverlayController {
       : display.workArea
     const maximumX = workArea.x + workArea.width - width
     const maximumY = workArea.y + workArea.height - height
+    const completion = current.state.kind === 'completion'
     const x = Math.max(workArea.x, Math.min(anchor.x, maximumX))
     const below = anchor.y + anchor.height + surfaceGap
     const above = anchor.y - height - surfaceGap
@@ -150,6 +197,12 @@ export class AssistantOverlayController {
     const bounds = { x, y, width, height }
 
     this.window.setBounds(bounds, false)
+    if (completion) {
+      const renderReady = current.renderReady
+      current.renderReady = null
+      renderReady?.(true)
+      return
+    }
     const physicalBounds = screen.dipToScreenRect(this.window, bounds)
     const menuState = current.state.kind === 'menu' ? current.state : null
     const actionShortcuts = menuState
@@ -173,7 +226,7 @@ export class AssistantOverlayController {
     if (this.current?.state.surfaceId !== input.surfaceId) {
       return
     }
-    this.activateWindow()
+    this.activateWindow(true)
   }
 
   async runAction(input: SurfaceActionInput): Promise<void> {
@@ -289,6 +342,7 @@ export class AssistantOverlayController {
     }
     this.current = null
     clearTimeout(current.renderTimer)
+    current.renderReady?.(false)
     this.deactivateWindow()
     this.clearRenderer()
     if (notifyHelper) {
@@ -308,6 +362,7 @@ export class AssistantOverlayController {
     }
     if (this.current) {
       clearTimeout(this.current.renderTimer)
+      this.current.renderReady?.(false)
       this.current = null
     }
     this.cancelOperation()
@@ -319,39 +374,48 @@ export class AssistantOverlayController {
     state: SurfaceViewState,
     anchor: PhysicalRect,
     inspection: ContextInspection | null,
+    renderReady: ((ready: boolean) => void) | null = null,
   ): void {
+    if (state.kind !== 'completion') {
+      for (const listener of this.actionSurfaceListeners) {
+        listener()
+      }
+    }
     const previous = this.current
     if (previous) {
       if (previous.state.kind === 'loading') {
         this.cancelOperation(previous.state.operationId)
       }
       clearTimeout(previous.renderTimer)
-      void this.helper.hideSurface(previous.state.surfaceId).catch((error) => {
-        console.error('Could not deactivate the previous native surface.', error)
-      })
+      previous.renderReady?.(false)
+      if (previous.state.kind !== 'completion') {
+        void this.helper.hideSurface(previous.state.surfaceId).catch((error) => {
+          console.error('Could not deactivate the previous native surface.', error)
+        })
+      }
     }
     this.deactivateWindow()
 
     const renderTimer = setTimeout(() => {
       if (this.current?.state.surfaceId === state.surfaceId) {
         console.error(`Surface renderer did not acknowledge ${state.surfaceId} within 2000ms.`)
-        void this.dismiss(state.surfaceId, true).catch((error) => {
+        void this.dismiss(state.surfaceId, state.kind !== 'completion').catch((error) => {
           console.error('Could not dismiss the unresponsive assistant surface.', error)
         })
       }
     }, renderTimeoutMs)
 
-    this.current = { state, anchor, inspection, renderTimer }
+    this.current = { state, anchor, inspection, renderTimer, renderReady }
     this.window.webContents.send(ipcChannels.surface.stateChanged, state)
   }
 
-  private activateWindow(): void {
+  private activateWindow(interactive: boolean): void {
     if (this.window.isDestroyed()) {
       return
     }
 
     this.window.setOpacity(1)
-    this.window.setIgnoreMouseEvents(false)
+    this.window.setIgnoreMouseEvents(!interactive)
   }
 
   private deactivateWindow(): void {

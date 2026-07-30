@@ -4,6 +4,7 @@ import { app } from 'electron'
 import { createAssistant } from '@main/assistant/create'
 import { createFoundry } from '@main/foundry/create'
 import { NativeHelperClient } from '@main/integrations/native-helper/client'
+import { NativeHelperAssistantAdapter } from '@main/integrations/native-helper/assistant-adapter'
 import { createSettings } from '@main/settings/create'
 import { registerApplicationIpc } from './ipc'
 import { createAppLifecycle } from './lifecycle'
@@ -24,8 +25,9 @@ export async function createApplication(runtimePaths: RuntimePaths): Promise<App
   const settings = await createSettings(runtimePaths.userData)
   const foundry = createFoundry(runtimePaths.appData, settings.getSnapshot().models.cacheDirectory)
   const nativeHelper = new NativeHelperClient()
+  const assistantNativeIntegration = new NativeHelperAssistantAdapter(nativeHelper)
   const overlayWindow = createOverlayWindow()
-  const assistant = createAssistant(settings, nativeHelper, overlayWindow.window)
+  const assistant = createAssistant(settings, assistantNativeIntegration, overlayWindow.window)
   const disposeSettingsSubscription = settings.onCommitted(assistant.applySettings)
   const lifecycle = createAppLifecycle(assistant, nativeHelper, disposeSettingsSubscription)
 

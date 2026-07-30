@@ -102,6 +102,28 @@ internal static class SurfaceKeyboardPolicy
         or NativeMethods.VkRightMenu;
   }
 
+  internal static bool IsPotentialTextEdit(uint virtualKey)
+  {
+    var control = NativeMethods.GetAsyncKeyState(NativeMethods.VkControl) < 0;
+    var alt = NativeMethods.GetAsyncKeyState(NativeMethods.VkMenu) < 0;
+    var meta =
+        NativeMethods.GetAsyncKeyState(NativeMethods.VkLeftWindows) < 0 ||
+        NativeMethods.GetAsyncKeyState(NativeMethods.VkRightWindows) < 0;
+    if (control || alt || meta)
+    {
+      return control &&
+             !alt &&
+             !meta &&
+             virtualKey is 'V' or 'X' or 'Y' or 'Z';
+    }
+    return virtualKey is >= 0x20 and <= 0x7E
+        or >= 0x60 and <= 0x6F
+        or 0x08
+        or 0x0D
+        or 0x2E
+        or 0xE5;
+  }
+
   internal static bool TryGetAction(
       NativeMethods.KeyboardHookData data,
       IReadOnlyList<SurfaceActionShortcut> shortcuts,
@@ -117,6 +139,24 @@ internal static class SurfaceKeyboardPolicy
       }
     }
     action = string.Empty;
+    return false;
+  }
+
+  internal static bool TryGetBinding(
+      NativeMethods.KeyboardHookData data,
+      IReadOnlyList<InputBinding> bindings,
+      out InputBinding? binding)
+  {
+    foreach (var candidate in bindings)
+    {
+      if (ModifiersMatch(candidate.Shortcut.Modifiers) &&
+          KeyMatches(candidate.Shortcut.Key, data))
+      {
+        binding = candidate;
+        return true;
+      }
+    }
+    binding = null;
     return false;
   }
 

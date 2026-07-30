@@ -207,6 +207,13 @@ export const en = {
       english: 'English',
       japanese: '日本語',
     },
+    autocomplete: {
+      title: 'Text autocomplete',
+      description: 'Configure when native inline suggestions are requested after typing.',
+      delayLabel: 'Trigger delay (milliseconds)',
+      delayDescription:
+        'Lower values request suggestions more frequently. The default delay is 500 ms.',
+    },
     appData: {
       title: 'Application data',
       description: 'Foundry Local runtime data and other application files are stored here.',

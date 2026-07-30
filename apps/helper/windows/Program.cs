@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LocalTextAssistant.NativeHelper.Windows.ContextCapture;
+using LocalTextAssistant.NativeHelper.Windows.Input;
 using LocalTextAssistant.NativeHelper.Windows.Runtime;
 using LocalTextAssistant.NativeHelper.Windows.Surface;
 using LocalTextAssistant.NativeHelper.Windows.Win32;
@@ -29,10 +30,20 @@ using var uiAutomationWorker = new UiAutomationWorker();
 var contextCaptureCoordinator =
     new ContextCaptureCoordinator(activeContextReader, uiAutomationWorker);
 var contextCaptureReader = new ContextCaptureReader();
+var editableContexts = new EditableContextRegistry();
 var contextCaptureRpc =
-    new ContextCaptureRpcTarget(contextCaptureCoordinator, contextCaptureReader);
-using var surfaceMonitor = new SurfaceInteractionMonitor(dispatcher);
+    new ContextCaptureRpcTarget(
+        contextCaptureCoordinator,
+        contextCaptureReader,
+        editableContexts);
+using var surfaceMonitor = new NativeInteractionMonitor(dispatcher);
 using var surfaceRpc = new SurfaceRpcTarget(surfaceMonitor, rpc);
+using var inputRpc = new InputRpcTarget(
+    surfaceMonitor,
+    contextCaptureCoordinator,
+    contextCaptureReader,
+    editableContexts,
+    rpc);
 await using var runtime = new NativeHelperRuntime(
     rpc,
     contextCaptureCoordinator,
@@ -42,6 +53,7 @@ await using var runtime = new NativeHelperRuntime(
 rpc.AddLocalRpcTarget(runtime);
 rpc.AddLocalRpcTarget(contextCaptureRpc);
 rpc.AddLocalRpcTarget(surfaceRpc);
+rpc.AddLocalRpcTarget(inputRpc);
 rpc.StartListening();
 
 await Task.WhenAny(rpc.Completion, runtime.FatalExit);

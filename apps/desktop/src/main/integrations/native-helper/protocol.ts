@@ -160,6 +160,34 @@ export const insertionCaptureResultSchema = z.discriminatedUnion('ok', [
   z.strictObject({ ok: z.literal(false), error: captureErrorSchema }),
 ])
 
+export const editableContextCaptureSchema = z.strictObject({
+  contextToken: z.string().uuid(),
+  capturedAt: z.string(),
+  target: contextTargetSchema,
+  input: z.strictObject({
+    before: z.string(),
+    after: z.string(),
+    beforeTruncated: z.boolean(),
+    afterTruncated: z.boolean(),
+    inputMode: z.enum(['singleLine', 'multiLine', 'unknown']),
+    caretPosition: z.enum(['start', 'middle', 'end', 'unknown']),
+    caretRect: nullableRectSchema,
+  }),
+  selection: z.strictObject({
+    status: z.enum(['empty', 'present', 'unavailable']),
+  }),
+  control: z.strictObject({
+    isEditable: z.boolean(),
+    isReadOnly: z.boolean().nullable(),
+    isPassword: z.boolean(),
+  }),
+})
+
+export const editableContextCaptureResultSchema = z.discriminatedUnion('ok', [
+  z.strictObject({ ok: z.literal(true), capture: editableContextCaptureSchema }),
+  z.strictObject({ ok: z.literal(false), error: captureErrorSchema }),
+])
+
 export const surfaceDismissedSchema = z.strictObject({
   surfaceId: z.string().min(1),
   reason: z.string().min(1),
@@ -204,5 +232,42 @@ export const surfaceHideResultSchema = z.strictObject({
   hidden: z.boolean(),
 })
 
+export const inputObservationResultSchema = z.strictObject({
+  active: z.boolean(),
+})
+
+export const inputActivitySchema = z.strictObject({
+  sequence: z.number().int().nonnegative(),
+  kind: z.enum(['textChanged', 'potentialTextEdit', 'pointer', 'focusChanged']),
+  occurredAt: z.string(),
+})
+
+export const inputCommandRequestedSchema = z.strictObject({
+  sessionId: z.string().min(1),
+  command: z.string().min(1),
+})
+
+export const inputInterceptionDismissedSchema = z.strictObject({
+  sessionId: z.string().min(1),
+  reason: z.string().min(1),
+})
+
+export const inputInterceptionActivateResultSchema = z.strictObject({
+  active: z.boolean(),
+  error: nativeErrorSchema.nullable(),
+})
+
+export const inputInterceptionDeactivateResultSchema = z.strictObject({
+  deactivated: z.boolean(),
+})
+
+export const textInsertionResultSchema = z.strictObject({
+  inserted: z.boolean(),
+  error: nativeErrorSchema.nullable(),
+})
+
 export type SurfaceDismissed = z.infer<typeof surfaceDismissedSchema>
 export type SurfaceNavigationRequested = z.infer<typeof surfaceNavigationRequestedSchema>
+export type InputActivity = z.infer<typeof inputActivitySchema>
+export type InputCommandRequested = z.infer<typeof inputCommandRequestedSchema>
+export type InputInterceptionDismissed = z.infer<typeof inputInterceptionDismissedSchema>

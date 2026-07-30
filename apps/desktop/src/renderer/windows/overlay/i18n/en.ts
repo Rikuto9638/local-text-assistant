@@ -15,6 +15,11 @@ export const en = {
       title: 'Processing…',
       description: 'Working on your request',
     },
+    completion: {
+      title: 'Suggestion',
+      accept: 'Accept',
+      dismiss: 'Dismiss',
+    },
     error: 'Error',
     close: 'Close',
     errors: {

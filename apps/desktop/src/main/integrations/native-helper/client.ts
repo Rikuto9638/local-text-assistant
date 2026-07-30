@@ -1,8 +1,8 @@
 import { app } from 'electron'
-import { existsSync } from 'node:fs'
-import { once } from 'node:events'
-import { join } from 'node:path'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { once } from 'node:events'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   createMessageConnection,
   StreamMessageReader,
@@ -12,18 +12,27 @@ import {
 
 import type {
   ContextInspectionResult,
+  EditableContextCaptureResult,
   InputCaptureResult,
   InsertionCaptureResult,
   PhysicalRect,
   SelectionCaptureResult,
 } from '@shared/contracts/context'
 import type { NativeHelperState } from '@shared/contracts/native-helper'
+import type { KeyboardShortcut } from '@shared/contracts/settings'
 import type { SurfaceActionShortcut } from '@shared/contracts/surface'
 import {
   contextInspectionResultSchema,
+  editableContextCaptureResultSchema,
   fatalErrorSchema,
   initializeResultSchema,
+  inputActivitySchema,
   inputCaptureResultSchema,
+  inputCommandRequestedSchema,
+  inputInterceptionActivateResultSchema,
+  inputInterceptionDeactivateResultSchema,
+  inputInterceptionDismissedSchema,
+  inputObservationResultSchema,
   insertionCaptureResultSchema,
   selectionCaptureResultSchema,
   surfaceActionShortcutSchema,
@@ -31,6 +40,10 @@ import {
   surfaceHideResultSchema,
   surfaceNavigationRequestedSchema,
   surfaceShowResultSchema,
+  textInsertionResultSchema,
+  type InputActivity,
+  type InputCommandRequested,
+  type InputInterceptionDismissed,
   type SurfaceDismissed,
   type SurfaceNavigationRequested,
 } from './protocol'
@@ -50,6 +63,12 @@ export class NativeHelperClient {
   private readonly stateListeners = new Set<(state: NativeHelperState) => void>()
   private readonly dismissListeners = new Set<(dismissed: SurfaceDismissed) => void>()
   private readonly navigationListeners = new Set<(requested: SurfaceNavigationRequested) => void>()
+  private readonly inputActivityListeners = new Set<(activity: InputActivity) => void>()
+  private readonly inputCommandListeners = new Set<(requested: InputCommandRequested) => void>()
+  private readonly inputDismissListeners = new Set<
+    (dismissed: InputInterceptionDismissed) => void
+  >()
+  private inputInterceptionTransition: Promise<unknown> = Promise.resolve()
 
   getState(): NativeHelperState {
     return { ...this.state }
@@ -70,6 +89,23 @@ export class NativeHelperClient {
   ): () => void {
     this.navigationListeners.add(listener)
     return () => this.navigationListeners.delete(listener)
+  }
+
+  onInputActivity(listener: (activity: InputActivity) => void): () => void {
+    this.inputActivityListeners.add(listener)
+    return () => this.inputActivityListeners.delete(listener)
+  }
+
+  onInputCommandRequested(listener: (requested: InputCommandRequested) => void): () => void {
+    this.inputCommandListeners.add(listener)
+    return () => this.inputCommandListeners.delete(listener)
+  }
+
+  onInputInterceptionDismissed(
+    listener: (dismissed: InputInterceptionDismissed) => void,
+  ): () => void {
+    this.inputDismissListeners.add(listener)
+    return () => this.inputDismissListeners.delete(listener)
   }
 
   async initialize(): Promise<void> {
@@ -129,6 +165,24 @@ export class NativeHelperClient {
           listener(requested)
         }
       })
+      connection.onNotification('inputObservation.activity', (value: unknown) => {
+        const activity = inputActivitySchema.parse(value)
+        for (const listener of this.inputActivityListeners) {
+          listener(activity)
+        }
+      })
+      connection.onNotification('inputInterception.commandRequested', (value: unknown) => {
+        const requested = inputCommandRequestedSchema.parse(value)
+        for (const listener of this.inputCommandListeners) {
+          listener(requested)
+        }
+      })
+      connection.onNotification('inputInterception.dismissed', (value: unknown) => {
+        const dismissed = inputInterceptionDismissedSchema.parse(value)
+        for (const listener of this.inputDismissListeners) {
+          listener(dismissed)
+        }
+      })
       connection.onNotification('lifecycle.fatal', (value: unknown) => {
         const fatal = fatalErrorSchema.parse(value)
         console.error(`[native-helper fatal] ${fatal.code}: ${fatal.debugMessage}`)
@@ -165,7 +219,13 @@ export class NativeHelperClient {
           'Native helper initialization timed out.',
         ),
       )
-      const requiredCapabilities = ['contextCapture', 'surface'] as const
+      const requiredCapabilities = [
+        'contextCapture',
+        'surface',
+        'inputObservation',
+        'inputInterception',
+        'textInsertion',
+      ] as const
       if (
         requiredCapabilities.some(
           (capability) => !initializeResult.capabilities.includes(capability),
@@ -201,12 +261,83 @@ export class NativeHelperClient {
     return insertionCaptureResultSchema.parse(result) as InsertionCaptureResult
   }
 
+  async captureEditable(activationId: string): Promise<EditableContextCaptureResult> {
+    const result = await this.sendRequest<unknown>('context.captureEditable', { activationId })
+    return editableContextCaptureResultSchema.parse(result) as EditableContextCaptureResult
+  }
+
+  async startInputObservation(observerId: string): Promise<boolean> {
+    const result = inputObservationResultSchema.parse(
+      await this.sendRequest<unknown>('inputObservation.start', { observerId }),
+    )
+    return result.active
+  }
+
+  async stopInputObservation(observerId: string): Promise<boolean> {
+    const result = inputObservationResultSchema.parse(
+      await this.sendRequest<unknown>('inputObservation.stop', { observerId }),
+    )
+    return result.active
+  }
+
+  async activateInputInterception(input: {
+    sessionId: string
+    contextToken: string
+    bindings: Array<{
+      shortcut: KeyboardShortcut
+      command: string
+      suppress: boolean
+    }>
+    dismissOnOtherKeyboardInput: boolean
+    dismissOnPointerInput: boolean
+    dismissOnFocusChange: boolean
+  }): Promise<boolean> {
+    const operation = this.inputInterceptionTransition.then(async () => {
+      const result = inputInterceptionActivateResultSchema.parse(
+        await this.sendRequest<unknown>('inputInterception.activate', input),
+      )
+      if (!result.active) {
+        console.error(
+          `Native input interception failed: ${result.error?.debugMessage ?? 'unknown error'}`,
+        )
+      }
+      return result.active
+    })
+    this.inputInterceptionTransition = operation.catch(() => undefined)
+    return operation
+  }
+
+  async deactivateInputInterception(sessionId: string): Promise<boolean> {
+    const operation = this.inputInterceptionTransition.then(async () => {
+      const result = inputInterceptionDeactivateResultSchema.parse(
+        await this.sendRequest<unknown>('inputInterception.deactivate', { sessionId }),
+      )
+      return result.deactivated
+    })
+    this.inputInterceptionTransition = operation.catch(() => undefined)
+    return operation
+  }
+
+  async insertText(
+    contextToken: string,
+    text: string,
+  ): Promise<{ inserted: boolean; errorCode: string | null }> {
+    const result = textInsertionResultSchema.parse(
+      await this.sendRequest<unknown>('textInsertion.insert', { contextToken, text }),
+    )
+    return {
+      inserted: result.inserted,
+      errorCode: result.error?.code ?? null,
+    }
+  }
+
   async showSurface(
     surfaceId: string,
     bounds: PhysicalRect,
     keyboardNavigation: boolean,
     actionShortcuts: SurfaceActionShortcut[],
   ): Promise<boolean> {
+    await this.inputInterceptionTransition
     const result = surfaceShowResultSchema.parse(
       await this.sendRequest<unknown>('surface.show', {
         surfaceId,

@@ -24,6 +24,9 @@ export function createDefaultSettings(): PersistedSettings {
         clipboard: true,
         formFilling: true,
       },
+      autocomplete: {
+        delayMs: 500,
+      },
     },
     shortcuts: Object.fromEntries(
       shortcutIds.map((shortcutId) => [

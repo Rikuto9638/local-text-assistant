@@ -54,8 +54,17 @@ export type ErrorSurfaceViewState = SurfaceViewStateBase & {
   errorCode: string
 }
 
+export type CompletionSurfaceViewState = SurfaceViewStateBase & {
+  kind: 'completion'
+  text: string
+}
+
 export type SurfaceViewState =
-  MenuSurfaceViewState | LoadingSurfaceViewState | ResultSurfaceViewState | ErrorSurfaceViewState
+  | MenuSurfaceViewState
+  | LoadingSurfaceViewState
+  | ResultSurfaceViewState
+  | ErrorSurfaceViewState
+  | CompletionSurfaceViewState
 
 export type SurfaceRenderedInput = {
   surfaceId: string

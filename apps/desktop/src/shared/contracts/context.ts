@@ -124,6 +124,29 @@ export type InsertionContextCapture = {
   }
 }
 
+export type EditableContextCapture = {
+  contextToken: string
+  capturedAt: string
+  target: ContextTarget
+  input: {
+    before: string
+    after: string
+    beforeTruncated: boolean
+    afterTruncated: boolean
+    inputMode: 'singleLine' | 'multiLine' | 'unknown'
+    caretPosition: 'start' | 'middle' | 'end' | 'unknown'
+    caretRect: PhysicalRect | null
+  }
+  selection: {
+    status: 'empty' | 'present' | 'unavailable'
+  }
+  control: {
+    isEditable: boolean
+    isReadOnly: boolean | null
+    isPassword: boolean
+  }
+}
+
 export type ActionContentCapture =
   SelectionContentCapture | InputContentCapture | InsertionContextCapture
 
@@ -138,3 +161,6 @@ export type InputCaptureResult =
 
 export type InsertionCaptureResult =
   { ok: true; capture: InsertionContextCapture } | { ok: false; error: ContextCaptureError }
+
+export type EditableContextCaptureResult =
+  { ok: true; capture: EditableContextCapture } | { ok: false; error: ContextCaptureError }

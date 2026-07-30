@@ -5,7 +5,8 @@ namespace LocalTextAssistant.NativeHelper.Windows.ContextCapture;
 
 internal sealed class ContextCaptureRpcTarget(
     ContextCaptureCoordinator coordinator,
-    ContextCaptureReader reader)
+    ContextCaptureReader reader,
+    EditableContextRegistry editableContexts)
 {
   [JsonRpcMethod("context.inspect", UseSingleObjectParameterDeserialization = true)]
   public async Task<ContextInspectionResult> InspectAsync(ContextRequest request)
@@ -49,5 +50,19 @@ internal sealed class ContextCaptureRpcTarget(
     return result.Value is null
         ? new InsertionCaptureResult(false, null, result.Error)
         : new InsertionCaptureResult(true, result.Value, null);
+  }
+
+  [JsonRpcMethod("context.captureEditable", UseSingleObjectParameterDeserialization = true)]
+  public async Task<EditableContextCaptureResult> CaptureEditableAsync(ContextRequest request)
+  {
+    var result = await coordinator
+        .CaptureAsync(request, reader.ReadEditable)
+        .ConfigureAwait(false);
+    if (result.Value is null)
+    {
+      return new EditableContextCaptureResult(false, null, result.Error);
+    }
+    editableContexts.Add(result.Value);
+    return new EditableContextCaptureResult(true, result.Value, null);
   }
 }

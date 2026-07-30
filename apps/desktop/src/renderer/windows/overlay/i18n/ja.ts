@@ -15,6 +15,11 @@ export const ja = {
       title: '処理中…',
       description: 'リクエストを処理しています',
     },
+    completion: {
+      title: '候補',
+      accept: '確定',
+      dismiss: '閉じる',
+    },
     error: 'エラー',
     close: '閉じる',
     errors: {

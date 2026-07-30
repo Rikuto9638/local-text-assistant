@@ -24,6 +24,7 @@ export const settingOperationKeys = [
   'assistant.features.autocomplete',
   'assistant.features.clipboard',
   'assistant.features.formFilling',
+  'assistant.autocomplete.delayMs',
   'models.selection',
   'models.cacheDirectory',
   'shortcuts.batch',
@@ -53,6 +54,7 @@ type SettingsStore = {
   saveProfile: (profile: UserProfile) => Promise<PersistedSettings>
   saveAssistantEnabled: (enabled: boolean) => Promise<PersistedSettings>
   saveFeatureEnabled: (feature: AssistantFeature, enabled: boolean) => Promise<PersistedSettings>
+  saveAutocompleteDelay: (delayMs: number) => Promise<PersistedSettings>
   saveModelSelection: (selection: ModelSelection) => Promise<PersistedSettings>
   saveVariantInferenceParameters: (
     modelId: string,
@@ -186,6 +188,15 @@ export const useSettingsStore = create<SettingsStore>((set) => {
         renderer.settings.updateSettings({
           assistant: {
             features: { [feature]: enabled },
+          },
+        }),
+      ),
+
+    saveAutocompleteDelay: (delayMs) =>
+      runSave('assistant.autocomplete.delayMs', () =>
+        renderer.settings.updateSettings({
+          assistant: {
+            autocomplete: { delayMs },
           },
         }),
       ),

@@ -1,15 +1,16 @@
 using LocalTextAssistant.NativeHelper.Windows.Protocol;
+using LocalTextAssistant.NativeHelper.Windows.Input;
 using StreamJsonRpc;
 
 namespace LocalTextAssistant.NativeHelper.Windows.Surface;
 
 internal sealed class SurfaceRpcTarget : IDisposable
 {
-  private readonly SurfaceInteractionMonitor _monitor;
+  private readonly NativeInteractionMonitor _monitor;
   private readonly JsonRpc _rpc;
 
   internal SurfaceRpcTarget(
-      SurfaceInteractionMonitor monitor,
+      NativeInteractionMonitor monitor,
       JsonRpc rpc)
   {
     _monitor = monitor;

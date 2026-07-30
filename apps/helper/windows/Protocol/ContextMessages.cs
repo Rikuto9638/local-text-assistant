@@ -151,3 +151,34 @@ internal sealed record InsertionCaptureResult(
     InsertionContextCapture? Capture,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     ContextCaptureError? Error);
+
+internal sealed record EditableInputContext(
+    string Before,
+    string After,
+    bool BeforeTruncated,
+    bool AfterTruncated,
+    string InputMode,
+    string CaretPosition,
+    PhysicalRect? CaretRect);
+
+internal sealed record EditableSelectionContext(string Status);
+
+internal sealed record EditableControlContext(
+    bool IsEditable,
+    bool? IsReadOnly,
+    bool IsPassword);
+
+internal sealed record EditableContextCapture(
+    string ContextToken,
+    string CapturedAt,
+    ContextTargetSnapshot Target,
+    EditableInputContext Input,
+    EditableSelectionContext Selection,
+    EditableControlContext Control);
+
+internal sealed record EditableContextCaptureResult(
+    bool Ok,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    EditableContextCapture? Capture,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ContextCaptureError? Error);

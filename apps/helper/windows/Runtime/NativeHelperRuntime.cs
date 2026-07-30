@@ -1,4 +1,5 @@
 using LocalTextAssistant.NativeHelper.Windows.ContextCapture;
+using LocalTextAssistant.NativeHelper.Windows.Input;
 using LocalTextAssistant.NativeHelper.Windows.Protocol;
 using LocalTextAssistant.NativeHelper.Windows.Surface;
 using LocalTextAssistant.NativeHelper.Windows.Win32;
@@ -10,7 +11,7 @@ internal sealed class NativeHelperRuntime : IAsyncDisposable
 {
   private readonly JsonRpc _rpc;
   private readonly ContextCaptureCoordinator _contextCapture;
-  private readonly SurfaceInteractionMonitor _surface;
+  private readonly NativeInteractionMonitor _surface;
   private readonly Win32Dispatcher _dispatcher;
   private readonly TaskCompletionSource _fatalExit =
       new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -22,7 +23,7 @@ internal sealed class NativeHelperRuntime : IAsyncDisposable
   internal NativeHelperRuntime(
       JsonRpc rpc,
       ContextCaptureCoordinator contextCapture,
-      SurfaceInteractionMonitor surface,
+      NativeInteractionMonitor surface,
       Win32Dispatcher dispatcher)
   {
     _rpc = rpc;
@@ -48,7 +49,13 @@ internal sealed class NativeHelperRuntime : IAsyncDisposable
     _contextCapture.Configure(request.Features.ContextCapture);
     return Task.FromResult(new InitializeResult(
         typeof(NativeHelperRuntime).Assembly.GetName().Version?.ToString() ?? "0.0.0",
-        ["contextCapture", "surface"]));
+        [
+          "contextCapture",
+          "surface",
+          "inputObservation",
+          "inputInterception",
+          "textInsertion",
+        ]));
   }
 
   [JsonRpcMethod("lifecycle.shutdown")]

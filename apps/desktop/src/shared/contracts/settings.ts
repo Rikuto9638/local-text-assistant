@@ -214,6 +214,9 @@ export type PersistedSettings = {
   assistant: {
     enabled: boolean
     features: Record<AssistantFeature, boolean>
+    autocomplete: {
+      delayMs: number
+    }
   }
   shortcuts: ShortcutSettings
   models: {

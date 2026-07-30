@@ -205,6 +205,12 @@ export const ja = {
       english: 'English',
       japanese: '日本語',
     },
+    autocomplete: {
+      title: 'テキスト補完',
+      description: '入力後にネイティブインライン候補を要求するタイミングを設定します。',
+      delayLabel: '起動までの待機時間（ミリ秒）',
+      delayDescription: '値を小さくすると候補がより頻繁に要求されます。既定値は 500 ミリ秒です。',
+    },
     appData: {
       title: 'アプリデータ',
       description: 'Foundry Local の実行データやその他のアプリケーションファイルを保存します。',

@@ -3,6 +3,8 @@ import type { BrowserWindow } from 'electron'
 import type { PersistedSettings } from '@shared/contracts/settings'
 import { DummyAssistantActionExecutor } from './actions/dummy-executor'
 import { AssistantActivationService } from './activation'
+import { DummyCompletionExecutor } from './completion/dummy-executor'
+import { InlineCompletionService } from './completion/service'
 import type { AssistantNativeIntegration, AssistantSettings } from './dependencies'
 import { AssistantOverlayController } from './overlay/controller'
 import { GlobalShortcutService } from './shortcuts'
@@ -31,12 +33,25 @@ export function createAssistant(
     new GlobalShortcutService(),
     overlay,
   )
+  const completion = new InlineCompletionService(
+    nativeHelper,
+    settings,
+    overlay,
+    new DummyCompletionExecutor(),
+  )
 
   return {
     overlay,
-    applySettings: (snapshot) => activation.applySettings(snapshot),
-    setShortcutCaptureActive: (active) => activation.setShortcutCaptureActive(active),
+    applySettings: (snapshot) => {
+      activation.applySettings(snapshot)
+      completion.applySettings(snapshot)
+    },
+    setShortcutCaptureActive: (active) => {
+      activation.setShortcutCaptureActive(active)
+      completion.setSuspended(active)
+    },
     dispose() {
+      completion.dispose()
       activation.dispose()
       overlay.dispose()
     },

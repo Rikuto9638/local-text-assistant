@@ -1,4 +1,4 @@
-import { FolderOpen, HardDrive, Languages, LoaderCircle, RotateCcw } from 'lucide-react'
+import { FolderOpen, HardDrive, Languages, LoaderCircle, RotateCcw, Timer } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -27,6 +27,7 @@ import {
   InputGroupInput,
 } from '@renderer/components/ui/input-group'
 import { Label } from '@renderer/components/ui/label'
+import { Input } from '@renderer/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -80,11 +81,16 @@ export function SettingsPage(): React.JSX.Element {
   const [isCheckingModelCache, setIsCheckingModelCache] = useState(false)
   const [isSavingModelCache, setIsSavingModelCache] = useState(false)
   const [moveExistingModelCache, setMoveExistingModelCache] = useState(false)
+  const [autocompleteDelayDraft, setAutocompleteDelayDraft] = useState('500')
   const canDismissAppDataDialog = useRef(false)
   const canDismissModelCacheDialog = useRef(false)
   const committedSettings = useSettingsStore((state) => state.committedSettings)
   const languageOperation = useSettingsStore((state) => state.operations.language)
+  const autocompleteDelayOperation = useSettingsStore(
+    (state) => state.operations['assistant.autocomplete.delayMs'],
+  )
   const saveLanguage = useSettingsStore((state) => state.saveLanguage)
+  const saveAutocompleteDelay = useSettingsStore((state) => state.saveAutocompleteDelay)
   const saveModelCacheDirectory = useSettingsStore((state) => state.saveModelCacheDirectory)
   const appDataDirectory = useModelsStore((state) => state.runtimeSnapshot.appDataDirectory)
   const runtimeModelCacheDirectory = useModelsStore(
@@ -108,12 +114,38 @@ export function SettingsPage(): React.JSX.Element {
     setModelCacheDraft(displayedModelCacheDirectory)
   }, [displayedModelCacheDirectory])
 
+  useEffect(() => {
+    if (committedSettings) {
+      setAutocompleteDelayDraft(String(committedSettings.assistant.autocomplete.delayMs))
+    }
+  }, [committedSettings])
+
   const handleLanguageChange = (value: string | null): void => {
     if (value !== 'en' && value !== 'ja') {
       return
     }
 
     void saveLanguage(value).catch(() => undefined)
+  }
+
+  const commitAutocompleteDelay = async (): Promise<void> => {
+    if (!committedSettings) {
+      return
+    }
+    const current = committedSettings.assistant.autocomplete.delayMs
+    const parsed = Number(autocompleteDelayDraft.trim())
+    if (!Number.isInteger(parsed) || parsed <= 0) {
+      setAutocompleteDelayDraft(String(current))
+      return
+    }
+    if (parsed === current) {
+      return
+    }
+    try {
+      await saveAutocompleteDelay(parsed)
+    } catch {
+      setAutocompleteDelayDraft(String(current))
+    }
   }
 
   const requestAppDataChange = async (directory: string): Promise<void> => {
@@ -303,6 +335,45 @@ export function SettingsPage(): React.JSX.Element {
                     <SelectItem value="ja">{t('settings.language.japanese')}</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex items-start gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-600/10 text-violet-600">
+                  <Timer aria-hidden="true" className="size-[18px]" />
+                </div>
+                <div className="space-y-1">
+                  <CardTitle className="font-semibold">
+                    {t('settings.autocomplete.title')}
+                  </CardTitle>
+                  <CardDescription>{t('settings.autocomplete.description')}</CardDescription>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="max-w-md space-y-2">
+                <Label htmlFor="autocomplete-delay">{t('settings.autocomplete.delayLabel')}</Label>
+                <Input
+                  id="autocomplete-delay"
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={autocompleteDelayDraft}
+                  disabled={autocompleteDelayOperation.status === 'saving'}
+                  onChange={(event) => setAutocompleteDelayDraft(event.currentTarget.value)}
+                  onBlur={() => void commitAutocompleteDelay()}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.currentTarget.blur()
+                    }
+                  }}
+                />
+                <p className="text-xs leading-5 text-muted-foreground">
+                  {t('settings.autocomplete.delayDescription')}
+                </p>
               </div>
             </CardContent>
           </Card>

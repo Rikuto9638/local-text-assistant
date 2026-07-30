@@ -39,6 +39,53 @@ body {
   padding: 14px;
 }
 
+.completion-surface {
+  width: 420px;
+  padding: 12px;
+}
+
+.completion-header {
+  margin: 0 4px 8px;
+  font-size: 12px;
+}
+
+.completion-content {
+  max-height: 600px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: color-mix(in oklab, var(--muted) 55%, transparent);
+  padding: 10px;
+  font-size: 13px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.completion-footer {
+  display: flex;
+  gap: 14px;
+  margin: 8px 4px 0;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+.completion-footer span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.completion-footer kbd {
+  border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+  border-radius: 5px;
+  background: color-mix(in oklab, var(--muted) 70%, transparent);
+  padding: 0 5px;
+  color: var(--foreground);
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 17px;
+}
+
 .surface-context {
   display: flex;
   align-items: center;

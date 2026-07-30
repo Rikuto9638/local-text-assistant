@@ -1,6 +1,7 @@
 using System.Windows.Automation;
 using System.Windows.Automation.Text;
 using LocalTextAssistant.NativeHelper.Windows.Win32;
+using LocalTextAssistant.NativeHelper.Windows.Win32.Interop;
 
 namespace LocalTextAssistant.NativeHelper.Windows.ContextCapture;
 
@@ -34,6 +35,10 @@ internal static class TextProviderResolver
       ActiveContext activeContext)
   {
     var focusedProvider = FindTextPatternUp(focusedElement);
+    if (!BelongsToForegroundProcess(focusedProvider, activeContext.ForegroundWindow))
+    {
+      focusedProvider = null;
+    }
     if (HasMeaningfulSelection(focusedProvider?.Pattern))
     {
       return focusedProvider;
@@ -47,6 +52,10 @@ internal static class TextProviderResolver
               activeContext.Cursor.X,
               activeContext.Cursor.Y));
       pointProvider = FindTextPatternUp(pointElement);
+      if (!BelongsToForegroundProcess(pointProvider, activeContext.ForegroundWindow))
+      {
+        pointProvider = null;
+      }
       if (HasMeaningfulSelection(pointProvider?.Pattern))
       {
         return pointProvider;
@@ -58,7 +67,36 @@ internal static class TextProviderResolver
     }
 
     var selectedProvider = FindSelectedTextProvider(focusedElement);
+    if (!BelongsToForegroundProcess(selectedProvider, activeContext.ForegroundWindow))
+    {
+      selectedProvider = null;
+    }
     return selectedProvider ?? focusedProvider ?? pointProvider;
+  }
+
+  internal static TextProvider? ResolveFocused(
+      AutomationElement focusedElement,
+      nint foregroundWindow)
+  {
+    try
+    {
+      if (focusedElement.TryGetCurrentPattern(TextPattern.Pattern, out var pattern) &&
+          pattern is TextPattern textPattern)
+      {
+        var provider = new TextProvider(focusedElement, textPattern);
+        return BelongsToForegroundProcess(provider, foregroundWindow)
+            ? provider
+            : null;
+      }
+    }
+    catch
+    {
+      // Fall through to the nearest ancestor provider.
+    }
+    var fallback = FindTextPatternUp(focusedElement);
+    return BelongsToForegroundProcess(fallback, foregroundWindow)
+        ? fallback
+        : null;
   }
 
   private static TextProvider? FindTextPatternUp(AutomationElement? element)
@@ -87,6 +125,25 @@ internal static class TextProviderResolver
       }
     }
     return fallback;
+  }
+
+  private static bool BelongsToForegroundProcess(
+      TextProvider? provider,
+      nint foregroundWindow)
+  {
+    if (provider is null ||
+        NativeMethods.GetWindowThreadProcessId(foregroundWindow, out var processId) == 0)
+    {
+      return false;
+    }
+    try
+    {
+      return provider.Element.Current.ProcessId == checked((int)processId);
+    }
+    catch
+    {
+      return false;
+    }
   }
 
   private static TextProvider? FindSelectedTextProvider(

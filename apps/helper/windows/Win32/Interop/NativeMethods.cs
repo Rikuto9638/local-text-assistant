@@ -36,12 +36,31 @@ internal static partial class NativeMethods
   internal const int VkRightControl = 0xA3;
   internal const int VkLeftMenu = 0xA4;
   internal const int VkRightMenu = 0xA5;
+  internal const uint LlkhfInjected = 0x10;
+  internal const uint InputKeyboard = 1;
+  internal const uint KeyeventfKeyup = 0x0002;
+  internal const uint KeyeventfUnicode = 0x0004;
+  internal const uint EmGetSel = 0x00B0;
+  internal const int GwlStyle = -16;
+  internal const long EsMultiline = 0x0004;
+  internal const uint EventSystemForeground = 0x0003;
+  internal const uint EventObjectFocus = 0x8005;
+  internal const uint EventObjectValueChange = 0x800E;
+  internal const uint WineventOutofcontext = 0x0000;
 
   internal const uint MonitorDefaultToNearest = 0x00000002;
 
   internal static readonly nint DpiAwarenessContextPerMonitorAwareV2 = new(-4);
 
   internal delegate nint HookProc(int code, nint wParam, nint lParam);
+  internal delegate void WinEventProc(
+      nint hook,
+      uint eventType,
+      nint window,
+      int objectId,
+      int childId,
+      uint eventThread,
+      uint eventTime);
 
   [StructLayout(LayoutKind.Sequential)]
   internal struct Point
@@ -80,6 +99,55 @@ internal static partial class NativeMethods
     internal uint Flags;
     internal uint Time;
     internal nuint ExtraInfo;
+  }
+
+  [StructLayout(LayoutKind.Sequential)]
+  internal struct Input
+  {
+    internal uint Type;
+    internal InputUnion Data;
+  }
+
+  [StructLayout(LayoutKind.Explicit)]
+  internal struct InputUnion
+  {
+    [FieldOffset(0)]
+    internal MouseInput Mouse;
+
+    [FieldOffset(0)]
+    internal KeyboardInput Keyboard;
+
+    [FieldOffset(0)]
+    internal HardwareInput Hardware;
+  }
+
+  [StructLayout(LayoutKind.Sequential)]
+  internal struct MouseInput
+  {
+    internal int X;
+    internal int Y;
+    internal uint MouseData;
+    internal uint Flags;
+    internal uint Time;
+    internal nuint ExtraInfo;
+  }
+
+  [StructLayout(LayoutKind.Sequential)]
+  internal struct KeyboardInput
+  {
+    internal ushort VirtualKey;
+    internal ushort ScanCode;
+    internal uint Flags;
+    internal uint Time;
+    internal nuint ExtraInfo;
+  }
+
+  [StructLayout(LayoutKind.Sequential)]
+  internal struct HardwareInput
+  {
+    internal uint Message;
+    internal ushort ParameterLow;
+    internal ushort ParameterHigh;
   }
 
   [StructLayout(LayoutKind.Sequential)]
@@ -133,6 +201,12 @@ internal static partial class NativeMethods
   [LibraryImport("user32.dll")]
   internal static partial short GetAsyncKeyState(int virtualKey);
 
+  [DllImport("user32.dll", SetLastError = true)]
+  internal static extern uint SendInput(
+      uint inputCount,
+      [In] Input[] inputs,
+      int inputSize);
+
   [LibraryImport("user32.dll")]
   [return: MarshalAs(UnmanagedType.Bool)]
   internal static partial bool GetCursorPos(out Point point);
@@ -143,6 +217,20 @@ internal static partial class NativeMethods
   [LibraryImport("user32.dll", SetLastError = true)]
   [return: MarshalAs(UnmanagedType.Bool)]
   internal static partial bool UnhookWindowsHookEx(nint hook);
+
+  [LibraryImport("user32.dll", SetLastError = true)]
+  internal static partial nint SetWinEventHook(
+      uint eventMinimum,
+      uint eventMaximum,
+      nint module,
+      WinEventProc callback,
+      uint processId,
+      uint threadId,
+      uint flags);
+
+  [LibraryImport("user32.dll")]
+  [return: MarshalAs(UnmanagedType.Bool)]
+  internal static partial bool UnhookWinEvent(nint hook);
 
   [LibraryImport("user32.dll")]
   internal static partial nint CallNextHookEx(nint hook, int code, nint wParam, nint lParam);
@@ -177,6 +265,20 @@ internal static partial class NativeMethods
   [LibraryImport("user32.dll", SetLastError = true)]
   [return: MarshalAs(UnmanagedType.Bool)]
   internal static partial bool GetGUIThreadInfo(uint threadId, ref GuiThreadInfo info);
+
+  [LibraryImport("user32.dll")]
+  [return: MarshalAs(UnmanagedType.Bool)]
+  internal static partial bool ClientToScreen(nint window, ref Point point);
+
+  [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+  internal static extern nint SendMessage(
+      nint window,
+      uint message,
+      out uint start,
+      out uint end);
+
+  [LibraryImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+  internal static partial nint GetWindowLongPtr(nint window, int index);
 
   [LibraryImport("user32.dll")]
   [return: MarshalAs(UnmanagedType.Bool)]

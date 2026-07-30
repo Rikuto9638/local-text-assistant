@@ -31,6 +31,7 @@ function cloneSettings(settings: PersistedSettings): PersistedSettings {
     assistant: {
       ...settings.assistant,
       features: { ...settings.assistant.features },
+      autocomplete: { ...settings.assistant.autocomplete },
     },
     shortcuts: Object.fromEntries(
       Object.entries(settings.shortcuts).map(([id, shortcut]) => [

@@ -33,10 +33,20 @@ const assistantSchema = z
   .strictObject({
     enabled: z.boolean().default(defaultSettings.assistant.enabled),
     features: assistantFeaturesSchema,
+    autocomplete: z
+      .strictObject({
+        delayMs: z
+          .number()
+          .int()
+          .positive()
+          .default(defaultSettings.assistant.autocomplete.delayMs),
+      })
+      .default(() => ({ ...defaultSettings.assistant.autocomplete })),
   })
   .default(() => ({
     ...defaultSettings.assistant,
     features: { ...defaultSettings.assistant.features },
+    autocomplete: { ...defaultSettings.assistant.autocomplete },
   }))
 
 const profileSchema = z

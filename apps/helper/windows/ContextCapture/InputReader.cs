@@ -163,7 +163,7 @@ internal static class InputReader
         : "unknown";
   }
 
-  private static PhysicalRect? ReadCaretRect(
+  internal static PhysicalRect? ReadCaretRect(
       TextProvider? provider,
       TextPatternRange[] rawRanges)
   {
@@ -173,9 +173,62 @@ internal static class InputReader
     }
 
     var hasSelection = rawRanges.Any(range => !SelectionReader.IsDegenerate(range));
-    return hasSelection
-        ? null
-        : SelectionReader.ReadRectangles(rawRanges[0]).FirstOrDefault();
+    if (hasSelection)
+    {
+      return null;
+    }
+
+    var caretRect = SelectionReader.ReadRectangles(rawRanges[0]).FirstOrDefault();
+    return caretRect ?? ReadAdjacentCaretRect(rawRanges[0]);
+  }
+
+  private static PhysicalRect? ReadAdjacentCaretRect(TextPatternRange caret)
+  {
+    try
+    {
+      var before = caret.Clone();
+      before.MoveEndpointByRange(
+          TextPatternRangeEndpoint.End,
+          caret,
+          TextPatternRangeEndpoint.Start);
+      if (before.MoveEndpointByUnit(
+              TextPatternRangeEndpoint.Start,
+              TextUnit.Character,
+              -1) != 0)
+      {
+        var rectangle = SelectionReader.ReadRectangles(before).LastOrDefault();
+        if (rectangle is not null)
+        {
+          return rectangle with
+          {
+            X = rectangle.X + rectangle.Width,
+            Width = 1,
+          };
+        }
+      }
+
+      var after = caret.Clone();
+      after.MoveEndpointByRange(
+          TextPatternRangeEndpoint.Start,
+          caret,
+          TextPatternRangeEndpoint.End);
+      if (after.MoveEndpointByUnit(
+              TextPatternRangeEndpoint.End,
+              TextUnit.Character,
+              1) != 0)
+      {
+        var rectangle = SelectionReader.ReadRectangles(after).FirstOrDefault();
+        if (rectangle is not null)
+        {
+          return rectangle with { Width = 1 };
+        }
+      }
+    }
+    catch
+    {
+      // The provider does not expose geometry for a neighboring character.
+    }
+    return null;
   }
 
   private static InputTextReadResult LimitInputText(string text, int limit)
