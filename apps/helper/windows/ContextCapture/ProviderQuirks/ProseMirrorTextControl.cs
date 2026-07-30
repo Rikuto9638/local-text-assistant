@@ -1,6 +1,6 @@
 using System.Windows.Automation;
 
-namespace LocalTextAssistant.NativeHelper.Windows;
+namespace LocalTextAssistant.NativeHelper.Windows.ContextCapture.ProviderQuirks;
 
 internal static class ProseMirrorTextControl
 {

@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace LocalTextAssistant.NativeHelper.Windows;
+namespace LocalTextAssistant.NativeHelper.Windows.Win32.Interop;
 
 internal static partial class NativeMethods
 {

@@ -1,32 +1,38 @@
+using LocalTextAssistant.NativeHelper.Windows.ContextCapture;
+using LocalTextAssistant.NativeHelper.Windows.Protocol;
+using LocalTextAssistant.NativeHelper.Windows.Surface;
+using LocalTextAssistant.NativeHelper.Windows.Win32;
 using StreamJsonRpc;
 
-namespace LocalTextAssistant.NativeHelper.Windows;
+namespace LocalTextAssistant.NativeHelper.Windows.Runtime;
 
 internal sealed class NativeHelperRuntime : IAsyncDisposable
 {
-  private readonly WindowsMessageThread _messageThread;
-  private readonly ContextCaptureFeature _contextCapture;
+  private readonly JsonRpc _rpc;
+  private readonly ContextCaptureCoordinator _contextCapture;
+  private readonly SurfaceInteractionMonitor _surface;
+  private readonly Win32Dispatcher _dispatcher;
   private readonly TaskCompletionSource _fatalExit =
       new(TaskCreationOptions.RunContinuationsAsynchronously);
-  private JsonRpc? _rpc;
+  private readonly object _platformStopGate = new();
+  private Task? _platformStopTask;
   private int _fatal;
   private bool _shuttingDown;
 
   internal NativeHelperRuntime(
-      WindowsMessageThread messageThread,
-      ContextCaptureFeature contextCapture)
+      JsonRpc rpc,
+      ContextCaptureCoordinator contextCapture,
+      SurfaceInteractionMonitor surface,
+      Win32Dispatcher dispatcher)
   {
-    _messageThread = messageThread;
+    _rpc = rpc;
     _contextCapture = contextCapture;
+    _surface = surface;
+    _dispatcher = dispatcher;
     _contextCapture.Fatal += OnFatal;
   }
 
   internal Task FatalExit => _fatalExit.Task;
-
-  internal void Attach(JsonRpc rpc)
-  {
-    _rpc = rpc;
-  }
 
   [JsonRpcMethod("lifecycle.initialize", UseSingleObjectParameterDeserialization = true)]
   public Task<InitializeResult> InitializeAsync(InitializeRequest request)
@@ -54,7 +60,7 @@ internal sealed class NativeHelperRuntime : IAsyncDisposable
     }
     _shuttingDown = true;
     _contextCapture.Stop();
-    await _messageThread.StopAsync().ConfigureAwait(false);
+    await StopPlatformAsync().ConfigureAwait(false);
     return new ShutdownResult(true);
   }
 
@@ -85,11 +91,8 @@ internal sealed class NativeHelperRuntime : IAsyncDisposable
     _contextCapture.Stop();
     try
     {
-      if (_rpc is not null)
-      {
-        await _rpc.NotifyAsync("lifecycle.fatal", error).ConfigureAwait(false);
-      }
-      await _messageThread.StopAsync().ConfigureAwait(false);
+      await _rpc.NotifyAsync("lifecycle.fatal", error).ConfigureAwait(false);
+      await StopPlatformAsync().ConfigureAwait(false);
     }
     finally
     {
@@ -103,10 +106,27 @@ internal sealed class NativeHelperRuntime : IAsyncDisposable
     _contextCapture.Stop();
     try
     {
-      await _messageThread.StopAsync().ConfigureAwait(false);
+      await StopPlatformAsync().ConfigureAwait(false);
     }
     catch (ObjectDisposedException)
     {
     }
+  }
+
+  private async Task StopPlatformAsync()
+  {
+    Task stopTask;
+    lock (_platformStopGate)
+    {
+      _platformStopTask ??= StopPlatformCoreAsync();
+      stopTask = _platformStopTask;
+    }
+    await stopTask.ConfigureAwait(false);
+  }
+
+  private async Task StopPlatformCoreAsync()
+  {
+    await _surface.StopAsync().ConfigureAwait(false);
+    await _dispatcher.StopAsync().ConfigureAwait(false);
   }
 }

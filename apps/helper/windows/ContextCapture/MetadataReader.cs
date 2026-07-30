@@ -1,0 +1,167 @@
+using System.Diagnostics;
+using System.Windows.Automation;
+using LocalTextAssistant.NativeHelper.Windows.Protocol;
+using LocalTextAssistant.NativeHelper.Windows.Win32.Interop;
+
+namespace LocalTextAssistant.NativeHelper.Windows.ContextCapture;
+
+internal static class MetadataReader
+{
+  private static readonly AutomationPattern? TextEditPattern =
+      AutomationPattern.LookupById(10032);
+
+  internal static WindowSnapshot ReadWindow(nint window)
+  {
+    NativeMethods.GetWindowThreadProcessId(window, out var rawProcessId);
+    var titleLength = NativeMethods.GetWindowTextLength(window);
+    var titleBuffer = new System.Text.StringBuilder(titleLength + 1);
+    NativeMethods.GetWindowText(window, titleBuffer, titleBuffer.Capacity);
+
+    var processId = checked((int)rawProcessId);
+    var appName = string.Empty;
+    string? executableName = null;
+    try
+    {
+      using var process = Process.GetProcessById(processId);
+      appName = process.ProcessName;
+      try
+      {
+        var path = process.MainModule?.FileName;
+        executableName = path is null ? null : Path.GetFileName(path);
+        appName = process.MainModule?.FileVersionInfo.FileDescription ?? appName;
+      }
+      catch
+      {
+        // Process metadata is best-effort.
+      }
+    }
+    catch
+    {
+      // Process metadata is best-effort.
+    }
+
+    PhysicalRect? bounds = null;
+    if (NativeMethods.GetWindowRect(window, out var rect) &&
+        rect.Right > rect.Left &&
+        rect.Bottom > rect.Top)
+    {
+      bounds = new PhysicalRect(
+          rect.Left,
+          rect.Top,
+          rect.Right - rect.Left,
+          rect.Bottom - rect.Top);
+    }
+    return new WindowSnapshot(
+        $"0x{window.ToInt64():X}",
+        processId,
+        titleBuffer.ToString(),
+        appName,
+        executableName,
+        bounds);
+  }
+
+  internal static FocusedControlSnapshot ReadFocusedControl(
+      AutomationElement element,
+      AutomationElement? textProvider)
+  {
+    static T Read<T>(Func<T> reader, T fallback)
+    {
+      try
+      {
+        return reader();
+      }
+      catch
+      {
+        return fallback;
+      }
+    }
+
+    var (isEditable, isReadOnly) = ReadEditability(element);
+    if (!isEditable && textProvider is not null)
+    {
+      (isEditable, isReadOnly) = ReadEditability(textProvider);
+    }
+    return new FocusedControlSnapshot(
+        Read(() => element.Current.Name, string.Empty),
+        Read(() => element.Current.AutomationId, string.Empty),
+        Read(() => element.Current.ControlType.ProgrammaticName, string.Empty),
+        Read(() => element.Current.ClassName, string.Empty),
+        Read(() => element.Current.FrameworkId, string.Empty),
+        Read(() => string.Join(".", element.GetRuntimeId()), null),
+        Read(() => ToPhysicalRect(element.Current.BoundingRectangle), null),
+        Read(() => element.Current.IsEnabled, false),
+        Read(() => element.Current.IsKeyboardFocusable, false),
+        isEditable,
+        isReadOnly);
+  }
+
+  internal static ContextTargetSnapshot ToTarget(
+      WindowSnapshot window,
+      FocusedControlSnapshot focusedControl)
+  {
+    return new ContextTargetSnapshot(
+        new WindowTargetSnapshot(window.Hwnd, window.ProcessId),
+        new FocusedControlTargetSnapshot(
+            focusedControl.AutomationId,
+            focusedControl.ControlType,
+            focusedControl.ClassName,
+            focusedControl.RuntimeId,
+            focusedControl.Bounds,
+            focusedControl.IsEditable));
+  }
+
+  private static (bool IsEditable, bool? IsReadOnly) ReadEditability(
+      AutomationElement focused)
+  {
+    var current = focused;
+    while (current is not null)
+    {
+      try
+      {
+        if (TextEditPattern is not null &&
+            current.TryGetCurrentPattern(TextEditPattern, out _))
+        {
+          return (true, false);
+        }
+        if (current.TryGetCurrentPattern(ValuePattern.Pattern, out var value) &&
+            value is ValuePattern valuePattern)
+        {
+          var readOnly = valuePattern.Current.IsReadOnly;
+          return (!readOnly, readOnly);
+        }
+        if (current.Current.IsKeyboardFocusable &&
+            current.TryGetCurrentPattern(TextPattern.Pattern, out var text) &&
+            text is TextPattern textPattern &&
+            InputReader.TryReadTextPatternReadOnly(textPattern, out var textReadOnly))
+        {
+          return (!textReadOnly, textReadOnly);
+        }
+        current = TreeWalker.ControlViewWalker.GetParent(current);
+      }
+      catch (ElementNotAvailableException)
+      {
+        break;
+      }
+    }
+    return (false, null);
+  }
+
+  private static PhysicalRect? ToPhysicalRect(System.Windows.Rect rect)
+  {
+    if (rect.IsEmpty ||
+        !double.IsFinite(rect.X) ||
+        !double.IsFinite(rect.Y) ||
+        !double.IsFinite(rect.Width) ||
+        !double.IsFinite(rect.Height) ||
+        rect.Width <= 0 ||
+        rect.Height <= 0)
+    {
+      return null;
+    }
+    return new PhysicalRect(
+        (int)Math.Round(rect.X),
+        (int)Math.Round(rect.Y),
+        Math.Max(1, (int)Math.Round(rect.Width)),
+        Math.Max(1, (int)Math.Round(rect.Height)));
+  }
+}

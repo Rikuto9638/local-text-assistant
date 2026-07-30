@@ -1,22 +1,21 @@
+using LocalTextAssistant.NativeHelper.Windows.Protocol;
 using StreamJsonRpc;
 
-namespace LocalTextAssistant.NativeHelper.Windows;
+namespace LocalTextAssistant.NativeHelper.Windows.Surface;
 
-internal sealed class SurfaceFeature : IDisposable
+internal sealed class SurfaceRpcTarget : IDisposable
 {
-  private readonly WindowsMessageThread _messageThread;
-  private JsonRpc? _rpc;
+  private readonly SurfaceInteractionMonitor _monitor;
+  private readonly JsonRpc _rpc;
 
-  internal SurfaceFeature(WindowsMessageThread messageThread)
+  internal SurfaceRpcTarget(
+      SurfaceInteractionMonitor monitor,
+      JsonRpc rpc)
   {
-    _messageThread = messageThread;
-    _messageThread.SurfaceDismissed += OnSurfaceDismissed;
-    _messageThread.SurfaceNavigationRequested += OnSurfaceNavigationRequested;
-  }
-
-  internal void Attach(JsonRpc rpc)
-  {
+    _monitor = monitor;
     _rpc = rpc;
+    _monitor.SurfaceDismissed += OnSurfaceDismissed;
+    _monitor.SurfaceNavigationRequested += OnSurfaceNavigationRequested;
   }
 
   [JsonRpcMethod("surface.show", UseSingleObjectParameterDeserialization = true)]
@@ -28,13 +27,13 @@ internal sealed class SurfaceFeature : IDisposable
     {
       throw new ArgumentException("Surface id and bounds are required.");
     }
-    return _messageThread.ShowSurfaceAsync(request);
+    return _monitor.ShowAsync(request);
   }
 
   [JsonRpcMethod("surface.hide", UseSingleObjectParameterDeserialization = true)]
   public Task<SurfaceHideResult> HideAsync(SurfaceHideRequest request)
   {
-    return _messageThread.HideSurfaceAsync(request.SurfaceId);
+    return _monitor.HideAsync(request.SurfaceId);
   }
 
   private void OnSurfaceDismissed(SurfaceDismissed dismissed)
@@ -49,14 +48,9 @@ internal sealed class SurfaceFeature : IDisposable
 
   private async Task SendNotificationAsync(string method, object argument)
   {
-    var rpc = _rpc;
-    if (rpc is null)
-    {
-      return;
-    }
     try
     {
-      await rpc.NotifyAsync(method, argument).ConfigureAwait(false);
+      await _rpc.NotifyAsync(method, argument).ConfigureAwait(false);
     }
     catch (Exception exception)
     {
@@ -67,7 +61,7 @@ internal sealed class SurfaceFeature : IDisposable
 
   public void Dispose()
   {
-    _messageThread.SurfaceDismissed -= OnSurfaceDismissed;
-    _messageThread.SurfaceNavigationRequested -= OnSurfaceNavigationRequested;
+    _monitor.SurfaceDismissed -= OnSurfaceDismissed;
+    _monitor.SurfaceNavigationRequested -= OnSurfaceNavigationRequested;
   }
 }

@@ -1,5 +1,9 @@
 using System.Text.Json;
-using LocalTextAssistant.NativeHelper.Windows;
+using LocalTextAssistant.NativeHelper.Windows.ContextCapture;
+using LocalTextAssistant.NativeHelper.Windows.Runtime;
+using LocalTextAssistant.NativeHelper.Windows.Surface;
+using LocalTextAssistant.NativeHelper.Windows.Win32;
+using LocalTextAssistant.NativeHelper.Windows.Win32.Interop;
 using StreamJsonRpc;
 
 NativeMethods.SetProcessDpiAwarenessContext(
@@ -19,15 +23,25 @@ using var handler = new HeaderDelimitedMessageHandler(
     Console.OpenStandardInput(),
     formatter);
 using var rpc = new JsonRpc(handler);
-using var messageThread = new WindowsMessageThread();
-using var contextCapture = new ContextCaptureFeature(messageThread);
-using var surface = new SurfaceFeature(messageThread);
-await using var runtime = new NativeHelperRuntime(messageThread, contextCapture);
-runtime.Attach(rpc);
-surface.Attach(rpc);
+using var dispatcher = new Win32Dispatcher();
+var activeContextReader = new ActiveContextReader(dispatcher);
+using var uiAutomationWorker = new UiAutomationWorker();
+var contextCaptureCoordinator =
+    new ContextCaptureCoordinator(activeContextReader, uiAutomationWorker);
+var contextCaptureReader = new ContextCaptureReader();
+var contextCaptureRpc =
+    new ContextCaptureRpcTarget(contextCaptureCoordinator, contextCaptureReader);
+using var surfaceMonitor = new SurfaceInteractionMonitor(dispatcher);
+using var surfaceRpc = new SurfaceRpcTarget(surfaceMonitor, rpc);
+await using var runtime = new NativeHelperRuntime(
+    rpc,
+    contextCaptureCoordinator,
+    surfaceMonitor,
+    dispatcher);
+
 rpc.AddLocalRpcTarget(runtime);
-rpc.AddLocalRpcTarget(contextCapture);
-rpc.AddLocalRpcTarget(surface);
+rpc.AddLocalRpcTarget(contextCaptureRpc);
+rpc.AddLocalRpcTarget(surfaceRpc);
 rpc.StartListening();
 
 await Task.WhenAny(rpc.Completion, runtime.FatalExit);
