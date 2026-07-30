@@ -17,6 +17,7 @@
   let active = null // 表示中のゴースト
   let debounceTimer = 0
   let requestToken = 0 // 古い応答を破棄するためのトークン
+  let inFlightRequestId = null // 進行中リクエストの ID (キャンセル用)
 
   // ---------------------------------------------------------------
   // 対象フィールドの判定
@@ -235,8 +236,20 @@
     return el.innerText
   }
 
+  // 進行中の推論を打ち切る。応答を捨てるだけでなくアプリ側の生成も止めるため、
+  // 次の入力に対する補完がすぐ始められる。
+  function abortInFlight() {
+    if (!inFlightRequestId) return
+    const requestId = inFlightRequestId
+    inFlightRequestId = null
+    chrome.runtime.sendMessage({ type: 'cancel', requestId }, () => {
+      void chrome.runtime.lastError // background 不在は無視
+    })
+  }
+
   function scheduleCompletion(el, kind) {
     clearTimeout(debounceTimer)
+    abortInFlight()
     const token = ++requestToken
     debounceTimer = setTimeout(() => {
       const atEnd = kind === 'field' ? caretAtEndOfField(el) : caretAtEndOfEditable(el)
@@ -244,13 +257,16 @@
       const textBefore = textBeforeCaret(el, kind)
       if (textBefore.trim().length < MIN_TEXT_LENGTH) return
 
+      const requestId = crypto.randomUUID()
       const payload = {
         textBefore,
         textAfter: '',
         context: buildContext(el),
       }
 
-      chrome.runtime.sendMessage({ type: 'complete', payload }, (res) => {
+      inFlightRequestId = requestId
+      chrome.runtime.sendMessage({ type: 'complete', requestId, payload }, (res) => {
+        if (inFlightRequestId === requestId) inFlightRequestId = null
         if (chrome.runtime.lastError) return // background 不在など
         if (token !== requestToken) return // 入力が進んでいたら破棄
         if (!res?.ok || !res.completion) return
@@ -284,11 +300,13 @@
         e.preventDefault()
         e.stopPropagation()
         requestToken++ // 進行中のリクエストを無効化
+        abortInFlight()
         acceptGhost()
       } else if (e.key === 'Escape') {
         e.preventDefault()
         e.stopPropagation()
         requestToken++ // Esc: 現在の候補と進行中のリクエストを無効化
+        abortInFlight()
         clearGhost()
       }
     },
@@ -300,6 +318,7 @@
     () => {
       requestToken++
       clearTimeout(debounceTimer)
+      abortInFlight()
       clearGhost()
     },
     true,

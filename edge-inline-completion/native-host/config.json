@@ -1,7 +1,13 @@
 {
-  "mode": "mock",
+  "mode": "app",
+  "pipeName": "\\\\.\\pipe\\local-text-assistant.inline-completion.v1",
+  "connectTimeoutMs": 1000,
+  "requestTimeoutMs": 12000,
+  "maxCandidates": 1,
+  "fallback": "mock",
   "endpoint": "http://127.0.0.1:1234/v1/chat/completions",
   "model": "phi-4-mini",
   "maxTokens": 48,
+  "maxCompletionChars": 500,
   "log": true
 }
