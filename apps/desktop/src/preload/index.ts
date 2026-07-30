@@ -30,6 +30,7 @@ const rendererApi: RendererApi = {
     getShortcut: (shortcutId) => ipcRenderer.invoke(ipcChannels.settings.getShortcut, shortcutId),
     setShortcut: (shortcutId, shortcut) =>
       ipcRenderer.invoke(ipcChannels.settings.setShortcut, { shortcutId, shortcut }),
+    setShortcuts: (shortcuts) => ipcRenderer.invoke(ipcChannels.settings.setShortcuts, shortcuts),
     setModelSelection: (selection) =>
       ipcRenderer.invoke(ipcChannels.settings.setModelSelection, selection),
     setVariantInferenceParameters: (modelId, variantId, parameters) =>
@@ -44,6 +45,10 @@ const rendererApi: RendererApi = {
         moveExistingCache,
       }),
     onChanged: (listener) => subscribe<PersistedSettings>(ipcChannels.settings.changed, listener),
+  },
+  assistant: {
+    setShortcutCaptureActive: (active) =>
+      ipcRenderer.invoke(ipcChannels.assistant.setShortcutCaptureActive, active),
   },
   models: {
     prepareExecutionProviders: () =>

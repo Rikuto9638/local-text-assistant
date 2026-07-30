@@ -18,6 +18,11 @@ const shortcutSettingSchema = z.strictObject({
   shortcutId: shortcutIdSchema,
   shortcut: keyboardShortcutSchema,
 })
+const shortcutSettingsPatchSchema = z
+  .partialRecord(shortcutIdSchema, keyboardShortcutSchema)
+  .refine((shortcuts) => Object.keys(shortcuts).length > 0, {
+    message: 'At least one shortcut must be provided.',
+  })
 const appDataDirectorySchema = z.string().trim().min(1)
 export type SettingsIpcDependencies = {
   settings: SettingsService
@@ -90,6 +95,12 @@ export function registerSettingsIpc({
   ipcMain.handle(ipcChannels.settings.setShortcut, async (_event, input: unknown) => {
     const { shortcutId, shortcut } = shortcutSettingSchema.parse(input)
     const snapshot = await settings.setShortcut(shortcutId, shortcut)
+    broadcastSettingsChanged(snapshot)
+    return snapshot
+  })
+
+  ipcMain.handle(ipcChannels.settings.setShortcuts, async (_event, input: unknown) => {
+    const snapshot = await settings.setShortcuts(shortcutSettingsPatchSchema.parse(input))
     broadcastSettingsChanged(snapshot)
     return snapshot
   })

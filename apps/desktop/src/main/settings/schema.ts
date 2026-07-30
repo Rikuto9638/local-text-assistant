@@ -8,6 +8,7 @@ import {
 } from '@shared/contracts/settings'
 import { z } from 'zod'
 import { createDefaultSettings } from './defaults'
+import { isReservedActionShortcut, keyboardShortcutIdentity } from '@shared/keyboard-shortcuts'
 
 const defaultSettings = createDefaultSettings()
 
@@ -50,7 +51,6 @@ export const shortcutIdSchema = z.enum(shortcutIds)
 export const keyboardShortcutSchema = z.strictObject({
   modifiers: z
     .array(z.enum(shortcutModifiers))
-    .min(1)
     .max(shortcutModifiers.length)
     .refine((modifiers) => new Set(modifiers).size === modifiers.length, {
       message: 'Shortcut modifiers must not contain duplicates.',
@@ -58,19 +58,85 @@ export const keyboardShortcutSchema = z.strictObject({
   key: z.enum(shortcutKeys),
 }) satisfies z.ZodType<KeyboardShortcut>
 
+export const activationKeyboardShortcutSchema = keyboardShortcutSchema.refine(
+  (shortcut) => shortcut.modifiers.length > 0,
+  { message: 'The assistant activation shortcut must include a modifier.' },
+)
+
+export const actionKeyboardShortcutSchema = keyboardShortcutSchema.refine(
+  (shortcut) => !isReservedActionShortcut(shortcut),
+  { message: 'This shortcut is reserved for action menu navigation.' },
+)
+
+function defaultShortcut(shortcutId: (typeof shortcutIds)[number]): KeyboardShortcut {
+  const shortcut = defaultSettings.shortcuts[shortcutId]
+  return {
+    ...shortcut,
+    modifiers: [...shortcut.modifiers],
+  }
+}
+
 const shortcutsSchema = z
   .object({
-    'assistant.activate': keyboardShortcutSchema.default(() => ({
-      ...defaultSettings.shortcuts['assistant.activate'],
-      modifiers: [...defaultSettings.shortcuts['assistant.activate'].modifiers],
-    })),
+    'assistant.activate': activationKeyboardShortcutSchema.default(() =>
+      defaultShortcut('assistant.activate'),
+    ),
+    'assistant.action.polish': actionKeyboardShortcutSchema.default(() =>
+      defaultShortcut('assistant.action.polish'),
+    ),
+    'assistant.action.translate': actionKeyboardShortcutSchema.default(() =>
+      defaultShortcut('assistant.action.translate'),
+    ),
+    'assistant.action.shorten': actionKeyboardShortcutSchema.default(() =>
+      defaultShortcut('assistant.action.shorten'),
+    ),
+    'assistant.action.expand': actionKeyboardShortcutSchema.default(() =>
+      defaultShortcut('assistant.action.expand'),
+    ),
+    'assistant.action.explain': actionKeyboardShortcutSchema.default(() =>
+      defaultShortcut('assistant.action.explain'),
+    ),
+    'assistant.action.summarize': actionKeyboardShortcutSchema.default(() =>
+      defaultShortcut('assistant.action.summarize'),
+    ),
+    'assistant.action.ask': actionKeyboardShortcutSchema.default(() =>
+      defaultShortcut('assistant.action.ask'),
+    ),
+    'assistant.action.draft': actionKeyboardShortcutSchema.default(() =>
+      defaultShortcut('assistant.action.draft'),
+    ),
+    'assistant.action.continue': actionKeyboardShortcutSchema.default(() =>
+      defaultShortcut('assistant.action.continue'),
+    ),
   })
   .strip()
+  .superRefine((shortcuts, context) => {
+    const shortcutByIdentity = new Map<string, string>()
+    for (const [shortcutId, shortcut] of Object.entries(shortcuts)) {
+      const identity = keyboardShortcutIdentity(shortcut)
+      const conflictingId = shortcutByIdentity.get(identity)
+      if (conflictingId) {
+        context.addIssue({
+          code: 'custom',
+          path: [shortcutId],
+          message: `Shortcut conflicts with ${conflictingId}.`,
+        })
+      } else {
+        shortcutByIdentity.set(identity, shortcutId)
+      }
+    }
+  })
   .default(() => ({
-    'assistant.activate': {
-      ...defaultSettings.shortcuts['assistant.activate'],
-      modifiers: [...defaultSettings.shortcuts['assistant.activate'].modifiers],
-    },
+    'assistant.activate': defaultShortcut('assistant.activate'),
+    'assistant.action.polish': defaultShortcut('assistant.action.polish'),
+    'assistant.action.translate': defaultShortcut('assistant.action.translate'),
+    'assistant.action.shorten': defaultShortcut('assistant.action.shorten'),
+    'assistant.action.expand': defaultShortcut('assistant.action.expand'),
+    'assistant.action.explain': defaultShortcut('assistant.action.explain'),
+    'assistant.action.summarize': defaultShortcut('assistant.action.summarize'),
+    'assistant.action.ask': defaultShortcut('assistant.action.ask'),
+    'assistant.action.draft': defaultShortcut('assistant.action.draft'),
+    'assistant.action.continue': defaultShortcut('assistant.action.continue'),
   }))
 
 const inferenceParametersShape = {

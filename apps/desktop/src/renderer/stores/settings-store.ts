@@ -8,6 +8,7 @@ import type {
   InferenceParameters,
   ModelSelection,
   PersistedSettings,
+  ShortcutSettingsPatch,
   UserProfile,
 } from '@shared/contracts/settings'
 
@@ -25,6 +26,7 @@ export const settingOperationKeys = [
   'assistant.features.formFilling',
   'models.selection',
   'models.cacheDirectory',
+  'shortcuts.batch',
 ] as const
 
 export type SettingOperationKey = (typeof settingOperationKeys)[number]
@@ -61,6 +63,7 @@ type SettingsStore = {
     directory: string | null,
     moveExistingCache: boolean,
   ) => Promise<PersistedSettings>
+  saveShortcuts: (shortcuts: ShortcutSettingsPatch) => Promise<PersistedSettings>
 }
 
 const inFlightOperations = new Map<SettingOperationKey, Promise<PersistedSettings>>()
@@ -207,5 +210,8 @@ export const useSettingsStore = create<SettingsStore>((set) => {
       runSave('models.cacheDirectory', () =>
         renderer.settings.setModelCacheDirectory(directory, moveExistingCache),
       ),
+
+    saveShortcuts: (shortcuts) =>
+      runSave('shortcuts.batch', () => renderer.settings.setShortcuts(shortcuts)),
   }
 })

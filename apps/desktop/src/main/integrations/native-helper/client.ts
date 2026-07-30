@@ -18,6 +18,7 @@ import type {
   SelectionCaptureResult,
 } from '@shared/contracts/context'
 import type { NativeHelperState } from '@shared/contracts/native-helper'
+import type { SurfaceActionShortcut } from '@shared/contracts/surface'
 import {
   contextInspectionResultSchema,
   fatalErrorSchema,
@@ -25,6 +26,7 @@ import {
   inputCaptureResultSchema,
   insertionCaptureResultSchema,
   selectionCaptureResultSchema,
+  surfaceActionShortcutSchema,
   surfaceDismissedSchema,
   surfaceHideResultSchema,
   surfaceNavigationRequestedSchema,
@@ -203,12 +205,16 @@ export class NativeHelperClient {
     surfaceId: string,
     bounds: PhysicalRect,
     keyboardNavigation: boolean,
+    actionShortcuts: SurfaceActionShortcut[],
   ): Promise<boolean> {
     const result = surfaceShowResultSchema.parse(
       await this.sendRequest<unknown>('surface.show', {
         surfaceId,
         bounds,
         keyboardNavigation,
+        actionShortcuts: actionShortcuts.map((shortcut) =>
+          surfaceActionShortcutSchema.parse(shortcut),
+        ),
       }),
     )
     if (!result.shown) {

@@ -23,7 +23,14 @@ internal sealed class SurfaceRpcTarget : IDisposable
   {
     if (string.IsNullOrWhiteSpace(request.SurfaceId) ||
         request.Bounds.Width <= 0 ||
-        request.Bounds.Height <= 0)
+        request.Bounds.Height <= 0 ||
+        request.ActionShortcuts is null ||
+        request.ActionShortcuts.Any(shortcut =>
+            shortcut is null ||
+            string.IsNullOrWhiteSpace(shortcut.Action) ||
+            shortcut.Shortcut is null ||
+            string.IsNullOrWhiteSpace(shortcut.Shortcut.Key) ||
+            shortcut.Shortcut.Modifiers is null))
     {
       throw new ArgumentException("Surface id and bounds are required.");
     }

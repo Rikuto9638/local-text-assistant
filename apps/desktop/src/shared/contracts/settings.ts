@@ -1,11 +1,37 @@
 import type { DeepPartial } from '../types/common'
+import type { AssistantAction } from './surface'
 
 export type AppLanguage = 'en' | 'ja'
 
 export type AssistantFeature =
   'readingAssistance' | 'writingAssistance' | 'autocomplete' | 'clipboard' | 'formFilling'
 
-export const shortcutIds = ['assistant.activate'] as const
+export const actionShortcutIdByAction = {
+  polish: 'assistant.action.polish',
+  translate: 'assistant.action.translate',
+  shorten: 'assistant.action.shorten',
+  expand: 'assistant.action.expand',
+  explain: 'assistant.action.explain',
+  summarize: 'assistant.action.summarize',
+  ask: 'assistant.action.ask',
+  draft: 'assistant.action.draft',
+  continue: 'assistant.action.continue',
+} as const satisfies Record<AssistantAction, string>
+
+export const actionShortcutIds = [
+  actionShortcutIdByAction.polish,
+  actionShortcutIdByAction.translate,
+  actionShortcutIdByAction.shorten,
+  actionShortcutIdByAction.expand,
+  actionShortcutIdByAction.explain,
+  actionShortcutIdByAction.summarize,
+  actionShortcutIdByAction.ask,
+  actionShortcutIdByAction.draft,
+  actionShortcutIdByAction.continue,
+] as const
+export type ActionShortcutId = (typeof actionShortcutIds)[number]
+
+export const shortcutIds = ['assistant.activate', ...actionShortcutIds] as const
 export type ShortcutId = (typeof shortcutIds)[number]
 
 export const shortcutModifiers = ['Control', 'Alt', 'Shift', 'Meta'] as const
@@ -92,6 +118,38 @@ export const shortcutKeys = [
   'Delete',
   'NumLock',
   'ScrollLock',
+  'Backquote',
+  'Minus',
+  'Equal',
+  'BracketLeft',
+  'BracketRight',
+  'Backslash',
+  'Semicolon',
+  'Quote',
+  'Comma',
+  'Period',
+  'Slash',
+  'IntlBackslash',
+  'IntlRo',
+  'IntlYen',
+  'Numpad0',
+  'Numpad1',
+  'Numpad2',
+  'Numpad3',
+  'Numpad4',
+  'Numpad5',
+  'Numpad6',
+  'Numpad7',
+  'Numpad8',
+  'Numpad9',
+  'NumpadDecimal',
+  'NumpadAdd',
+  'NumpadSubtract',
+  'NumpadMultiply',
+  'NumpadDivide',
+  'NumpadEnter',
+  'NumpadEqual',
+  'NumpadComma',
 ] as const
 export type ShortcutKey = (typeof shortcutKeys)[number]
 
@@ -101,6 +159,23 @@ export type KeyboardShortcut = {
 }
 
 export type ShortcutSettings = Record<ShortcutId, KeyboardShortcut>
+export type ShortcutSettingsPatch = Partial<ShortcutSettings>
+
+export const defaultKeyboardShortcuts = {
+  'assistant.activate': {
+    modifiers: ['Control', 'Shift'],
+    key: 'X',
+  },
+  'assistant.action.polish': { modifiers: [], key: 'P' },
+  'assistant.action.translate': { modifiers: [], key: 'T' },
+  'assistant.action.shorten': { modifiers: [], key: 'S' },
+  'assistant.action.expand': { modifiers: [], key: 'X' },
+  'assistant.action.explain': { modifiers: [], key: 'E' },
+  'assistant.action.summarize': { modifiers: [], key: 'M' },
+  'assistant.action.ask': { modifiers: [], key: 'A' },
+  'assistant.action.draft': { modifiers: [], key: 'D' },
+  'assistant.action.continue': { modifiers: [], key: 'C' },
+} satisfies ShortcutSettings
 
 export type ModelSelection = {
   modelId: string | null

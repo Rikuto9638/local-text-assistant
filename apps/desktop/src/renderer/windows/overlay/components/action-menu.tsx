@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 
 import { Button } from '@renderer/components/ui/button'
 import { Separator } from '@renderer/components/ui/separator'
+import { formatKeyboardShortcut } from '@renderer/lib/keyboard-shortcuts'
 import type { AssistantAction, MenuSurfaceViewState } from '@shared/contracts/surface'
 
 import { SurfaceFrame } from './surface-frame'
@@ -64,6 +65,7 @@ export function ActionMenu({ state }: { state: MenuSurfaceViewState }): React.JS
             <div className="action-group">
               {group.actions.map((action) => {
                 const Icon = actionIcons[action]
+                const shortcut = state.actionShortcuts[action]
                 return (
                   <Button
                     key={action}
@@ -75,7 +77,10 @@ export function ActionMenu({ state }: { state: MenuSurfaceViewState }): React.JS
                     onClick={() => runAction(action)}
                   >
                     <Icon />
-                    {t(`overlay.actions.${action}`)}
+                    <span className="action-label">{t(`overlay.actions.${action}`)}</span>
+                    {shortcut ? (
+                      <kbd className="action-shortcut">{formatKeyboardShortcut(shortcut)}</kbd>
+                    ) : null}
                   </Button>
                 )
               })}

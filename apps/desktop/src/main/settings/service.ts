@@ -9,13 +9,16 @@ import {
   type ModelSelection,
   type PersistedSettings,
   type ShortcutId,
+  type ShortcutSettingsPatch,
   type SettingsPatch,
 } from '@shared/contracts/settings'
+import { keyboardShortcutIdentity, normalizeKeyboardShortcut } from '@shared/keyboard-shortcuts'
 import type { SettingsRepository } from './repository'
 import {
   inferenceParametersPatchSchema,
   inferenceParametersSchema,
-  keyboardShortcutSchema,
+  actionKeyboardShortcutSchema,
+  activationKeyboardShortcutSchema,
   persistedSettingsSchema,
   shortcutIdSchema,
 } from './schema'
@@ -162,18 +165,48 @@ export class SettingsService {
 
   setShortcut(shortcutId: ShortcutId, shortcut: KeyboardShortcut): Promise<PersistedSettings> {
     const id = shortcutIdSchema.parse(shortcutId)
-    const validatedShortcut = keyboardShortcutSchema.parse(shortcut)
+    return this.setShortcuts({ [id]: shortcut })
+  }
 
-    return this.commit((settings) => ({
-      ...settings,
-      shortcuts: {
+  setShortcuts(shortcuts: ShortcutSettingsPatch): Promise<PersistedSettings> {
+    if (!shortcuts || typeof shortcuts !== 'object' || Array.isArray(shortcuts)) {
+      throw new TypeError('Shortcut settings must be an object.')
+    }
+    const entries = Object.entries(shortcuts)
+    if (entries.length === 0) {
+      throw new TypeError('At least one shortcut must be provided.')
+    }
+    const validatedShortcuts = Object.fromEntries(
+      entries.map(([shortcutId, shortcut]) => {
+        const id = shortcutIdSchema.parse(shortcutId)
+        const validatedShortcut =
+          id === 'assistant.activate'
+            ? activationKeyboardShortcutSchema.parse(shortcut)
+            : actionKeyboardShortcutSchema.parse(shortcut)
+        return [id, normalizeKeyboardShortcut(validatedShortcut)]
+      }),
+    ) as ShortcutSettingsPatch
+
+    return this.commit((settings) => {
+      const nextShortcuts = {
         ...settings.shortcuts,
-        [id]: {
-          ...validatedShortcut,
-          modifiers: [...validatedShortcut.modifiers],
-        },
-      },
-    }))
+        ...validatedShortcuts,
+      }
+      const shortcutByIdentity = new Map<string, string>()
+      for (const [shortcutId, candidate] of Object.entries(nextShortcuts)) {
+        const identity = keyboardShortcutIdentity(candidate)
+        const conflictingId = shortcutByIdentity.get(identity)
+        if (conflictingId) {
+          throw new RangeError(`Shortcut ${shortcutId} conflicts with ${conflictingId}.`)
+        }
+        shortcutByIdentity.set(identity, shortcutId)
+      }
+
+      return {
+        ...settings,
+        shortcuts: nextShortcuts,
+      }
+    })
   }
 
   async setModelSelection(selection: ModelSelection): Promise<PersistedSettings> {

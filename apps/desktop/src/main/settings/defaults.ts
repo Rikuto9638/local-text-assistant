@@ -1,4 +1,9 @@
-import type { PersistedSettings } from '@shared/contracts/settings'
+import {
+  defaultKeyboardShortcuts,
+  shortcutIds,
+  type PersistedSettings,
+  type ShortcutSettings,
+} from '@shared/contracts/settings'
 
 export function createDefaultSettings(): PersistedSettings {
   return {
@@ -20,12 +25,15 @@ export function createDefaultSettings(): PersistedSettings {
         formFilling: true,
       },
     },
-    shortcuts: {
-      'assistant.activate': {
-        modifiers: ['Control', 'Shift'],
-        key: 'X',
-      },
-    },
+    shortcuts: Object.fromEntries(
+      shortcutIds.map((shortcutId) => [
+        shortcutId,
+        {
+          ...defaultKeyboardShortcuts[shortcutId],
+          modifiers: [...defaultKeyboardShortcuts[shortcutId].modifiers],
+        },
+      ]),
+    ) as ShortcutSettings,
     models: {
       selectedModelId: null,
       selectedVariantId: null,

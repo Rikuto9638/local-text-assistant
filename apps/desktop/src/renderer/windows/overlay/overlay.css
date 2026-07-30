@@ -80,6 +80,26 @@ body {
   justify-content: flex-start;
 }
 
+.action-label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+.action-shortcut {
+  flex: none;
+  border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+  border-radius: 5px;
+  background: color-mix(in oklab, var(--muted) 70%, transparent);
+  padding: 1px 5px;
+  color: var(--muted-foreground);
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 16px;
+}
+
 .action-button[data-keyboard-selected='true'] {
   color: var(--accent-foreground);
   background: var(--accent);

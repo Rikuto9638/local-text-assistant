@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { shortcutKeys, shortcutModifiers } from '@shared/contracts/settings'
+import { assistantActionIds } from '@shared/contracts/surface'
 
 const pointSchema = z.strictObject({
   x: z.number().int(),
@@ -163,9 +165,24 @@ export const surfaceDismissedSchema = z.strictObject({
   reason: z.string().min(1),
 })
 
-export const surfaceNavigationRequestedSchema = z.strictObject({
-  surfaceId: z.string().min(1),
-  command: z.enum(['previous', 'next', 'first', 'last', 'activate']),
+export const surfaceNavigationRequestedSchema = z.discriminatedUnion('command', [
+  z.strictObject({
+    surfaceId: z.string().min(1),
+    command: z.enum(['previous', 'next', 'first', 'last', 'activate']),
+  }),
+  z.strictObject({
+    surfaceId: z.string().min(1),
+    command: z.literal('action'),
+    action: z.enum(assistantActionIds),
+  }),
+])
+
+export const surfaceActionShortcutSchema = z.strictObject({
+  action: z.enum(assistantActionIds),
+  shortcut: z.strictObject({
+    modifiers: z.array(z.enum(shortcutModifiers)),
+    key: z.enum(shortcutKeys),
+  }),
 })
 
 export const fatalErrorSchema = z.strictObject({

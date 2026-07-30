@@ -1,4 +1,4 @@
-import type { AppLanguage } from './settings'
+import type { AppLanguage, KeyboardShortcut } from './settings'
 
 export const assistantActionIds = [
   'polish',
@@ -13,6 +13,11 @@ export const assistantActionIds = [
 ] as const
 
 export type AssistantAction = (typeof assistantActionIds)[number]
+
+export type SurfaceActionShortcut = {
+  action: AssistantAction
+  shortcut: KeyboardShortcut
+}
 
 export type ActionGroup = {
   kind: 'writing' | 'reading'
@@ -29,6 +34,7 @@ export type MenuSurfaceViewState = SurfaceViewStateBase & {
   appName: string
   groups: ActionGroup[]
   selectedAction: AssistantAction
+  actionShortcuts: Partial<Record<AssistantAction, KeyboardShortcut>>
 }
 
 export type LoadingSurfaceViewState = SurfaceViewStateBase & {

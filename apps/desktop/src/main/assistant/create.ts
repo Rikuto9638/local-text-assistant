@@ -10,6 +10,7 @@ import { GlobalShortcutService } from './shortcuts'
 export type Assistant = {
   overlay: AssistantOverlayController
   applySettings(settings: PersistedSettings): void
+  setShortcutCaptureActive(active: boolean): void
   dispose(): void
 }
 
@@ -34,6 +35,7 @@ export function createAssistant(
   return {
     overlay,
     applySettings: (snapshot) => activation.applySettings(snapshot),
+    setShortcutCaptureActive: (active) => activation.setShortcutCaptureActive(active),
     dispose() {
       activation.dispose()
       overlay.dispose()

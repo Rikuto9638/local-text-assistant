@@ -14,6 +14,7 @@ internal sealed class SurfaceInteractionMonitor : IDisposable
   private nint _mouseHook;
   private nint _keyboardHook;
   private ActiveSurface? _surface;
+  private readonly Dictionary<SuppressedKey, SuppressedInput> _suppressedKeys = [];
   private bool _disposed;
 
   internal SurfaceInteractionMonitor(Win32Dispatcher dispatcher)
@@ -70,7 +71,8 @@ internal sealed class SurfaceInteractionMonitor : IDisposable
         _surface = new ActiveSurface(
             request.SurfaceId,
             request.Bounds,
-            request.KeyboardNavigation);
+            request.KeyboardNavigation,
+            request.ActionShortcuts);
         return new SurfaceShowResult(true, null);
       }
       catch (Exception exception)
@@ -100,14 +102,14 @@ internal sealed class SurfaceInteractionMonitor : IDisposable
       {
         return new SurfaceHideResult(false);
       }
-      ClearSurface();
+      ClearSurface(false);
       return new SurfaceHideResult(true);
     });
   }
 
   internal Task StopAsync()
   {
-    return _dispatcher.InvokeAsync(ClearSurface);
+    return _dispatcher.InvokeAsync(() => ClearSurface(true));
   }
 
   private nint MouseHookCallback(int code, nint wParam, nint lParam)
@@ -125,31 +127,58 @@ internal sealed class SurfaceInteractionMonitor : IDisposable
 
   private nint KeyboardHookCallback(int code, nint wParam, nint lParam)
   {
-    if (code >= 0 && _surface is not null)
+    if (code >= 0)
     {
       var message = (uint)wParam;
       var data = Marshal.PtrToStructure<NativeMethods.KeyboardHookData>(lParam);
-      if (_surface.KeyboardNavigation &&
-          SurfaceKeyboardPolicy.TryGetNavigationCommand(data.VirtualKey, out var command))
+      var key = SuppressedKey.From(data);
+      if (_suppressedKeys.TryGetValue(key, out var suppressed))
       {
-        if (message is NativeMethods.WmKeyDown or NativeMethods.WmSysKeyDown)
+        if (message is NativeMethods.WmKeyUp or NativeMethods.WmSysKeyUp)
         {
-          if (data.VirtualKey == NativeMethods.VkEscape)
+          _suppressedKeys.Remove(key);
+          if (_surface is null)
           {
-            QueueDismissal(_surface.Id, "escape");
+            UninstallKeyboardHookIfIdle();
           }
-          else
-          {
-            QueueNavigation(_surface.Id, command);
-          }
-        }
-        if (message is NativeMethods.WmKeyDown
-            or NativeMethods.WmSysKeyDown
-            or NativeMethods.WmKeyUp
-            or NativeMethods.WmSysKeyUp)
-        {
           return 1;
         }
+        if (message is NativeMethods.WmKeyDown or NativeMethods.WmSysKeyDown)
+        {
+          if (suppressed.NavigationCommand is not null &&
+              _surface?.Id == suppressed.SurfaceId)
+          {
+            DispatchNavigation(_surface.Id, data.VirtualKey, suppressed.NavigationCommand);
+          }
+          return 1;
+        }
+      }
+
+      if (_surface is null)
+      {
+        return NativeMethods.CallNextHookEx(_keyboardHook, code, wParam, lParam);
+      }
+
+      if (_surface.KeyboardNavigation &&
+          message is NativeMethods.WmKeyDown or NativeMethods.WmSysKeyDown &&
+          SurfaceKeyboardPolicy.TryGetNavigationCommand(data.VirtualKey, out var command))
+      {
+        _suppressedKeys[key] = new SuppressedInput(_surface.Id, command);
+        DispatchNavigation(_surface.Id, data.VirtualKey, command);
+        return 1;
+      }
+      else if (
+          _surface.KeyboardNavigation &&
+          message is NativeMethods.WmKeyDown or NativeMethods.WmSysKeyDown &&
+          SurfaceKeyboardPolicy.TryGetAction(data, _surface.ActionShortcuts, out var action))
+      {
+        _suppressedKeys[key] = new SuppressedInput(_surface.Id, null);
+        if (!_surface.ActionDispatched)
+        {
+          _surface = _surface with { ActionDispatched = true };
+          QueueAction(_surface.Id, action);
+        }
+        return 1;
       }
       else if (
           _surface.KeyboardNavigation &&
@@ -166,6 +195,25 @@ internal sealed class SurfaceInteractionMonitor : IDisposable
       }
     }
     return NativeMethods.CallNextHookEx(_keyboardHook, code, wParam, lParam);
+  }
+
+  private void QueueAction(string surfaceId, string action)
+  {
+    _dispatcher.Post(() =>
+        SurfaceNavigationRequested?.Invoke(
+            new SurfaceNavigationRequested(surfaceId, "action", action)));
+  }
+
+  private void DispatchNavigation(string surfaceId, uint virtualKey, string command)
+  {
+    if (virtualKey == NativeMethods.VkEscape)
+    {
+      QueueDismissal(surfaceId, "escape");
+    }
+    else
+    {
+      QueueNavigation(surfaceId, command);
+    }
   }
 
   private void QueueNavigation(string surfaceId, string command)
@@ -193,22 +241,36 @@ internal sealed class SurfaceInteractionMonitor : IDisposable
     {
       return;
     }
-    ClearSurface();
+    ClearSurface(false);
     SurfaceDismissed?.Invoke(new SurfaceDismissed(surface.Id, reason));
   }
 
-  private void ClearSurface()
+  private void ClearSurface(bool forceKeyboardUnhook)
   {
     _surface = null;
-    if (_keyboardHook != 0)
+    if (forceKeyboardUnhook)
     {
-      NativeMethods.UnhookWindowsHookEx(_keyboardHook);
-      _keyboardHook = 0;
+      _suppressedKeys.Clear();
     }
+    UninstallKeyboardHookIfIdle();
     if (_mouseHook != 0)
     {
       NativeMethods.UnhookWindowsHookEx(_mouseHook);
       _mouseHook = 0;
+    }
+  }
+
+  private void UninstallKeyboardHook()
+  {
+    NativeMethods.UnhookWindowsHookEx(_keyboardHook);
+    _keyboardHook = 0;
+  }
+
+  private void UninstallKeyboardHookIfIdle()
+  {
+    if (_keyboardHook != 0 && _suppressedKeys.Count == 0)
+    {
+      UninstallKeyboardHook();
     }
   }
 
@@ -251,5 +313,25 @@ internal sealed class SurfaceInteractionMonitor : IDisposable
   private sealed record ActiveSurface(
       string Id,
       PhysicalRect Bounds,
-      bool KeyboardNavigation);
+      bool KeyboardNavigation,
+      IReadOnlyList<SurfaceActionShortcut> ActionShortcuts,
+      bool ActionDispatched = false);
+
+  private sealed record SuppressedKey(
+      uint VirtualKey,
+      uint ScanCode,
+      bool Extended)
+  {
+    internal static SuppressedKey From(NativeMethods.KeyboardHookData data)
+    {
+      return new SuppressedKey(
+          data.VirtualKey,
+          data.ScanCode,
+          (data.Flags & 0x01) != 0);
+    }
+  }
+
+  private sealed record SuppressedInput(
+      string SurfaceId,
+      string? NavigationCommand);
 }

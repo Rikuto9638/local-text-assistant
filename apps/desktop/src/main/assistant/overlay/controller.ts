@@ -19,6 +19,7 @@ import type {
   SurfaceRenderedInput,
   SurfaceViewState,
 } from '@shared/contracts/surface'
+import { actionShortcutIdByAction } from '@shared/contracts/settings'
 import { ipcChannels } from '@shared/ipc/channels'
 import type {
   AssistantNativeIntegration,
@@ -77,7 +78,8 @@ export class AssistantOverlayController {
   }
 
   showMenu(inspection: ContextInspection, groups: ActionGroup[]): void {
-    const language = this.settings.getSnapshot().language
+    const settings = this.settings.getSnapshot()
+    const language = settings.language
     const selectedAction = groups[0]?.actions[0]
     if (!selectedAction) {
       throw new Error('Cannot show an action menu without actions.')
@@ -90,6 +92,11 @@ export class AssistantOverlayController {
         appName: inspection.window.appName || inspection.window.title,
         groups,
         selectedAction,
+        actionShortcuts: Object.fromEntries(
+          groups
+            .flatMap((group) => group.actions)
+            .map((action) => [action, settings.shortcuts[actionShortcutIdByAction[action]]]),
+        ),
       },
       chooseContextAnchor(inspection),
       inspection,
@@ -144,10 +151,20 @@ export class AssistantOverlayController {
 
     this.window.setBounds(bounds, false)
     const physicalBounds = screen.dipToScreenRect(this.window, bounds)
+    const menuState = current.state.kind === 'menu' ? current.state : null
+    const actionShortcuts = menuState
+      ? menuState.groups
+          .flatMap((group) => group.actions)
+          .flatMap((action) => {
+            const shortcut = menuState.actionShortcuts[action]
+            return shortcut ? [{ action, shortcut }] : []
+          })
+      : []
     const shown = await this.helper.showSurface(
       input.surfaceId,
       physicalBounds,
       current.state.kind === 'menu',
+      actionShortcuts,
     )
     if (!shown) {
       await this.dismiss(input.surfaceId, false)
@@ -220,6 +237,18 @@ export class AssistantOverlayController {
         action: current.state.selectedAction,
       }).catch((error) => {
         console.error('Could not run the selected assistant action.', error)
+      })
+      return
+    }
+    if (requested.command === 'action') {
+      if (!actions.includes(requested.action)) {
+        return
+      }
+      void this.runAction({
+        surfaceId: requested.surfaceId,
+        action: requested.action,
+      }).catch((error) => {
+        console.error('Could not run the requested assistant action.', error)
       })
       return
     }

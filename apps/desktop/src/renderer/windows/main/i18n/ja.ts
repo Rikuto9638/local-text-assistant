@@ -158,7 +158,42 @@ export const ja = {
   shortcuts: {
     title: 'ショートカット',
     description: 'Local Text Assistant で使用するキーボードショートカットを確認、変更します。',
-    placeholder: 'ショートカット設定はここに表示されます',
+    unavailable: 'ショートカット設定を利用できません。',
+    card: {
+      title: 'キーボードショートカット',
+      description: '変更する項目を選び、新しいキーの組み合わせを記録します。',
+    },
+    activation: {
+      title: 'グローバル',
+      label: '起動',
+    },
+    actions: {
+      items: {
+        explain: '説明',
+        translate: '翻訳',
+        polish: '推敲',
+        shorten: '短縮',
+        expand: '展開',
+        summarize: '要約',
+        ask: '質問',
+        draft: '下書き',
+        continue: '続きを作成',
+      },
+    },
+    groups: {
+      reading: {
+        title: '読解',
+      },
+      writing: {
+        title: '執筆',
+      },
+    },
+    captureLabel: '{{shortcut}}を変更',
+    recording: 'ショートカットを押してください',
+    captureUnavailable: 'ショートカットの記録を開始できませんでした。',
+    captureRestoreFailed: 'グローバル起動ショートカットを復元できませんでした。',
+    reset: 'デフォルトに戻す',
+    resetLabel: '{{shortcut}}をデフォルトに戻す',
   },
   settings: {
     title: '設定',
@@ -204,10 +239,16 @@ export const ja = {
     connected: '機能が接続されると、実際の操作項目とデータがここに表示されます。',
   },
   nativeHelper: {
+    warnings: {
+      hotkeyUnavailable: {
+        title: 'グローバルショートカットが別のアプリケーションと競合しています',
+        description:
+          '設定は保存されましたが、同じキーの組み合わせを別のアプリケーションが使用している間は Local Text Assistant に登録できません。',
+      },
+    },
     errors: {
       helperNotFound: 'Windows Native Helper が見つかりません。',
       helperInitializationFailed: 'Windows Native Helper を初期化できませんでした。',
-      hotkeyUnavailable: 'アシスタントの起動ショートカットは既に使用されています。',
       hookInstallFailed: 'Windows の入力監視を開始できませんでした。',
       captureWorkerUnresponsive: '対象アプリケーションがコンテキスト取得に応答しません。',
       helperExited: 'Windows Native Helper が予期せず終了しました。',

@@ -70,6 +70,8 @@ export class AssistantActivationService {
   private generation = 0
   private disposed = false
   private appliedSettingsKey: string | null = null
+  private currentSettings: PersistedSettings | null = null
+  private shortcutCaptureActive = false
 
   constructor(
     private readonly helper: AssistantNativeIntegration,
@@ -79,9 +81,10 @@ export class AssistantActivationService {
   ) {}
 
   applySettings(settings: PersistedSettings): void {
+    this.currentSettings = settings
     const settingsKey = JSON.stringify({
       assistant: settings.assistant,
-      activationShortcut: settings.shortcuts[activationShortcutId],
+      shortcuts: settings.shortcuts,
     })
     if (settingsKey === this.appliedSettingsKey) {
       return
@@ -91,6 +94,36 @@ export class AssistantActivationService {
     void this.surfaces
       .dismissCurrent()
       .catch((error) => console.error('Could not dismiss the active assistant surface.', error))
+    this.applyActivationShortcut(settings)
+  }
+
+  setShortcutCaptureActive(active: boolean): void {
+    if (this.disposed || active === this.shortcutCaptureActive) {
+      return
+    }
+
+    this.shortcutCaptureActive = active
+    this.generation += 1
+    void this.surfaces
+      .dismissCurrent()
+      .catch((error) => console.error('Could not dismiss the active assistant surface.', error))
+
+    if (active) {
+      this.shortcuts.unregister(activationShortcutId)
+      return
+    }
+
+    if (this.currentSettings) {
+      this.applyActivationShortcut(this.currentSettings)
+    }
+  }
+
+  private applyActivationShortcut(settings: PersistedSettings): void {
+    if (this.shortcutCaptureActive) {
+      this.shortcuts.unregister(activationShortcutId)
+      return
+    }
+
     const helperState = this.helper.getState()
     const helperAvailable =
       helperState.status === 'ready' || helperState.errorCode === 'hotkeyUnavailable'

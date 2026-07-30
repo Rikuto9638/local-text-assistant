@@ -160,7 +160,42 @@ export const en = {
   shortcuts: {
     title: 'Shortcuts',
     description: 'Review and customize the keyboard shortcuts used across Local Text Assistant.',
-    placeholder: 'Shortcut controls will appear here',
+    unavailable: 'Shortcut settings are unavailable.',
+    card: {
+      title: 'Keyboard shortcuts',
+      description: 'Select any shortcut below to record a new key combination.',
+    },
+    activation: {
+      title: 'Global',
+      label: 'Activation',
+    },
+    actions: {
+      items: {
+        explain: 'Explain',
+        translate: 'Translate',
+        polish: 'Polish',
+        shorten: 'Shorten',
+        expand: 'Expand',
+        summarize: 'Summarize',
+        ask: 'Ask',
+        draft: 'Draft',
+        continue: 'Continue',
+      },
+    },
+    groups: {
+      reading: {
+        title: 'Reading',
+      },
+      writing: {
+        title: 'Writing',
+      },
+    },
+    captureLabel: 'Change {{shortcut}}',
+    recording: 'Press shortcut',
+    captureUnavailable: 'Could not start shortcut recording.',
+    captureRestoreFailed: 'Could not restore the global activation shortcut.',
+    reset: 'Reset to default',
+    resetLabel: 'Reset {{shortcut}} to default',
   },
   settings: {
     title: 'Settings',
@@ -206,10 +241,16 @@ export const en = {
     connected: 'This space is ready for the real controls and data when the feature is connected.',
   },
   nativeHelper: {
+    warnings: {
+      hotkeyUnavailable: {
+        title: 'Global shortcut conflicts with another application',
+        description:
+          'The shortcut was saved, but Local Text Assistant cannot register it while another application is using the same key combination.',
+      },
+    },
     errors: {
       helperNotFound: 'The Windows native helper could not be found.',
       helperInitializationFailed: 'The Windows native helper could not be initialized.',
-      hotkeyUnavailable: 'The assistant activation shortcut is already in use.',
       hookInstallFailed: 'Windows input monitoring could not be started.',
       captureWorkerUnresponsive: 'The active application stopped responding to context capture.',
       helperExited: 'The Windows native helper stopped unexpectedly.',

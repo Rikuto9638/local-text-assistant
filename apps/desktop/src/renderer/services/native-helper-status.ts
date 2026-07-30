@@ -16,6 +16,13 @@ function handleState(state: NativeHelperState): void {
   }
 
   previousFailure = state.errorCode
+  if (state.errorCode === 'hotkeyUnavailable') {
+    toast.warning(i18n.t('nativeHelper.warnings.hotkeyUnavailable.title'), {
+      description: i18n.t('nativeHelper.warnings.hotkeyUnavailable.description'),
+    })
+    return
+  }
+
   toast.error(
     i18n.t(`nativeHelper.errors.${state.errorCode}`, {
       defaultValue: i18n.t('nativeHelper.errors.unknown'),

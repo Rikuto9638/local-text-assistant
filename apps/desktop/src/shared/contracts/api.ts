@@ -10,6 +10,7 @@ import type {
   ModelSelection,
   PersistedSettings,
   ShortcutId,
+  ShortcutSettingsPatch,
   SettingsPatch,
 } from './settings'
 import type { NativeHelperState } from './native-helper'
@@ -29,6 +30,7 @@ export interface SettingsApi {
   updateSettings: (patch: SettingsPatch) => Promise<PersistedSettings>
   getShortcut: (shortcutId: ShortcutId) => Promise<KeyboardShortcut>
   setShortcut: (shortcutId: ShortcutId, shortcut: KeyboardShortcut) => Promise<PersistedSettings>
+  setShortcuts: (shortcuts: ShortcutSettingsPatch) => Promise<PersistedSettings>
   setModelSelection: (selection: ModelSelection) => Promise<PersistedSettings>
   setVariantInferenceParameters: (
     modelId: string,
@@ -70,6 +72,9 @@ export interface RendererApi {
     setAppDataDirectory: (directory: string) => Promise<void>
   }
   settings: SettingsApi
+  assistant: {
+    setShortcutCaptureActive: (active: boolean) => Promise<void>
+  }
   models: ModelsApi
   nativeHelper: {
     getState: () => Promise<NativeHelperState>

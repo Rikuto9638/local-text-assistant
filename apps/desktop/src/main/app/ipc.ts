@@ -48,7 +48,7 @@ export function registerApplicationIpc({
   })
   registerFoundryIpc(foundry, settings, broadcastToRendererWindows)
   registerNativeHelperIpc(nativeHelper, broadcastToRendererWindows)
-  registerAssistantIpc(assistant.overlay)
+  registerAssistantIpc(assistant)
 
   registered = true
 }

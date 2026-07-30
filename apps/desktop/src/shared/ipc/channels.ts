@@ -13,10 +13,14 @@ export const ipcChannels = {
     update: 'settings:update',
     getShortcut: 'settings:get-shortcut',
     setShortcut: 'settings:set-shortcut',
+    setShortcuts: 'settings:set-shortcuts',
     setModelSelection: 'settings:set-model-selection',
     setVariantInferenceParameters: 'settings:set-variant-inference-parameters',
     setModelCacheDirectory: 'settings:set-model-cache-directory',
     changed: 'settings:changed',
+  },
+  assistant: {
+    setShortcutCaptureActive: 'assistant:set-shortcut-capture-active',
   },
   nativeHelper: {
     getState: 'native-helper:get-state',
