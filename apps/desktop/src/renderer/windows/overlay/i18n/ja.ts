@@ -15,8 +15,14 @@ export const ja = {
       browserExtensionActive: 'ブラウザー拡張機能が有効です',
     },
     loading: {
-      title: '処理中…',
-      description: 'リクエストを処理しています',
+      preparing: {
+        title: '{{action}}の準備中…',
+        description: '現在のコンテキストを読み取っています',
+      },
+      generating: {
+        title: '{{action}}を生成中…',
+        description: '応答の最初の部分を待っています',
+      },
     },
     parameters: {
       targetLanguage: {
@@ -38,9 +44,11 @@ export const ja = {
     result: {
       before: '変更前',
       after: '変更後',
+      toInsert: '挿入するテキスト',
       accept: '確定',
       reject: '破棄',
       copy: 'コピー',
+      copied: 'コピーしました',
       retry: '再生成',
       applyUnavailable: '自動書き込みを利用できません。結果をコピーしてください。',
       longTextWarning:

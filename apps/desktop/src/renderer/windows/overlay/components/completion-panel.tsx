@@ -1,4 +1,5 @@
-import { Copy, LoaderCircle, RotateCcw, X } from 'lucide-react'
+import { Check, Copy, LoaderCircle, RotateCcw, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 
 import { Button } from '@renderer/components/ui/button'
@@ -14,17 +15,30 @@ export function CompletionPanel({
   state: CompletionSurfaceViewState
 }): React.JSX.Element {
   const { t } = useTranslation()
+  const [copied, setCopied] = useState(false)
   const isProcessing = state.isApplying
-  const command = (value: 'copy' | 'retry' | 'reject'): void => {
+  useEffect(() => {
+    if (!copied) {
+      return
+    }
+    const timer = window.setTimeout(() => setCopied(false), 1500)
+    return () => window.clearTimeout(timer)
+  }, [copied])
+  const command = async (value: 'copy' | 'retry' | 'reject'): Promise<void> => {
     if (isProcessing) {
       return
     }
-    void renderer.surface
-      .handleResult({ surfaceId: state.surfaceId, command: value })
-      .catch((error: unknown) => {
-        console.error(`Could not ${value} the completion result.`, error)
-      })
+    try {
+      await renderer.surface.handleResult({ surfaceId: state.surfaceId, command: value })
+      if (value === 'copy') {
+        setCopied(true)
+      }
+    } catch (error) {
+      console.error(`Could not ${value} the completion result.`, error)
+    }
   }
+  const CopyIcon = copied ? Check : Copy
+  const showCopyFallback = !state.canApply && state.text.length > 0
 
   return (
     <SurfaceFrame surfaceId={state.surfaceId} className="result-surface completion-surface">
@@ -42,18 +56,18 @@ export function CompletionPanel({
           <Button
             variant="ghost"
             size="icon-xs"
-            aria-label={t('overlay.result.copy')}
+            aria-label={t(copied ? 'overlay.result.copied' : 'overlay.result.copy')}
             disabled={isProcessing}
-            onClick={() => command('copy')}
+            onClick={() => void command('copy')}
           >
-            <Copy />
+            <CopyIcon />
           </Button>
           <Button
             variant="ghost"
             size="icon-xs"
             aria-label={t('overlay.result.retry')}
             disabled={isProcessing}
-            onClick={() => command('retry')}
+            onClick={() => void command('retry')}
           >
             <RotateCcw />
           </Button>
@@ -62,7 +76,7 @@ export function CompletionPanel({
             size="icon-xs"
             aria-label={t('overlay.close')}
             disabled={isProcessing}
-            onClick={() => command('reject')}
+            onClick={() => void command('reject')}
           >
             <X />
           </Button>
@@ -80,12 +94,26 @@ export function CompletionPanel({
           })}
         </p>
       ) : null}
+      {showCopyFallback ? (
+        <p className="result-notice">{t('overlay.result.applyUnavailable')}</p>
+      ) : null}
       {state.longTextWarning ? (
         <p className="result-warning">
           <Trans i18nKey="overlay.result.longTextWarning" components={{ shortcut: <kbd /> }} />
         </p>
       ) : null}
       <div className="result-footer">
+        {showCopyFallback ? (
+          <Button
+            className="result-copy-action"
+            size="sm"
+            disabled={isProcessing}
+            onClick={() => void command('copy')}
+          >
+            <CopyIcon />
+            {t(copied ? 'overlay.result.copied' : 'overlay.result.copy')}
+          </Button>
+        ) : null}
         <div className="result-shortcuts">
           {isProcessing ? (
             <LoaderCircle aria-hidden="true" className="result-operation-spinner" />

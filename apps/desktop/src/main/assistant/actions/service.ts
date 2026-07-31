@@ -78,6 +78,15 @@ type ResultSession = {
   result: string
 }
 
+type ErrorRecovery = 'nativeCapture' | 'browserCapture' | 'execute'
+
+type NativeCaptureRequest = {
+  action: AssistantAction
+  menu: MenuSurfaceViewState
+  anchor: PhysicalRect
+  inspection: ContextInspection
+}
+
 const parameterKindByAction = {
   translate: 'targetLanguage',
   ask: 'question',
@@ -99,6 +108,19 @@ function initialParameters(action: AssistantAction): AssistantActionParameters {
     return { kind: 'draft', instruction: '' }
   }
   return { kind: 'none' }
+}
+
+function parameterValue(parameters: AssistantActionParameters): string {
+  switch (parameters.kind) {
+    case 'translate':
+      return parameters.targetLanguage
+    case 'ask':
+      return parameters.question
+    case 'draft':
+      return parameters.instruction
+    case 'none':
+      return ''
+  }
 }
 
 function resultBehavior(
@@ -307,6 +329,8 @@ export class ActionService {
   private operation: ActiveOperation | null = null
   private prepared: PreparedAction | null = null
   private resultSession: ResultSession | null = null
+  private errorRecovery: ErrorRecovery | null = null
+  private nativeCaptureRequest: NativeCaptureRequest | null = null
   private readonly disposeNavigation: () => void
 
   constructor(
@@ -358,6 +382,9 @@ export class ActionService {
         kind: 'error',
         language: this.settings.getSnapshot().language,
         errorCode,
+        action: null,
+        canRetry: false,
+        canGoBack: false,
       },
       anchor,
       null,
@@ -409,6 +436,7 @@ export class ActionService {
             language: menu.language,
             action: input.action,
             parameterKind: parameterKindByAction[input.action],
+            initialValue: input.action === 'translate' ? menu.language : '',
           },
           anchor,
           null,
@@ -425,90 +453,14 @@ export class ActionService {
     }
     const inspection = interaction.context.inspection
     const anchor = current.anchor
+    const request = { action: input.action, menu, anchor, inspection }
+    this.nativeCaptureRequest = request
     await this.dismissForTransition(current)
     const loading = this.presentLoading(input.action, anchor, inspection)
     if (!loading) {
       return
     }
-    const operation = this.startOperation(
-      loading.state.kind === 'loading' ? loading.state.operationId : randomUUID(),
-    )
-
-    let capture: RichContextCapture | null = null
-    let errorCode: string | null = null
-    try {
-      const result = await this.context.captureRich(inspection.activationId)
-      if (result.ok) {
-        capture = result.capture
-      } else {
-        console.error(`[rich context capture] ${result.error.code}: ${result.error.debugMessage}`)
-        errorCode = result.error.code
-      }
-    } catch (error) {
-      console.error('Could not capture rich assistant context.', error)
-      errorCode = 'automationFailed'
-    }
-
-    if (!this.isCurrent(operation, loading)) {
-      this.releaseCapture(capture)
-      return
-    }
-    if (
-      !capture ||
-      !isSameContextTarget(inspection, capture.target) ||
-      !hasRequiredActionContent(input.action, inspection, capture)
-    ) {
-      this.releaseCapture(capture)
-      await this.finishWithError(loading, errorCode ?? 'contextChanged')
-      return
-    }
-
-    this.operation = null
-    const behavior = resultBehavior(input.action, capture)
-    const truncated =
-      behavior === 'replaceSelection' ? capture.selection.truncated : capture.input.truncated
-    const hasSingleWritableSelection =
-      behavior !== 'replaceSelection' || capture.selection.ranges.length === 1
-    const supportsSafeTextEdit =
-      behavior === 'preview' || capture.safeTextEditOperations.includes(behavior)
-    this.prepared = {
-      kind: 'native-application',
-      action: input.action,
-      capture,
-      anchor,
-      workArea: inspection.display.workArea,
-      inspection,
-      menu,
-      parameters: initialParameters(input.action),
-      original: originalText(capture),
-      behavior,
-      canApply:
-        behavior !== 'preview' &&
-        Boolean(capture.contextToken) &&
-        !truncated &&
-        hasSingleWritableSelection &&
-        supportsSafeTextEdit,
-      modelContext: projectNativeContext(capture),
-      applyErrorCode: behavior !== 'preview' && !supportsSafeTextEdit ? 'editUnsupported' : null,
-    }
-
-    if (needsParameters(input.action)) {
-      await this.dismissForTransition(loading)
-      this.present(
-        {
-          surfaceId: randomUUID(),
-          kind: 'parameters',
-          language: loading.state.language,
-          action: input.action,
-          parameterKind: parameterKindByAction[input.action],
-        },
-        anchor,
-        inspection,
-      )
-      return
-    }
-
-    await this.executePrepared(loading)
+    await this.captureNativeAction(loading, request)
   }
 
   async submitParameters(input: SurfaceParametersInput): Promise<void> {
@@ -558,6 +510,15 @@ export class ActionService {
     const current = this.active
     const prepared = this.prepared
     if (
+      current?.state.kind === 'error' &&
+      current.state.surfaceId === input.surfaceId &&
+      current.state.canGoBack &&
+      prepared
+    ) {
+      await this.backFromError(current, prepared)
+      return
+    }
+    if (
       !current ||
       current.state.kind !== 'parameters' ||
       current.state.surfaceId !== input.surfaceId ||
@@ -602,6 +563,8 @@ export class ActionService {
     }
     this.prepared = null
     this.resultSession = null
+    this.errorRecovery = null
+    this.nativeCaptureRequest = null
     this.present(
       { ...prepared.menu, surfaceId: randomUUID() },
       prepared.anchor,
@@ -611,6 +574,14 @@ export class ActionService {
 
   async handleResult(input: SurfaceResultCommandInput): Promise<void> {
     const current = this.active
+    if (
+      current?.state.kind === 'error' &&
+      current.state.surfaceId === input.surfaceId &&
+      input.command === 'retry'
+    ) {
+      await this.retryError(current)
+      return
+    }
     const session = this.resultSession
     if (
       !current ||
@@ -684,6 +655,102 @@ export class ActionService {
     this.active = null
   }
 
+  private async retryError(current: ActiveActionSurface): Promise<void> {
+    const prepared = this.prepared
+    const recovery = this.errorRecovery
+    if (current.state.kind !== 'error' || !current.state.canRetry || !recovery) {
+      return
+    }
+
+    if (recovery === 'nativeCapture') {
+      const request = this.nativeCaptureRequest
+      if (!request) {
+        return
+      }
+      await this.dismissForTransition(current)
+      this.errorRecovery = null
+      const loading = this.presentLoading(
+        request.action,
+        request.anchor,
+        request.inspection,
+        null,
+        request.inspection.display.workArea,
+      )
+      if (loading) {
+        await this.captureNativeAction(loading, request)
+      }
+      return
+    }
+    if (!prepared) {
+      return
+    }
+
+    const interaction = prepared.kind === 'browser-page' ? prepared.interaction : null
+    if (prepared.kind === 'browser-page' && !interaction) {
+      return
+    }
+    await this.dismissForTransition(current, interaction !== null)
+    this.errorRecovery = null
+    const loading = this.presentLoading(
+      prepared.action,
+      prepared.anchor,
+      prepared.kind === 'native-application' ? prepared.inspection : null,
+      interaction,
+      prepared.workArea,
+    )
+    if (!loading) {
+      return
+    }
+    if (recovery === 'browserCapture') {
+      await this.captureBrowserContext(loading, interaction!)
+      return
+    }
+    await this.executePrepared(loading)
+  }
+
+  private async backFromError(
+    current: ActiveActionSurface,
+    prepared: PreparedAction,
+  ): Promise<void> {
+    const interaction = prepared.kind === 'browser-page' ? prepared.interaction : null
+    if (prepared.kind === 'browser-page' && !interaction) {
+      return
+    }
+    await this.dismissForTransition(current, interaction !== null)
+    this.errorRecovery = null
+    this.resultSession = null
+
+    if (needsParameters(prepared.action)) {
+      this.present(
+        {
+          surfaceId: randomUUID(),
+          kind: 'parameters',
+          language: this.settings.getSnapshot().language,
+          action: prepared.action,
+          parameterKind: parameterKindByAction[prepared.action],
+          initialValue: parameterValue(prepared.parameters),
+        },
+        prepared.anchor,
+        prepared.kind === 'native-application' ? prepared.inspection : null,
+        interaction,
+        prepared.workArea,
+      )
+      return
+    }
+
+    if (!interaction) {
+      return
+    }
+    this.prepared = null
+    this.present(
+      { ...prepared.menu, surfaceId: randomUUID() },
+      prepared.anchor,
+      null,
+      interaction,
+      prepared.workArea,
+    )
+  }
+
   private parametersMatch(action: AssistantAction, parameters: AssistantActionParameters): boolean {
     if (action === 'translate') {
       return parameters.kind === 'translate' && parameters.targetLanguage.trim().length > 0
@@ -695,6 +762,92 @@ export class ActionService {
       return parameters.kind === 'draft' && parameters.instruction.trim().length > 0
     }
     return parameters.kind === 'none'
+  }
+
+  private async captureNativeAction(
+    loading: ActiveActionSurface,
+    request: NativeCaptureRequest,
+  ): Promise<void> {
+    const operation = this.startOperation(
+      loading.state.kind === 'loading' ? loading.state.operationId : randomUUID(),
+    )
+    let capture: RichContextCapture | null = null
+    let errorCode: string | null = null
+    try {
+      const result = await this.context.captureRich(request.inspection.activationId)
+      if (result.ok) {
+        capture = result.capture
+      } else {
+        console.error(`[rich context capture] ${result.error.code}: ${result.error.debugMessage}`)
+        errorCode = result.error.code
+      }
+    } catch (error) {
+      console.error('Could not capture rich assistant context.', error)
+      errorCode = 'automationFailed'
+    }
+
+    if (!this.isCurrent(operation, loading)) {
+      this.releaseCapture(capture)
+      return
+    }
+    if (
+      !capture ||
+      !isSameContextTarget(request.inspection, capture.target) ||
+      !hasRequiredActionContent(request.action, request.inspection, capture)
+    ) {
+      this.releaseCapture(capture)
+      await this.finishWithError(loading, errorCode ?? 'contextChanged', 'nativeCapture')
+      return
+    }
+
+    this.operation = null
+    this.nativeCaptureRequest = null
+    const behavior = resultBehavior(request.action, capture)
+    const truncated =
+      behavior === 'replaceSelection' ? capture.selection.truncated : capture.input.truncated
+    const hasSingleWritableSelection =
+      behavior !== 'replaceSelection' || capture.selection.ranges.length === 1
+    const supportsSafeTextEdit =
+      behavior === 'preview' || capture.safeTextEditOperations.includes(behavior)
+    this.prepared = {
+      kind: 'native-application',
+      action: request.action,
+      capture,
+      anchor: request.anchor,
+      workArea: request.inspection.display.workArea,
+      inspection: request.inspection,
+      menu: request.menu,
+      parameters: initialParameters(request.action),
+      original: originalText(capture),
+      behavior,
+      canApply:
+        behavior !== 'preview' &&
+        Boolean(capture.contextToken) &&
+        !truncated &&
+        hasSingleWritableSelection &&
+        supportsSafeTextEdit,
+      modelContext: projectNativeContext(capture),
+      applyErrorCode: behavior !== 'preview' && !supportsSafeTextEdit ? 'editUnsupported' : null,
+    }
+
+    if (needsParameters(request.action)) {
+      await this.dismissForTransition(loading)
+      this.present(
+        {
+          surfaceId: randomUUID(),
+          kind: 'parameters',
+          language: loading.state.language,
+          action: request.action,
+          parameterKind: parameterKindByAction[request.action],
+          initialValue: request.action === 'translate' ? loading.state.language : '',
+        },
+        request.anchor,
+        request.inspection,
+      )
+      return
+    }
+
+    await this.executePrepared(loading)
   }
 
   private async captureBrowserContext(
@@ -739,7 +892,7 @@ export class ActionService {
         return
       }
       console.error('Could not capture browser page context.', error)
-      await this.finishWithError(loading, 'browserExtensionCaptureFailed')
+      await this.finishWithError(loading, 'browserExtensionCaptureFailed', 'browserCapture')
     }
   }
 
@@ -774,6 +927,7 @@ export class ActionService {
       await this.finishWithError(
         loading,
         error instanceof AssistantExecutionError ? error.code : 'actionFailed',
+        'execute',
       )
       return
     }
@@ -781,21 +935,17 @@ export class ActionService {
     if (!this.isCurrent(operation, loading)) {
       return
     }
+    const generatingState = { ...loading.state, phase: 'generating' as const }
+    loading.state = generatingState
+    loading.lease.update(generatingState)
     const preserveInteraction = prepared.kind === 'browser-page' && prepared.interaction !== null
-    await this.dismissForTransition(loading, preserveInteraction)
-    if (operation.abortController.signal.aborted) {
-      return
-    }
     this.resultSession = { prepared, result: '' }
-    const resultSurface = this.presentResult(prepared, '', null, undefined, true, prepared.canApply)
-    if (!resultSurface) {
-      return
-    }
+    let resultSurface: ActiveActionSurface | null = null
 
     let finishReason: GenerationFinishReason | undefined
     try {
       for await (const event of events) {
-        if (!this.isCurrentGeneration(operation, resultSurface)) {
+        if (!this.isCurrentStream(operation, loading, resultSurface)) {
           return
         }
         if (event.type === 'finish') {
@@ -807,16 +957,41 @@ export class ActionService {
           return
         }
         session.result += event.text
+        if (!resultSurface) {
+          if (session.result.trim().length === 0) {
+            continue
+          }
+          await this.dismissForTransition(loading, preserveInteraction)
+          if (operation.abortController.signal.aborted || this.operation !== operation) {
+            return
+          }
+          resultSurface = this.presentResult(
+            prepared,
+            session.result,
+            null,
+            undefined,
+            true,
+            prepared.canApply,
+          )
+          if (!resultSurface) {
+            return
+          }
+          continue
+        }
         this.presentResult(prepared, session.result, null, resultSurface, true, prepared.canApply)
       }
     } catch (error) {
       if (
         operation.abortController.signal.aborted ||
-        !this.isCurrentGeneration(operation, resultSurface)
+        !this.isCurrentStream(operation, loading, resultSurface)
       ) {
         return
       }
       console.error('Could not stream the assistant action.', error)
+      if (!resultSurface) {
+        await this.finishWithError(loading, 'actionFailed', 'execute')
+        return
+      }
       this.operation = null
       this.presentResult(
         prepared,
@@ -829,12 +1004,12 @@ export class ActionService {
       return
     }
 
-    if (!this.isCurrentGeneration(operation, resultSurface)) {
+    if (!this.isCurrentStream(operation, loading, resultSurface)) {
       return
     }
     this.operation = null
     if (finishReason === 'cancelled') {
-      await this.dismissFinal(resultSurface)
+      await this.dismissFinal(resultSurface ?? loading)
       return
     }
     const result = this.resultSession?.result ?? ''
@@ -843,9 +1018,13 @@ export class ActionService {
         ? 'outputLimitReached'
         : finishReason === undefined
           ? 'generationFailed'
-          : result.length === 0
+          : result.trim().length === 0
             ? 'emptyResponse'
             : null
+    if (!resultSurface) {
+      await this.finishWithError(loading, generationError ?? 'emptyResponse', 'execute')
+      return
+    }
     this.presentResult(
       prepared,
       result,
@@ -963,6 +1142,7 @@ export class ActionService {
       kind: 'result',
       language: settings.language,
       action: prepared.action,
+      parameters: prepared.parameters,
       result,
       original: prepared.original,
       behavior: prepared.behavior,
@@ -1004,6 +1184,7 @@ export class ActionService {
         language: this.settings.getSnapshot().language,
         operationId,
         action,
+        phase: 'preparing',
       },
       anchor,
       inspection,
@@ -1119,29 +1300,60 @@ export class ActionService {
     )
   }
 
-  private isCurrentGeneration(operation: ActiveOperation, surface: ActiveActionSurface): boolean {
+  private isCurrentStream(
+    operation: ActiveOperation,
+    loading: ActiveActionSurface,
+    result: ActiveActionSurface | null,
+  ): boolean {
+    const surface = result ?? loading
     return (
       this.operation === operation &&
       this.active === surface &&
-      surface.state.kind === 'result' &&
-      surface.state.isGenerating
+      (result
+        ? surface.state.kind === 'result' && surface.state.isGenerating
+        : surface.state.kind === 'loading')
     )
   }
 
-  private async finishWithError(loading: ActiveActionSurface, errorCode: string): Promise<void> {
+  private async finishWithError(
+    loading: ActiveActionSurface,
+    errorCode: string,
+    recovery: ErrorRecovery | null = null,
+  ): Promise<void> {
     this.operation = null
-    await this.dismissForTransition(loading)
-    this.clearSession()
+    const prepared = recovery ? this.prepared : null
+    const nativeRequest = recovery === 'nativeCapture' ? this.nativeCaptureRequest : null
+    const interaction = prepared?.kind === 'browser-page' ? prepared.interaction : null
+    const recoverable = Boolean(
+      nativeRequest ||
+      (recovery && prepared && (prepared.kind === 'native-application' || interaction !== null)),
+    )
+    await this.dismissForTransition(loading, recoverable && interaction !== null)
+    if (!recoverable) {
+      this.clearSession()
+    } else {
+      this.resultSession = null
+      this.errorRecovery = recovery
+    }
     this.present(
       {
         surfaceId: randomUUID(),
         kind: 'error',
         language: this.settings.getSnapshot().language,
         errorCode,
+        action: prepared?.action ?? nativeRequest?.action ?? null,
+        canRetry: recoverable,
+        canGoBack:
+          recoverable &&
+          Boolean(
+            prepared && (needsParameters(prepared.action) || prepared.kind === 'browser-page'),
+          ),
       },
       loading.anchor,
-      null,
-      null,
+      prepared?.kind === 'native-application'
+        ? prepared.inspection
+        : (nativeRequest?.inspection ?? null),
+      recoverable ? interaction : null,
       loading.workArea,
     )
   }
@@ -1233,6 +1445,8 @@ export class ActionService {
       this.prepared?.kind === 'browser-page' ? this.prepared.interaction : null
     this.prepared = null
     this.resultSession = null
+    this.errorRecovery = null
+    this.nativeCaptureRequest = null
     browserInteraction?.release()
     if (token) {
       void this.context.releaseContext(token).catch((error) => {

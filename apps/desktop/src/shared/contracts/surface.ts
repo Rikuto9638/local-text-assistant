@@ -43,17 +43,20 @@ export type LoadingSurfaceViewState = SurfaceViewStateBase & {
   kind: 'loading'
   operationId: string
   action: AssistantAction
+  phase: 'preparing' | 'generating'
 }
 
 export type ParametersSurfaceViewState = SurfaceViewStateBase & {
   kind: 'parameters'
   action: 'translate' | 'ask' | 'draft'
   parameterKind: 'targetLanguage' | 'question' | 'instruction'
+  initialValue: string
 }
 
 export type ResultSurfaceViewState = SurfaceViewStateBase & {
   kind: 'result'
   action: AssistantAction
+  parameters: AssistantActionParameters
   result: string
   original: string
   behavior: 'replaceSelection' | 'replaceInput' | 'insertAtCaret' | 'preview'
@@ -67,6 +70,9 @@ export type ResultSurfaceViewState = SurfaceViewStateBase & {
 export type ErrorSurfaceViewState = SurfaceViewStateBase & {
   kind: 'error'
   errorCode: string
+  action: AssistantAction | null
+  canRetry: boolean
+  canGoBack: boolean
 }
 
 export type CompletionSurfaceViewState = SurfaceViewStateBase & {

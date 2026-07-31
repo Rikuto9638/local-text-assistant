@@ -8,6 +8,7 @@ import { SurfaceFrame } from './surface-frame'
 
 export function LoadingPanel({ state }: { state: LoadingSurfaceViewState }): React.JSX.Element {
   const { t } = useTranslation()
+  const action = t(`overlay.actions.${state.action}`)
   const dismiss = (): void => {
     void renderer.surface.dismiss({ surfaceId: state.surfaceId }).catch((error: unknown) => {
       console.error(`Could not dismiss surface ${state.surfaceId}.`, error)
@@ -19,13 +20,13 @@ export function LoadingPanel({ state }: { state: LoadingSurfaceViewState }): Rea
       <div className="surface-header">
         <div className="surface-title surface-title-loading">
           <LoaderCircle aria-hidden="true" />
-          <strong>{t('overlay.loading.title')}</strong>
+          <strong>{t(`overlay.loading.${state.phase}.title`, { action })}</strong>
         </div>
         <Button variant="ghost" size="icon-xs" aria-label={t('overlay.close')} onClick={dismiss}>
           <X />
         </Button>
       </div>
-      <p className="surface-loading">{t('overlay.loading.description')}</p>
+      <p className="surface-loading">{t(`overlay.loading.${state.phase}.description`)}</p>
     </SurfaceFrame>
   )
 }

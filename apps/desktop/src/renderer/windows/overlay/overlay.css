@@ -223,8 +223,26 @@ body {
 
 .surface-title {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 7px;
+}
+
+.result-title-content {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.result-parameter-summary,
+.result-title-content > span {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .surface-title-error {
@@ -309,6 +327,7 @@ body {
 }
 
 .result-shortcuts {
+  margin-left: auto;
   color: var(--muted-foreground);
   font-size: 11px;
 }
@@ -342,6 +361,7 @@ body {
 }
 
 .result-warning,
+.result-notice,
 .result-error {
   margin: 8px 4px 0;
   font-size: 11px;
@@ -349,6 +369,10 @@ body {
 }
 
 .result-warning {
+  color: var(--muted-foreground);
+}
+
+.result-notice {
   color: var(--muted-foreground);
 }
 
@@ -361,6 +385,17 @@ body {
   color: var(--muted-foreground);
 }
 
+.message-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.parameter-submit-spinner {
+  animation: surface-spin 800ms linear infinite;
+}
+
 @keyframes surface-spin {
   to {
     transform: rotate(360deg);
@@ -369,7 +404,8 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .surface-title-loading svg,
-  .result-operation-spinner {
+  .result-operation-spinner,
+  .parameter-submit-spinner {
     animation: none;
   }
 }

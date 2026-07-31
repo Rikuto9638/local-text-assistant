@@ -15,8 +15,14 @@ export const en = {
       browserExtensionActive: 'Browser extension active',
     },
     loading: {
-      title: 'Processing…',
-      description: 'Working on your request',
+      preparing: {
+        title: 'Preparing {{action}}…',
+        description: 'Reading the current context',
+      },
+      generating: {
+        title: 'Generating {{action}}…',
+        description: 'Waiting for the first part of the response',
+      },
     },
     parameters: {
       targetLanguage: {
@@ -38,9 +44,11 @@ export const en = {
     result: {
       before: 'Before',
       after: 'After',
+      toInsert: 'Text to insert',
       accept: 'Accept',
       reject: 'Reject',
       copy: 'Copy',
+      copied: 'Copied',
       retry: 'Retry',
       applyUnavailable: 'Automatic writing is unavailable. Copy the result instead.',
       longTextWarning:

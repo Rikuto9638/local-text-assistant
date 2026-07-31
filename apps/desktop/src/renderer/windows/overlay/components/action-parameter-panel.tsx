@@ -1,4 +1,4 @@
-import { ArrowLeft, Send } from 'lucide-react'
+import { ArrowLeft, LoaderCircle, Send } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -33,7 +33,8 @@ export function ActionParameterPanel({
   state: ParametersSurfaceViewState
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const [value, setValue] = useState(state.action === 'translate' ? state.language : '')
+  const [value, setValue] = useState(state.initialValue)
+  const [pending, setPending] = useState(false)
   const languageRef = useRef<HTMLSelectElement>(null)
   const textRef = useRef<HTMLTextAreaElement>(null)
   const focusInput = useCallback(() => {
@@ -45,6 +46,9 @@ export function ActionParameterPanel({
   }, [state.action])
   const languageNames = new Intl.DisplayNames([state.language], { type: 'language' })
   const submit = (): void => {
+    if (pending) {
+      return
+    }
     const trimmed = value.trim()
     if (!trimmed) {
       return
@@ -55,13 +59,18 @@ export function ActionParameterPanel({
         : state.action === 'ask'
           ? ({ kind: 'ask', question: trimmed } as const)
           : ({ kind: 'draft', instruction: trimmed } as const)
+    setPending(true)
     void renderer.surface
       .submitActionParameters({ surfaceId: state.surfaceId, parameters })
       .catch((error: unknown) => {
         console.error('Could not submit assistant action parameters.', error)
+        setPending(false)
       })
   }
   const back = (): void => {
+    if (pending) {
+      return
+    }
     void renderer.surface.back({ surfaceId: state.surfaceId }).catch((error: unknown) => {
       console.error('Could not return to the assistant action menu.', error)
     })
@@ -87,17 +96,24 @@ export function ActionParameterPanel({
     <SurfaceFrame surfaceId={state.surfaceId} className="parameter-surface" onRendered={focusInput}>
       <div className="surface-header">
         <div className="surface-title">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t('overlay.back')}
+            disabled={pending}
+            onClick={back}
+          >
+            <ArrowLeft />
+          </Button>
           <strong>{t(`overlay.parameters.${state.parameterKind}.title`)}</strong>
         </div>
-        <Button variant="ghost" size="icon-xs" aria-label={t('overlay.back')} onClick={back}>
-          <ArrowLeft />
-        </Button>
       </div>
       {state.action === 'translate' ? (
         <select
           ref={languageRef}
           className="translate-language-select"
           value={value}
+          disabled={pending}
           aria-label={t('overlay.parameters.targetLanguage.title')}
           onChange={(event) => setValue(event.currentTarget.value)}
           onKeyDown={handleKeyDown}
@@ -115,6 +131,7 @@ export function ActionParameterPanel({
         <Textarea
           ref={textRef}
           value={value}
+          disabled={pending}
           placeholder={t(`overlay.parameters.${state.parameterKind}.placeholder`)}
           onChange={(event) => setValue(event.currentTarget.value)}
           onKeyDown={handleKeyDown}
@@ -128,8 +145,8 @@ export function ActionParameterPanel({
               : 'overlay.parameters.submitHint',
           )}
         </span>
-        <Button size="sm" disabled={!value.trim()} onClick={submit}>
-          <Send />
+        <Button size="sm" disabled={pending || !value.trim()} onClick={submit}>
+          {pending ? <LoaderCircle className="parameter-submit-spinner" /> : <Send />}
           {t('overlay.parameters.submit')}
         </Button>
       </div>
