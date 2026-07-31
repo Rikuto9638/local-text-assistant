@@ -33,7 +33,7 @@ export function ActionParameterPanel({
   state: ParametersSurfaceViewState
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const [value, setValue] = useState('')
+  const [value, setValue] = useState(state.action === 'translate' ? state.language : '')
   const languageRef = useRef<HTMLSelectElement>(null)
   const textRef = useRef<HTMLTextAreaElement>(null)
   const focusInput = useCallback(() => {
