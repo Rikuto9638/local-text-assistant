@@ -34,6 +34,7 @@ export const en = {
       inputUnavailable: 'Windows could not read the current editable text.',
       captureCancelled: 'The context capture was cancelled.',
       automationFailed: 'Windows could not read the current application context.',
+      modelNotLoaded: 'No model is loaded. Apply a model on the home screen first.',
       actionFailed: 'The assistant could not complete this action.',
       unknown: 'The current application context could not be captured.',
     },

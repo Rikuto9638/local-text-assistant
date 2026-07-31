@@ -27,7 +27,12 @@ export async function createApplication(runtimePaths: RuntimePaths): Promise<App
   const nativeHelper = new NativeHelperClient()
   const assistantNativeIntegration = new NativeHelperAssistantAdapter(nativeHelper)
   const overlayWindow = createOverlayWindow()
-  const assistant = createAssistant(settings, assistantNativeIntegration, overlayWindow.window)
+  const assistant = createAssistant(
+    settings,
+    assistantNativeIntegration,
+    foundry,
+    overlayWindow.window,
+  )
   const disposeSettingsSubscription = settings.onCommitted(assistant.applySettings)
   const lifecycle = createAppLifecycle(assistant, nativeHelper, disposeSettingsSubscription)
 

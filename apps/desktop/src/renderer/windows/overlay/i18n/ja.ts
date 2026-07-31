@@ -34,6 +34,7 @@ export const ja = {
       inputUnavailable: '現在の編集テキストを Windows から取得できませんでした。',
       captureCancelled: 'コンテキストの取得がキャンセルされました。',
       automationFailed: 'Windows から現在のアプリケーションコンテキストを取得できませんでした。',
+      modelNotLoaded: 'モデルがロードされていません。ホーム画面でモデルを適用してください。',
       actionFailed: 'アシスタントはこの操作を完了できませんでした。',
       unknown: '現在のアプリケーションコンテキストを取得できませんでした。',
     },

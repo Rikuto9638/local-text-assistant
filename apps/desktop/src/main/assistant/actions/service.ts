@@ -5,7 +5,7 @@ import type {
   ContextInspection,
   PhysicalRect,
 } from '@shared/contracts/context'
-import { actionShortcutIdByAction } from '@shared/contracts/settings'
+import { actionShortcutIdByAction, type AppLanguage } from '@shared/contracts/settings'
 import type {
   ActionGroup,
   AssistantAction,
@@ -13,6 +13,7 @@ import type {
   SurfaceViewState,
 } from '@shared/contracts/surface'
 import type { AssistantSettings, SurfaceNavigationRequested } from '../dependencies'
+import { ModelNotLoadedError } from '../inference/ports'
 import { chooseContextAnchor } from '../overlay/positioning'
 import type { SurfaceLease } from '../overlay/ports'
 import {
@@ -265,45 +266,65 @@ export class AssistantActionService {
       return
     }
 
-    let result: string
+    const language = loading.state.language
+    let result = ''
     try {
-      result = await this.executor.execute(
+      for await (const delta of this.executor.execute(
         {
           action,
           content: actionContent,
-          language: loading.state.language,
+          appContext: {
+            appName: inspection.window.appName || inspection.window.title,
+            fieldName: inspection.focusedControl.name,
+          },
+          language,
         },
         operation.abortController.signal,
-      )
+      )) {
+        if (!this.isCurrent(operation, loading)) {
+          return
+        }
+        result += delta
+        this.showResult(loading, action, language, result.trimStart())
+      }
     } catch (error) {
       if (operation.abortController.signal.aborted) {
         return
       }
       console.error('Could not execute the assistant action.', error)
-      await this.finishWithError(loading, 'actionFailed')
+      await this.finishWithError(
+        loading,
+        error instanceof ModelNotLoadedError ? 'modelNotLoaded' : 'actionFailed',
+      )
       return
     }
 
     if (!this.isCurrent(operation, loading)) {
       return
     }
-    this.operation = null
-    this.active = null
-    await loading.lease.dismiss()
-    if (this.active) {
+    if (!result.trim()) {
+      await this.finishWithError(loading, 'actionFailed')
       return
     }
-    this.present(
-      {
-        surfaceId: randomUUID(),
-        kind: 'result',
-        language: loading.state.language,
-        action,
-        result,
-      },
-      loading.anchor,
-      inspection,
-    )
+    this.operation = null
+    this.showResult(loading, action, language, result.trim())
+  }
+
+  /** Turns the loading surface into a result surface, keeping the same overlay window open. */
+  private showResult(
+    surface: ActiveActionSurface,
+    action: AssistantAction,
+    language: AppLanguage,
+    result: string,
+  ): void {
+    surface.state = {
+      surfaceId: surface.state.surfaceId,
+      kind: 'result',
+      language,
+      action,
+      result,
+    }
+    surface.lease.update(surface.state)
   }
 
   private async finishWithError(loading: ActiveActionSurface, errorCode: string): Promise<void> {
@@ -317,13 +338,8 @@ export class AssistantActionService {
     }
   }
 
-  private isCurrent(operation: ActiveOperation, loading: ActiveActionSurface): boolean {
-    return (
-      this.operation === operation &&
-      this.active === loading &&
-      loading.state.kind === 'loading' &&
-      loading.state.operationId === operation.operationId
-    )
+  private isCurrent(operation: ActiveOperation, surface: ActiveActionSurface): boolean {
+    return this.operation === operation && this.active === surface
   }
 
   private cancelOperation(): void {
