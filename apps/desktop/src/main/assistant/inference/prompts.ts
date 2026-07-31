@@ -83,8 +83,9 @@ const promptText: Record<AppLanguage, PromptText> = {
   },
 }
 
-const japaneseCharacters = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/gu
-const latinWords = /\p{Script=Latin}+/gu
+const hiraganaCharacter = /\p{Script=Hiragana}/u
+const japaneseCharacter = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u
+const latinWord = /\p{Script=Latin}+/u
 
 /**
  * Picks the language to write the prompt in, which also names the language each instruction asks
@@ -93,17 +94,22 @@ const latinWords = /\p{Script=Latin}+/gu
  * language: a Japanese form must not be answered in English just because the UI is English. The
  * application language only decides it when there is no text to go by.
  *
- * Japanese characters are counted against Latin *words*, not letters, because each carries about
- * one unit of meaning. Counting letters let a couple of identifiers outvote a Japanese sentence,
- * turning "TypeScript で readonly を定義する" into English.
+ * Hiragana settles it on its own, because Japanese prose cannot be written without the particles
+ * and inflections carried by it, while English quoting Japanese quotes nouns, which are kanji or
+ * katakana. Counting characters instead got this wrong in both directions: identifiers and URLs
+ * outvoted a Japanese sentence, and a Japanese name outvoted the English one around it. Without
+ * hiragana the text is Japanese only when nothing Latin competes with it, so a label like 氏名
+ * stays Japanese while "I visited 東京大学 yesterday" does not; a heading such as "AWS S3 構成"
+ * has no grammar to go by either way and is read as English.
  */
 function promptLanguage(content: string, appLanguage: AppLanguage): AppLanguage {
-  const japanese = content.match(japaneseCharacters)?.length ?? 0
-  const latin = content.match(latinWords)?.length ?? 0
-  if (japanese === 0 && latin === 0) {
-    return appLanguage
+  if (hiraganaCharacter.test(content)) {
+    return 'ja'
   }
-  return japanese > latin ? 'ja' : 'en'
+  if (latinWord.test(content)) {
+    return 'en'
+  }
+  return japaneseCharacter.test(content) ? 'ja' : appLanguage
 }
 
 /**
