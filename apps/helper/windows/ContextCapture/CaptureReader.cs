@@ -241,6 +241,13 @@ internal sealed class CaptureReader
       caretPosition = valueContext.CaretPosition;
       selectionStatus = valueContext.SelectionStatus;
     }
+    if (selectionStatus == "empty" &&
+        before.Length > 0 &&
+        after.Length == 0 &&
+        !afterTruncated)
+    {
+      caretPosition = "end";
+    }
 
     EnsureForegroundUnchanged(request);
     return new EditableContextCapture(
@@ -386,6 +393,14 @@ internal sealed class CaptureReader
           valueContext.BeforeTruncated,
           valueContext.AfterTruncated);
       caretPosition = valueContext.CaretPosition;
+    }
+    if (selection.State.Status == "empty" &&
+        surrounding.Status == "available" &&
+        surrounding.Before.Length > 0 &&
+        surrounding.After.Length == 0 &&
+        !surrounding.AfterTruncated)
+    {
+      caretPosition = "end";
     }
     var inputMode = ReadInputMode(
         session.FocusedElement,

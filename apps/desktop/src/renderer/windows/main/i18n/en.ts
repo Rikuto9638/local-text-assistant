@@ -49,11 +49,15 @@ export const en = {
     runtime: {
       title: 'Runtime Status',
       description: 'Local services and active model',
+      systemIntegration: 'System Integration',
       foundryLocal: 'Foundry Local',
       modelStatus: 'Model Status',
       currentModel: 'Current Model',
       variant: 'Variant',
       ready: 'Active',
+      initializing: 'Initializing',
+      restarting: 'Restarting',
+      unavailable: 'Unavailable',
       loaded: 'Loaded',
       refreshing: 'Refreshing catalog',
       error: 'Error',
@@ -305,6 +309,8 @@ export const en = {
     connected: 'This space is ready for the real controls and data when the feature is connected.',
   },
   nativeHelper: {
+    restarting: 'Restarting Windows integration…',
+    restored: 'Windows integration restored.',
     warnings: {
       hotkeyUnavailable: {
         title: 'Global shortcut conflicts with another application',

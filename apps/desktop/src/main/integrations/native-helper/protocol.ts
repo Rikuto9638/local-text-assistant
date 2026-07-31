@@ -430,11 +430,6 @@ export const inputInterceptionDeactivateResultSchema = z.strictObject({
   deactivated: z.boolean(),
 })
 
-export const textInsertionResultSchema = z.strictObject({
-  inserted: z.boolean(),
-  error: nativeErrorSchema.nullable(),
-})
-
 export const contextRestoreResultSchema = z.strictObject({
   restored: z.boolean(),
   error: nativeErrorSchema.nullable(),
@@ -456,6 +451,5 @@ export type InputCommandRequested = z.infer<typeof inputCommandRequestedSchema>
 export type InputInterceptionDismissed = z.infer<typeof inputInterceptionDismissedSchema>
 export type InputInterceptionActivateResult = z.infer<typeof inputInterceptionActivateResultSchema>
 export type SurfaceShowResult = z.infer<typeof surfaceShowResultSchema>
-export type TextInsertionResult = z.infer<typeof textInsertionResultSchema>
 export type ContextRestoreResult = z.infer<typeof contextRestoreResultSchema>
 export type TextEditResult = z.infer<typeof textEditResultSchema>

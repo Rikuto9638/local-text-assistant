@@ -5,6 +5,8 @@ import {
   browserEditApplyContentRequestSchema,
   browserEditPrepareContentRequestSchema,
   browserEditReleaseContentRequestSchema,
+  browserInputInterceptActivateContentRequestSchema,
+  browserInputInterceptDeactivateContentRequestSchema,
   browserPageProbeContentRequestSchema,
   type BrowserContextInspectContentResult,
   type BrowserPageProbeContentResult,
@@ -13,6 +15,7 @@ import { inspectInteraction } from '@/content/interaction'
 import { captureDocument, createDocumentTransfer, readDocumentChunk } from '@/content/capture'
 import { documentRevision } from '@/content/revision'
 import { applyEdit, prepareEdit, releaseEdit } from '@/content/edit'
+import { activateInputInterception, deactivateInputInterception } from '@/content/input'
 
 export default defineContentScript({
   matches: ['<all_urls>'],
@@ -20,6 +23,23 @@ export default defineContentScript({
   matchAboutBlank: true,
   main: () => {
     browser.runtime.onMessage.addListener((input: unknown, _sender, sendResponse) => {
+      const activateInput = browserInputInterceptActivateContentRequestSchema.safeParse(input)
+      if (activateInput.success) {
+        sendResponse({
+          active: activateInputInterception(
+            activateInput.data.sessionId,
+            activateInput.data.targetToken,
+          ),
+        })
+        return
+      }
+      const deactivateInput = browserInputInterceptDeactivateContentRequestSchema.safeParse(input)
+      if (deactivateInput.success) {
+        sendResponse({
+          deactivated: deactivateInputInterception(deactivateInput.data.sessionId),
+        })
+        return
+      }
       const prepare = browserEditPrepareContentRequestSchema.safeParse(input)
       if (prepare.success) {
         sendResponse(prepareEdit(prepare.data))

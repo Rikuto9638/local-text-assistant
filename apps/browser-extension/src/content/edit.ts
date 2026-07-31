@@ -45,7 +45,7 @@ function failure(
   return { ok: false, error: { code, message } }
 }
 
-function textControl(element: Element | null): TextControl | null {
+export function editableTextControl(element: Element | null): TextControl | null {
   if (element?.closest(advancedEditorSelector)) {
     return null
   }
@@ -57,7 +57,7 @@ function textControl(element: Element | null): TextControl | null {
     : null
 }
 
-function contentEditable(element: Element | null): HTMLElement | null {
+export function editableContent(element: Element | null): HTMLElement | null {
   if (!(element instanceof HTMLElement)) {
     return null
   }
@@ -113,7 +113,7 @@ export function prepareEdit(request: BrowserEditPrepareContentRequest): BrowserE
     return failure('target-invalid', 'The browser edit target changed.')
   }
 
-  const control = textControl(document.activeElement)
+  const control = editableTextControl(document.activeElement)
   if (control) {
     const start = control.selectionStart
     const end = control.selectionEnd
@@ -137,7 +137,7 @@ export function prepareEdit(request: BrowserEditPrepareContentRequest): BrowserE
     return { ok: true, targetToken }
   }
 
-  const host = contentEditable(document.activeElement)
+  const host = editableContent(document.activeElement)
   if (!host) {
     return failure('unsupported', 'The focused browser editor is not supported.')
   }
@@ -179,7 +179,7 @@ function validate(target: EditTarget): BrowserEditApplyResult | null {
     }
     return null
   }
-  if (contentEditable(document.activeElement) !== target.element) {
+  if (editableContent(document.activeElement) !== target.element) {
     return failure('target-invalid', 'The contenteditable focus changed.')
   }
   const range = currentRange(target.element)
@@ -279,6 +279,11 @@ export function applyEdit(targetToken: string, text: string): BrowserEditApplyRe
 
 export function releaseEdit(targetToken: string): boolean {
   return targets.delete(targetToken)
+}
+
+export function isEditTargetCurrent(targetToken: string): boolean {
+  const target = targets.get(targetToken)
+  return Boolean(target && validate(target) === null)
 }
 
 addEventListener('pagehide', () => targets.clear())

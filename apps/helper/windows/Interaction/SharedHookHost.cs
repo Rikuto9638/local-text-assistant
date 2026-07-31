@@ -133,7 +133,7 @@ internal sealed class SharedHookHost : IDisposable
   {
     return _dispatcher.InvokeAsync(() =>
     {
-      if (_inputInterception is not null)
+      if (_inputInterception is not null && !request.AllowInputInterception)
       {
         return new SurfaceShowResult(
             false,
@@ -181,6 +181,7 @@ internal sealed class SharedHookHost : IDisposable
             request.SurfaceId,
             request.Bounds,
             request.KeyboardNavigation,
+            request.PassThroughEnter,
             request.ActionShortcuts);
         return new SurfaceShowResult(true, null);
       }
@@ -231,12 +232,15 @@ internal sealed class SharedHookHost : IDisposable
     if (code >= 0 && IsPointerButtonDown((uint)wParam))
     {
       var data = Marshal.PtrToStructure<NativeMethods.MouseHookData>(lParam);
+      var outsideSurface = _surface is null ||
+          !Contains(_surface.Bounds, data.Pt.X, data.Pt.Y);
       if (_surface is not null &&
-          !Contains(_surface.Bounds, data.Pt.X, data.Pt.Y))
+          outsideSurface)
       {
         QueueDismissal(_surface.Id, "outsidePointerDown");
       }
-      if (_inputInterception?.DismissOnPointerInput == true)
+      if (_inputInterception?.DismissOnPointerInput == true &&
+          outsideSurface)
       {
         QueueInputInterceptionDismissal(_inputInterception.Id, "pointerInput");
       }
@@ -314,6 +318,13 @@ internal sealed class SharedHookHost : IDisposable
               !SurfaceKeyboardPolicy.IsModifierKey(data.VirtualKey))
           {
             QueueInputInterceptionDismissal(_inputInterception.Id, "otherKeyboardInput");
+            var reverseTab =
+                data.VirtualKey == NativeMethods.VkTab &&
+                NativeMethods.GetAsyncKeyState(NativeMethods.VkShift) < 0;
+            if (!reverseTab)
+            {
+              return NativeMethods.CallNextHookEx(_keyboardHook, code, wParam, lParam);
+            }
           }
         }
 
@@ -327,6 +338,14 @@ internal sealed class SharedHookHost : IDisposable
       }
 
       if (_surface.KeyboardNavigation &&
+          _surface.PassThroughEnter &&
+          data.VirtualKey == NativeMethods.VkReturn &&
+          message is NativeMethods.WmKeyDown or NativeMethods.WmSysKeyDown)
+      {
+        QueueDismissal(_surface.Id, "otherKeyboardInput");
+        return NativeMethods.CallNextHookEx(_keyboardHook, code, wParam, lParam);
+      }
+      else if (_surface.KeyboardNavigation &&
           message is NativeMethods.WmKeyDown or NativeMethods.WmSysKeyDown &&
           SurfaceKeyboardPolicy.TryGetNavigationCommand(data.VirtualKey, out var command))
       {

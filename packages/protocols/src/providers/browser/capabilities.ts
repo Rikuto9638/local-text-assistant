@@ -17,6 +17,9 @@ export const browserProviderCapabilities = {
   provideGeometry: 'context.geometry',
   captureContext: 'context.capture',
   editContext: 'context.edit',
+  captureCompletion: 'completion.capture',
+  observeInput: 'input.observe',
+  interceptInput: 'input.intercept',
 } as const
 
 export const browserProviderCapabilityListSchema = z

@@ -1,5 +1,10 @@
 import type { ActionContextPort, ContextInspectionPort } from '../actions/ports'
-import type { CompletionTargetProvider } from '../completion/ports'
+import type {
+  CompletionActivity,
+  CompletionCommand,
+  CompletionInterceptionDismissed,
+  CompletionTargetProvider,
+} from '../completion/ports'
 import type {
   BrowserContextInspectParams,
   BrowserContextInspectResult,
@@ -14,6 +19,8 @@ import type {
   BrowserEditPrepareResult,
   BrowserEditReleaseParams,
   BrowserEditReleaseResult,
+  BrowserInputInterceptActivateParams,
+  BrowserInputInterceptDeactivateParams,
 } from '@local-text-assistant/protocols/providers/browser'
 import type { ForegroundEvidence, ForegroundEvidenceResult } from '@shared/contracts/context'
 
@@ -56,6 +63,15 @@ export interface BrowserProviderContract extends AssistantProvider {
   prepareEdit(params: BrowserEditPrepareParams): Promise<BrowserEditPrepareResult>
   applyEdit(params: BrowserEditApplyParams): Promise<BrowserEditApplyResult>
   releaseEdit(params: BrowserEditReleaseParams): Promise<BrowserEditReleaseResult>
+  startInputObservation(observerId: string): Promise<boolean>
+  stopInputObservation(observerId: string): Promise<boolean>
+  activateInputInterception(params: BrowserInputInterceptActivateParams): Promise<boolean>
+  deactivateInputInterception(params: BrowserInputInterceptDeactivateParams): Promise<boolean>
+  onInputActivity(listener: (activity: CompletionActivity) => void): () => void
+  onInputCommandRequested(listener: (command: CompletionCommand) => void): () => void
+  onInputInterceptionDismissed(
+    listener: (dismissed: CompletionInterceptionDismissed) => void,
+  ): () => void
 }
 
 export type BrowserCaptureTarget = Omit<BrowserPageCaptureParams, 'limits'> & {

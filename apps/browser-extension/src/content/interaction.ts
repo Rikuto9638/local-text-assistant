@@ -96,6 +96,11 @@ function textControlGeometry(element: HTMLInputElement | HTMLTextAreaElement): {
   mirror.append(document.createTextNode(element.value.slice(0, start)))
   const marker = document.createElement('span')
   marker.textContent = start === end ? '\u200b' : element.value.slice(start, end)
+  if (start === end) {
+    marker.style.display = 'inline-block'
+    marker.style.width = '1px'
+    marker.style.height = computed.lineHeight === 'normal' ? computed.fontSize : computed.lineHeight
+  }
   mirror.append(marker)
   document.documentElement.append(mirror)
 

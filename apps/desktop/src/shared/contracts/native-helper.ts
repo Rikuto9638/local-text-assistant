@@ -1,4 +1,4 @@
-export type NativeHelperStatus = 'starting' | 'ready' | 'disabled' | 'failed'
+export type NativeHelperStatus = 'starting' | 'restarting' | 'ready' | 'disabled' | 'failed'
 
 export type NativeHelperState = {
   status: NativeHelperStatus

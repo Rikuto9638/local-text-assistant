@@ -39,7 +39,7 @@ export class SurfaceCoordinator implements SurfaceCoordinatorPort {
       const revoked = this.active
       this.active = null
       revoked.onRevoked()
-      void this.overlay.dismiss(revoked.surfaceId, revoked.kind === 'action').catch((error) => {
+      void this.overlay.dismiss(revoked.surfaceId, true).catch((error) => {
         console.error('Could not dismiss the preempted assistant surface.', error)
       })
     }
@@ -110,7 +110,7 @@ export class SurfaceCoordinator implements SurfaceCoordinatorPort {
     }
     this.active = null
     this.notifyAvailabilityChanged()
-    await this.overlay.dismiss(lease.surfaceId, lease.kind === 'action')
+    await this.overlay.dismiss(lease.surfaceId, true)
   }
 
   private isActive(lease: ActiveLease): boolean {

@@ -37,11 +37,3 @@ internal sealed record InputCommandRequested(
 internal sealed record InputInterceptionDismissed(
     string SessionId,
     string Reason);
-
-internal sealed record TextInsertionRequest(
-    string ContextToken,
-    string Text);
-
-internal sealed record TextInsertionResult(
-    bool Inserted,
-    NativeError? Error);

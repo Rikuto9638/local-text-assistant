@@ -68,7 +68,7 @@ export class OverlayController {
     workArea: PhysicalRect | null = null,
   ): Promise<boolean> {
     if (this.current) {
-      await this.dismiss(this.current.state.surfaceId, this.current.state.kind !== 'completion')
+      await this.dismiss(this.current.state.surfaceId, true)
     }
 
     this.deactivateWindow()
@@ -76,7 +76,7 @@ export class OverlayController {
       const renderTimer = setTimeout(() => {
         if (this.current?.state.surfaceId === state.surfaceId) {
           console.error(`Surface renderer did not acknowledge ${state.surfaceId} within 2000ms.`)
-          void this.dismiss(state.surfaceId, state.kind !== 'completion').catch((error) => {
+          void this.dismiss(state.surfaceId, true).catch((error) => {
             console.error('Could not dismiss the unresponsive assistant surface.', error)
           })
         }
@@ -107,7 +107,7 @@ export class OverlayController {
     if (this.current?.state.surfaceId !== surfaceId || this.current.state.kind !== 'completion') {
       return false
     }
-    this.activateWindow(false)
+    this.activateWindow(true)
     return true
   }
 
@@ -146,12 +146,6 @@ export class OverlayController {
     this.window.setBounds(workArea, false)
     current.baseRegion = { ...placement, width, height }
     this.window.setShape([current.baseRegion])
-    if (current.state.kind === 'completion') {
-      current.renderReady(true)
-      current.renderReady = () => undefined
-      return placement
-    }
-
     const physicalBounds = screen.dipToScreenRect(this.window, {
       x: contentX,
       y: contentY,
@@ -176,8 +170,12 @@ export class OverlayController {
     const shown = await this.helper.showSurface(
       input.surfaceId,
       physicalBounds,
-      current.state.kind === 'menu' || current.state.kind === 'result',
+      current.state.kind === 'menu' ||
+        current.state.kind === 'result' ||
+        current.state.kind === 'completion',
       actionShortcuts,
+      current.state.kind === 'completion',
+      current.state.kind === 'completion',
     )
     if (!shown.ok) {
       console.error(
@@ -214,7 +212,7 @@ export class OverlayController {
     current.renderReady(false)
     this.deactivateWindow()
     this.clearRenderer()
-    if (notifyHelper && current.state.kind !== 'completion') {
+    if (notifyHelper) {
       await this.helper.hideSurface(surfaceId)
     }
     for (const listener of this.closedListeners) {
@@ -224,7 +222,7 @@ export class OverlayController {
 
   async dismissCurrent(): Promise<void> {
     if (this.current) {
-      await this.dismiss(this.current.state.surfaceId, this.current.state.kind !== 'completion')
+      await this.dismiss(this.current.state.surfaceId, true)
     }
   }
 
@@ -284,7 +282,7 @@ export class OverlayController {
         surfaceId: requested.surfaceId,
         command:
           requested.command === 'reverseTab'
-            ? current.state.kind === 'result'
+            ? current.state.kind === 'result' || current.state.kind === 'completion'
               ? 'copyAndClose'
               : 'previous'
             : requested.command,

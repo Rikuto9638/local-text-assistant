@@ -12,7 +12,7 @@ import {
   type BrowserEditReleaseResult,
 } from '@local-text-assistant/protocols/providers/browser'
 
-type EditRoute = {
+export type EditRoute = {
   tabId: number
   frameId: number
   documentId: string
@@ -93,6 +93,10 @@ export class BrowserEditStore {
     } catch {
       return { released: false }
     }
+  }
+
+  route(targetToken: string): EditRoute | null {
+    return this.routes.get(targetToken) ?? null
   }
 
   clear(): void {

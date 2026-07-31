@@ -73,3 +73,7 @@ visualViewport?.addEventListener('scroll', advance)
 export function documentRevision(documentId: string): string {
   return `${documentId}:${revision}`
 }
+
+export function documentRevisionNumber(): number {
+  return revision
+}

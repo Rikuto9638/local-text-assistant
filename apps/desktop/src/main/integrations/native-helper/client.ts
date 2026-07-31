@@ -48,7 +48,6 @@ import {
   surfaceHideResultSchema,
   surfaceInputRequestedSchema,
   surfaceShowResultSchema,
-  textInsertionResultSchema,
   textEditResultSchema,
   type InputActivity,
   type InputCommandRequested,
@@ -57,7 +56,6 @@ import {
   type SurfaceDismissed,
   type SurfaceInputRequested,
   type SurfaceShowResult,
-  type TextInsertionResult,
   type ContextRestoreResult,
   type TextEditResult,
 } from './protocol'
@@ -69,11 +67,17 @@ function helperExecutablePath(): string {
     : join(app.getAppPath(), '..', 'helper', 'windows', 'bin', 'Debug', executableName)
 }
 
+const restartDelays = [1000, 2000, 5000, 10_000, 30_000] as const
+
 export class NativeHelperClient {
   private state: NativeHelperState = { status: 'starting', errorCode: null }
   private child: ChildProcessWithoutNullStreams | null = null
   private connection: MessageConnection | null = null
   private stopping = false
+  private contextCapture: ContextCaptureLimits | null = null
+  private transportGeneration = 0
+  private restartAttempt = 0
+  private restartTimer: NodeJS.Timeout | null = null
   private readonly stateListeners = new Set<(state: NativeHelperState) => void>()
   private readonly dismissListeners = new Set<(dismissed: SurfaceDismissed) => void>()
   private readonly navigationListeners = new Set<(requested: SurfaceInputRequested) => void>()
@@ -121,7 +125,17 @@ export class NativeHelperClient {
   }
 
   async initialize(contextCapture: ContextCaptureLimits): Promise<void> {
-    this.setState({ status: 'starting', errorCode: null })
+    this.contextCapture = { ...contextCapture }
+    await this.start(false)
+  }
+
+  private async start(restarting: boolean): Promise<void> {
+    const contextCapture = this.contextCapture
+    if (!contextCapture || this.stopping) {
+      return
+    }
+
+    this.setState({ status: restarting ? 'restarting' : 'starting', errorCode: null })
     if (process.platform !== 'win32' || (process.arch !== 'x64' && process.arch !== 'arm64')) {
       this.setState({ status: 'disabled', errorCode: 'unsupportedPlatform' })
       return
@@ -140,6 +154,7 @@ export class NativeHelperClient {
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true,
       })
+      const generation = ++this.transportGeneration
       this.child = child
       child.stderr.setEncoding('utf8')
       child.stderr.on('data', (chunk: string) => {
@@ -147,12 +162,12 @@ export class NativeHelperClient {
       })
       child.once('error', (error) => {
         console.error('Native helper process error.', error)
-        this.handleUnexpectedClose('helperExited')
+        this.handleUnexpectedClose(generation, 'helperExited')
       })
       child.once('exit', (code, signal) => {
         if (!this.stopping) {
           console.error(`Native helper exited unexpectedly (code=${code}, signal=${signal}).`)
-          this.handleUnexpectedClose('helperExited')
+          this.handleUnexpectedClose(generation, 'helperExited')
         }
       })
 
@@ -207,7 +222,7 @@ export class NativeHelperClient {
       })
       connection.onClose(() => {
         if (!this.stopping) {
-          this.handleUnexpectedClose('helperExited')
+          this.handleUnexpectedClose(generation, 'helperExited')
         }
       })
       connection.listen()
@@ -243,7 +258,6 @@ export class NativeHelperClient {
         'surface',
         'inputObservation',
         'inputInterception',
-        'textInsertion',
         'richContextCapture',
         'textEdit',
       ] as const
@@ -254,15 +268,20 @@ export class NativeHelperClient {
       ) {
         throw new Error('Native helper does not provide all required capabilities.')
       }
+      this.restartAttempt = 0
       this.setState({ status: 'ready', errorCode: null })
     } catch (error) {
       console.error('Could not initialize the native helper.', error)
       this.setState({ status: 'failed', errorCode: 'helperInitializationFailed' })
       await this.disposeTransport()
+      if (restarting) {
+        this.scheduleRestart()
+      }
     }
   }
 
   async configureContextCapture(contextCapture: ContextCaptureLimits): Promise<void> {
+    this.contextCapture = { ...contextCapture }
     const limit = <T extends number>(value: T): T | null =>
       contextCapture.unlimited ? null : value
     const result = contextConfigureResultSchema.parse(
@@ -395,17 +414,13 @@ export class NativeHelperClient {
     return operation
   }
 
-  async insertText(contextToken: string, text: string): Promise<TextInsertionResult> {
-    return textInsertionResultSchema.parse(
-      await this.sendRequest<unknown>('textInsertion.insert', { contextToken, text }),
-    )
-  }
-
   async showSurface(
     surfaceId: string,
     bounds: PhysicalRect,
     keyboardNavigation: boolean,
     actionShortcuts: SurfaceActionShortcut[],
+    allowInputInterception: boolean,
+    passThroughEnter: boolean,
   ): Promise<SurfaceShowResult> {
     await this.inputInterceptionTransition
     const result = surfaceShowResultSchema.parse(
@@ -413,6 +428,8 @@ export class NativeHelperClient {
         surfaceId,
         bounds,
         keyboardNavigation,
+        allowInputInterception,
+        passThroughEnter,
         actionShortcuts: actionShortcuts.map((shortcut) =>
           surfaceActionShortcutSchema.parse(shortcut),
         ),
@@ -443,6 +460,11 @@ export class NativeHelperClient {
       return
     }
     this.stopping = true
+    if (this.restartTimer) {
+      clearTimeout(this.restartTimer)
+      this.restartTimer = null
+    }
+    this.transportGeneration += 1
     const child = this.child
     const connection = this.connection
 
@@ -490,14 +512,42 @@ export class NativeHelperClient {
     }
   }
 
-  private handleUnexpectedClose(errorCode: string): void {
-    this.connection?.dispose()
+  private handleUnexpectedClose(generation: number, errorCode: string): void {
+    if (this.stopping || generation !== this.transportGeneration) {
+      return
+    }
+
+    this.transportGeneration += 1
+    const connection = this.connection
+    const child = this.child
     this.connection = null
     this.child = null
-    this.setState({ status: 'failed', errorCode })
+    connection?.dispose()
+    child?.stdin.end()
+    if (child && child.exitCode === null) {
+      child.kill()
+    }
+    const failure =
+      this.state.status === 'failed' && this.state.errorCode ? this.state.errorCode : errorCode
+    this.setState({ status: 'failed', errorCode: failure })
+    this.scheduleRestart()
+  }
+
+  private scheduleRestart(): void {
+    if (this.stopping || this.restartTimer || !this.contextCapture) {
+      return
+    }
+
+    const delay = restartDelays[Math.min(this.restartAttempt, restartDelays.length - 1)]
+    this.restartAttempt += 1
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = null
+      void this.start(true)
+    }, delay)
   }
 
   private async disposeTransport(): Promise<void> {
+    this.transportGeneration += 1
     const connection = this.connection
     const child = this.child
     this.connection = null

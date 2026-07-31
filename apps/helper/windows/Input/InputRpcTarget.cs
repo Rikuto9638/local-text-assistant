@@ -1,9 +1,6 @@
-using System.ComponentModel;
-using System.Runtime.InteropServices;
 using LocalTextAssistant.NativeHelper.Windows.ContextCapture;
 using LocalTextAssistant.NativeHelper.Windows.Interaction;
 using LocalTextAssistant.NativeHelper.Windows.Protocol;
-using LocalTextAssistant.NativeHelper.Windows.Win32.Interop;
 using StreamJsonRpc;
 
 namespace LocalTextAssistant.NativeHelper.Windows.Input;
@@ -106,50 +103,6 @@ internal sealed class InputRpcTarget : IDisposable
     return _hookHost.DeactivateInputInterceptionAsync(request.SessionId);
   }
 
-  [JsonRpcMethod("textInsertion.insert", UseSingleObjectParameterDeserialization = true)]
-  public async Task<TextInsertionResult> InsertTextAsync(TextInsertionRequest request)
-  {
-    if (string.IsNullOrWhiteSpace(request.ContextToken) || request.Text.Length == 0)
-    {
-      throw new ArgumentException("A context token and text are required.");
-    }
-    if (!_editableContexts.TryGet(request.ContextToken, out var expected) ||
-        expected is null)
-    {
-      return FailedInsertion("contextInvalid", "The editable context is no longer valid.");
-    }
-
-    var current = await _coordinator
-        .CaptureAsync(new ContextRequest(Guid.NewGuid().ToString("D")), _reader.ReadEditable)
-        .ConfigureAwait(false);
-    if (current.Value is null)
-    {
-      return FailedInsertion(
-          current.Error?.Code ?? "contextUnavailable",
-          current.Error?.DebugMessage ?? "The editable context could not be validated.");
-    }
-    if (!Matches(expected, current.Value))
-    {
-      _editableContexts.Invalidate();
-      return FailedInsertion("contextChanged", "The editable context changed before insertion.");
-    }
-
-    var inputs = CreateUnicodeInputs(request.Text);
-    var inserted = NativeMethods.SendInput(
-        checked((uint)inputs.Length),
-        inputs,
-        Marshal.SizeOf<NativeMethods.Input>());
-    _editableContexts.Invalidate();
-    if (inserted != inputs.Length)
-    {
-      var error = new Win32Exception(Marshal.GetLastWin32Error());
-      return FailedInsertion(
-          "inputInjectionFailed",
-          $"SendInput inserted {inserted} of {inputs.Length} events: {error.Message}");
-    }
-    return new TextInsertionResult(true, null);
-  }
-
   private void OnInputActivity(InputActivity activity)
   {
     _editableContexts.Invalidate();
@@ -189,39 +142,6 @@ internal sealed class InputRpcTarget : IDisposable
            current.Control.IsEditable &&
            current.Control.IsReadOnly != true &&
            !current.Control.IsPassword;
-  }
-
-  private static NativeMethods.Input[] CreateUnicodeInputs(string text)
-  {
-    var inputs = new NativeMethods.Input[text.Length * 2];
-    for (var index = 0; index < text.Length; index++)
-    {
-      inputs[index * 2] = CreateKeyboardInput(text[index], false);
-      inputs[index * 2 + 1] = CreateKeyboardInput(text[index], true);
-    }
-    return inputs;
-  }
-
-  private static NativeMethods.Input CreateKeyboardInput(char character, bool keyUp)
-  {
-    return new NativeMethods.Input
-    {
-      Type = NativeMethods.InputKeyboard,
-      Data = new NativeMethods.InputUnion
-      {
-        Keyboard = new NativeMethods.KeyboardInput
-        {
-          ScanCode = character,
-          Flags = NativeMethods.KeyeventfUnicode |
-                  (keyUp ? NativeMethods.KeyeventfKeyup : 0),
-        },
-      },
-    };
-  }
-
-  private static TextInsertionResult FailedInsertion(string code, string message)
-  {
-    return new TextInsertionResult(false, new NativeError(code, message));
   }
 
   public void Dispose()

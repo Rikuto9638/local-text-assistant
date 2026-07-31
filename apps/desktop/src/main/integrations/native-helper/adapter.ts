@@ -1,5 +1,6 @@
 import type { ActionContextPort, ContextInspectionPort } from '@main/assistant/actions/ports'
 import type { CompletionTargetProvider } from '@main/assistant/completion/ports'
+import { projectNativeContext } from '@main/assistant/context/projection'
 import type { IntegrationHealthPort, NativeOperationResult } from '@main/assistant/dependencies'
 import type { OverlayInteractionPort } from '@main/assistant/overlay/ports'
 import type { NativeHelperClient } from './client'
@@ -61,7 +62,16 @@ export class NativeHelperAdapter
       return result
     }
     const context = result.capture
-    if (!context.contextToken) {
+    if (
+      !context.contextToken ||
+      !context.control.isEditable ||
+      context.control.isReadOnly === true ||
+      context.control.isPassword ||
+      context.selection.status !== 'empty' ||
+      context.caret.caretPosition !== 'end' ||
+      context.caret.caretRect === null ||
+      context.caret.before.trim().length === 0
+    ) {
       return {
         ok: false,
         error: {
@@ -76,7 +86,22 @@ export class NativeHelperAdapter
     return {
       ok: true,
       session: {
-        context,
+        context: projectNativeContext(context),
+        anchor: context.caret.caretRect,
+        canApply: context.safeTextEditOperations.includes('insertAtCaret'),
+        insertion: {
+          targetId: JSON.stringify([
+            context.target.window.hwnd,
+            context.target.window.processId,
+            context.target.focusedControl.automationId,
+            context.target.focusedControl.controlType,
+            context.target.focusedControl.className,
+            context.target.focusedControl.runtimeId,
+          ]),
+          before: context.caret.before,
+          after: context.caret.after,
+          beforeTruncated: context.caret.beforeTruncated,
+        },
         activateInputInterception: async (input) => {
           const activation = await this.client.activateInputInterception({
             ...input,
@@ -86,10 +111,8 @@ export class NativeHelperAdapter
         },
         deactivateInputInterception: (sessionId) =>
           this.client.deactivateInputInterception(sessionId),
-        insertText: async (text) => {
-          const insertion = await this.client.insertText(contextToken, text)
-          return operationResult(insertion.inserted, insertion.error)
-        },
+        applyTextEdit: (text) => this.applyTextEdit(contextToken, 'insertAtCaret', text),
+        onInvalidated: () => () => undefined,
         release: () => this.client.releaseContext(contextToken),
       },
     }
@@ -115,12 +138,16 @@ export class NativeHelperAdapter
     bounds,
     keyboardNavigation,
     actionShortcuts,
+    allowInputInterception,
+    passThroughEnter,
   ) => {
     const result = await this.client.showSurface(
       surfaceId,
       bounds,
       keyboardNavigation,
       actionShortcuts,
+      allowInputInterception,
+      passThroughEnter,
     )
     return operationResult(result.shown, result.error)
   }

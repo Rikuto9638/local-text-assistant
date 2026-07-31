@@ -37,9 +37,6 @@ internal static partial class NativeMethods
   internal const int VkLeftMenu = 0xA4;
   internal const int VkRightMenu = 0xA5;
   internal const uint LlkhfInjected = 0x10;
-  internal const uint InputKeyboard = 1;
-  internal const uint KeyeventfKeyup = 0x0002;
-  internal const uint KeyeventfUnicode = 0x0004;
   internal const uint EmGetSel = 0x00B0;
   internal const uint EmReplaceSel = 0x00C2;
   internal const uint WmSetText = 0x000C;
@@ -106,55 +103,6 @@ internal static partial class NativeMethods
   }
 
   [StructLayout(LayoutKind.Sequential)]
-  internal struct Input
-  {
-    internal uint Type;
-    internal InputUnion Data;
-  }
-
-  [StructLayout(LayoutKind.Explicit)]
-  internal struct InputUnion
-  {
-    [FieldOffset(0)]
-    internal MouseInput Mouse;
-
-    [FieldOffset(0)]
-    internal KeyboardInput Keyboard;
-
-    [FieldOffset(0)]
-    internal HardwareInput Hardware;
-  }
-
-  [StructLayout(LayoutKind.Sequential)]
-  internal struct MouseInput
-  {
-    internal int X;
-    internal int Y;
-    internal uint MouseData;
-    internal uint Flags;
-    internal uint Time;
-    internal nuint ExtraInfo;
-  }
-
-  [StructLayout(LayoutKind.Sequential)]
-  internal struct KeyboardInput
-  {
-    internal ushort VirtualKey;
-    internal ushort ScanCode;
-    internal uint Flags;
-    internal uint Time;
-    internal nuint ExtraInfo;
-  }
-
-  [StructLayout(LayoutKind.Sequential)]
-  internal struct HardwareInput
-  {
-    internal uint Message;
-    internal ushort ParameterLow;
-    internal ushort ParameterHigh;
-  }
-
-  [StructLayout(LayoutKind.Sequential)]
   internal struct Rect
   {
     internal int Left;
@@ -208,12 +156,6 @@ internal static partial class NativeMethods
 
   [LibraryImport("user32.dll")]
   internal static partial short GetAsyncKeyState(int virtualKey);
-
-  [DllImport("user32.dll", SetLastError = true)]
-  internal static extern uint SendInput(
-      uint inputCount,
-      [In] Input[] inputs,
-      int inputSize);
 
   [LibraryImport("user32.dll")]
   [return: MarshalAs(UnmanagedType.Bool)]

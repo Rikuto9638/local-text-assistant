@@ -1,13 +1,15 @@
-import type { NativeInputActivity } from '../dependencies'
 import type { SurfaceLease } from '../overlay/ports'
-import type { CompletionTargetSession } from './ports'
+import type { CompletionActivity, CompletionTargetSession } from './ports'
 
 export type CompletionSuggestion = {
   revision: number
   surfaceId: string
   sessionId: string
   target: CompletionTargetSession
+  disposeInvalidation: () => void
   text: string
+  canApply: boolean
+  errorCode: string | null
 }
 
 export type CompletionState =
@@ -25,6 +27,8 @@ export type CompletionState =
       kind: 'generating'
       revision: number
       abortController: AbortController
+      target: CompletionTargetSession
+      disposeInvalidation: () => void
     }
   | {
       kind: 'preparing'
@@ -40,5 +44,5 @@ export type CompletionState =
       kind: 'committing'
       suggestion: CompletionSuggestion
       surface: SurfaceLease
-      pendingActivity: NativeInputActivity | null
+      pendingActivity: CompletionActivity | null
     }

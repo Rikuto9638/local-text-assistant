@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import {
   BookOpenText,
+  Cable,
   CircleAlert,
   Clipboard,
   Cpu,
@@ -50,6 +51,7 @@ import {
   type SettingOperationState,
 } from '@renderer/stores/settings-store'
 import type { ModelCatalogItem, ModelCatalogVariant } from '@shared/contracts/models'
+import type { NativeHelperState } from '@shared/contracts/native-helper'
 import {
   defaultInferenceParameters,
   type AssistantFeature,
@@ -270,6 +272,10 @@ function InferenceNumberSetting({
 export function HomePage(): React.JSX.Element {
   const { t } = useTranslation()
   const [modelManagerOpen, setModelManagerOpen] = useState(false)
+  const [systemIntegration, setSystemIntegration] = useState<NativeHelperState>({
+    status: 'starting',
+    errorCode: null,
+  })
   const committedSettings = useSettingsStore((state) => state.committedSettings)
   const operations = useSettingsStore((state) => state.operations)
   const saveAssistantEnabled = useSettingsStore((state) => state.saveAssistantEnabled)
@@ -295,6 +301,22 @@ export function HomePage(): React.JSX.Element {
   const draftInitialized = useModelSelectionDraftStore((state) => state.initialized)
   const initializeDraftTarget = useModelSelectionDraftStore((state) => state.initializeTarget)
   const replaceDraftTarget = useModelSelectionDraftStore((state) => state.replaceTarget)
+
+  useEffect(() => {
+    let active = true
+    const unsubscribe = renderer.nativeHelper.onStateChanged((state) => {
+      setSystemIntegration(state)
+    })
+    void renderer.nativeHelper.getState().then((state) => {
+      if (active) {
+        setSystemIntegration(state)
+      }
+    })
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [])
 
   useEffect(() => {
     if (!committedSettings || catalogSnapshot.status !== 'ready') {
@@ -495,7 +517,27 @@ export function HomePage(): React.JSX.Element {
     }
   })()
 
+  const systemIntegrationValue = (() => {
+    switch (systemIntegration.status) {
+      case 'starting':
+        return t('home.runtime.initializing')
+      case 'restarting':
+        return t('home.runtime.restarting')
+      case 'ready':
+        return t('home.runtime.ready')
+      case 'disabled':
+        return t('home.runtime.unavailable')
+      case 'failed':
+        return t('home.runtime.error')
+    }
+  })()
+
   const runtimeStatus = [
+    {
+      label: t('home.runtime.systemIntegration'),
+      value: systemIntegrationValue,
+      icon: Cable,
+    },
     { label: t('home.runtime.foundryLocal'), value: catalogStatusValue, icon: Server },
     { label: t('home.runtime.modelStatus'), value: modelStatusValue, icon: Gauge },
     {

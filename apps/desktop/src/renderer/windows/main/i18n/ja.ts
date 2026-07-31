@@ -49,11 +49,15 @@ export const ja = {
     runtime: {
       title: '実行状態',
       description: 'ローカルサービスと使用中のモデル',
+      systemIntegration: 'システム連携',
       foundryLocal: 'Foundry Local',
       modelStatus: 'モデル状態',
       currentModel: '現在のモデル',
       variant: 'バリアント',
       ready: 'アクティブ',
+      initializing: '初期化中',
+      restarting: '再起動中',
+      unavailable: '利用不可',
       loaded: 'ロード済み',
       refreshing: 'カタログを更新中',
       error: 'エラー',
@@ -306,6 +310,8 @@ export const ja = {
     connected: '機能が接続されると、実際の操作項目とデータがここに表示されます。',
   },
   nativeHelper: {
+    restarting: 'Windows ネイティブ連携を再起動しています…',
+    restored: 'Windows ネイティブ連携が復旧しました。',
     warnings: {
       hotkeyUnavailable: {
         title: 'グローバルショートカットが別のアプリケーションと競合しています',

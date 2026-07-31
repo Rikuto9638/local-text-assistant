@@ -1,6 +1,11 @@
 import type { PhysicalRect } from '@shared/contracts/context'
 import type { SurfaceActionShortcut, SurfaceViewState } from '@shared/contracts/surface'
-import type { NativeOperationResult, NativeStatePort, SurfaceInputRequested } from '../dependencies'
+import type {
+  NativeOperationResult,
+  NativeStatePort,
+  SurfaceInputRequested,
+  SurfaceNavigationRequested,
+} from '../dependencies'
 
 export interface OverlayInteractionPort extends NativeStatePort {
   onSurfaceDismissed(
@@ -12,6 +17,8 @@ export interface OverlayInteractionPort extends NativeStatePort {
     bounds: PhysicalRect,
     keyboardNavigation: boolean,
     actionShortcuts: SurfaceActionShortcut[],
+    allowInputInterception: boolean,
+    passThroughEnter: boolean,
   ): Promise<NativeOperationResult>
   hideSurface(surfaceId: string): Promise<boolean>
 }
@@ -27,6 +34,7 @@ export interface SurfaceLease {
 }
 
 export interface SurfaceCoordinatorPort {
+  onNavigationRequested(listener: (requested: SurfaceNavigationRequested) => void): () => void
   acquire(kind: SurfaceKind, surfaceId: string, onRevoked: () => void): SurfaceLease | null
   isAvailable(kind: SurfaceKind): boolean
   onAvailabilityChanged(listener: () => void): () => void

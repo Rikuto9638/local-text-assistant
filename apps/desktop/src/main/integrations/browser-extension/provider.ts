@@ -10,6 +10,16 @@ import {
   browserEditPrepareParamsSchema,
   browserEditReleaseResultSchema,
   browserEditReleaseParamsSchema,
+  browserInputActivityEventSchema,
+  browserInputCommandEventSchema,
+  browserInputInterceptActivateParamsSchema,
+  browserInputInterceptActivateResultSchema,
+  browserInputInterceptDeactivateParamsSchema,
+  browserInputInterceptDeactivateResultSchema,
+  browserInputInterceptionDismissedEventSchema,
+  browserInputObserveParamsSchema,
+  browserInputObserveStartResultSchema,
+  browserInputObserveStopResultSchema,
   browserProviderCapabilities,
   browserProviderMethods,
   type BrowserContextInspectParams,
@@ -25,8 +35,16 @@ import {
   type BrowserEditPrepareResult,
   type BrowserEditReleaseParams,
   type BrowserEditReleaseResult,
+  type BrowserInputInterceptActivateParams,
+  type BrowserInputInterceptDeactivateParams,
+  type BrowserProviderEventMessage,
 } from '@local-text-assistant/protocols/providers/browser'
 import { createHash } from 'node:crypto'
+import type {
+  CompletionActivity,
+  CompletionCommand,
+  CompletionInterceptionDismissed,
+} from '@main/assistant/completion/ports'
 import type {
   BrowserCapture,
   BrowserCaptureTarget,
@@ -49,6 +67,11 @@ export class BrowserProvider implements BrowserProviderContract {
   readonly kind = 'browser-page' as const
   readonly capabilities: ReadonlySet<ProviderCapability>
   private cachedCapture: CachedCapture | null = null
+  private readonly activityListeners = new Set<(activity: CompletionActivity) => void>()
+  private readonly commandListeners = new Set<(command: CompletionCommand) => void>()
+  private readonly dismissedListeners = new Set<
+    (dismissed: CompletionInterceptionDismissed) => void
+  >()
 
   constructor(
     readonly endpointId: string,
@@ -166,5 +189,89 @@ export class BrowserProvider implements BrowserProviderContract {
         browserEditReleaseParamsSchema.parse(params),
       ),
     )
+  }
+
+  async startInputObservation(observerId: string): Promise<boolean> {
+    return browserInputObserveStartResultSchema.parse(
+      await this.request(
+        browserProviderMethods.startInputObservation,
+        browserInputObserveParamsSchema.parse({ observerId }),
+      ),
+    ).started
+  }
+
+  async stopInputObservation(observerId: string): Promise<boolean> {
+    return browserInputObserveStopResultSchema.parse(
+      await this.request(
+        browserProviderMethods.stopInputObservation,
+        browserInputObserveParamsSchema.parse({ observerId }),
+      ),
+    ).stopped
+  }
+
+  async activateInputInterception(params: BrowserInputInterceptActivateParams): Promise<boolean> {
+    return browserInputInterceptActivateResultSchema.parse(
+      await this.request(
+        browserProviderMethods.activateInputInterception,
+        browserInputInterceptActivateParamsSchema.parse(params),
+      ),
+    ).active
+  }
+
+  async deactivateInputInterception(
+    params: BrowserInputInterceptDeactivateParams,
+  ): Promise<boolean> {
+    return browserInputInterceptDeactivateResultSchema.parse(
+      await this.request(
+        browserProviderMethods.deactivateInputInterception,
+        browserInputInterceptDeactivateParamsSchema.parse(params),
+      ),
+    ).deactivated
+  }
+
+  onInputActivity(listener: (activity: CompletionActivity) => void): () => void {
+    this.activityListeners.add(listener)
+    return () => this.activityListeners.delete(listener)
+  }
+
+  onInputCommandRequested(listener: (command: CompletionCommand) => void): () => void {
+    this.commandListeners.add(listener)
+    return () => this.commandListeners.delete(listener)
+  }
+
+  onInputInterceptionDismissed(
+    listener: (dismissed: CompletionInterceptionDismissed) => void,
+  ): () => void {
+    this.dismissedListeners.add(listener)
+    return () => this.dismissedListeners.delete(listener)
+  }
+
+  handleEvent(message: BrowserProviderEventMessage): boolean {
+    if (message.method === browserProviderMethods.inputActivity) {
+      const activity = browserInputActivityEventSchema.parse(message.params)
+      for (const listener of this.activityListeners) {
+        listener({
+          sequence: activity.sequence,
+          kind: activity.kind,
+          occurredAt: activity.occurredAt,
+        })
+      }
+      return true
+    }
+    if (message.method === browserProviderMethods.inputCommand) {
+      const command = browserInputCommandEventSchema.parse(message.params)
+      for (const listener of this.commandListeners) {
+        listener(command)
+      }
+      return true
+    }
+    if (message.method === browserProviderMethods.inputInterceptionDismissed) {
+      const dismissed = browserInputInterceptionDismissedEventSchema.parse(message.params)
+      for (const listener of this.dismissedListeners) {
+        listener(dismissed)
+      }
+      return true
+    }
+    return false
   }
 }

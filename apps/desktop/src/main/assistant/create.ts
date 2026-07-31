@@ -24,6 +24,7 @@ type NativePorts = IntegrationHealthPort & OverlayInteractionPort
 export type Assistant = {
   overlay: OverlayController
   actions: ActionService
+  completion: InlineCompletionService
   applySettings(settings: PersistedSettings): void
   setShortcutCaptureActive(active: boolean): void
   dispose(): void
@@ -60,6 +61,7 @@ export function createAssistant(
   return {
     overlay,
     actions,
+    completion,
     applySettings: (snapshot) => {
       activation.applySettings(snapshot)
       completion.applySettings(snapshot)

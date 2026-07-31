@@ -39,6 +39,7 @@ type BrowserConnection = {
   identity: BrowserProviderIdentity
   pendingRequests: Map<string, PendingRequest>
   unregisterProvider: (() => void) | null
+  provider: BrowserProvider | null
 }
 
 function errorMessage(error: unknown): string {
@@ -180,6 +181,7 @@ export class BrowserExtensionServer {
           identity: parsed.data.identity,
           pendingRequests: new Map(),
           unregisterProvider: null,
+          provider: null,
         }
         this.connections.set(connection.connectionId, connection)
         this.send(socket, {
@@ -242,6 +244,16 @@ export class BrowserExtensionServer {
       pending.resolve(message)
       return
     }
+    if (message.type === 'event') {
+      try {
+        if (!connection.provider?.handleEvent(message)) {
+          connection.socket.close(1002, 'The browser extension event is not supported.')
+        }
+      } catch {
+        connection.socket.close(1002, 'The browser extension event is malformed.')
+      }
+      return
+    }
 
     connection.socket.close(1002, 'The message is not valid in this connection state.')
   }
@@ -273,27 +285,27 @@ export class BrowserExtensionServer {
       ) {
         return
       }
-      connection.unregisterProvider = this.providerRegistry.register(
-        new BrowserProvider(
-          connection.endpointId,
-          connection.connectionId,
-          connection.identity,
-          async (method, params) => {
-            const response = await this.request(connection, method, params)
-            if (!response.ok) {
-              throw new Error(response.error.message)
-            }
-            return response.result
-          },
-          () => {
-            const limits = this.settings.getSnapshot().assistant.contextCapture
-            return {
-              maxBytes: limits.unlimited ? null : limits.browserPageSizeLimitMiB * 1024 * 1024,
-              maxNodes: limits.unlimited ? null : limits.browserPageNodeLimit,
-            }
-          },
-        ),
+      const provider = new BrowserProvider(
+        connection.endpointId,
+        connection.connectionId,
+        connection.identity,
+        async (method, params) => {
+          const response = await this.request(connection, method, params)
+          if (!response.ok) {
+            throw new Error(response.error.message)
+          }
+          return response.result
+        },
+        () => {
+          const limits = this.settings.getSnapshot().assistant.contextCapture
+          return {
+            maxBytes: limits.unlimited ? null : limits.browserPageSizeLimitMiB * 1024 * 1024,
+            maxNodes: limits.unlimited ? null : limits.browserPageNodeLimit,
+          }
+        },
       )
+      connection.provider = provider
+      connection.unregisterProvider = this.providerRegistry.register(provider)
     } catch (error) {
       connection.socket.close(1011, `Health check failed: ${errorMessage(error)}`.slice(0, 123))
     }

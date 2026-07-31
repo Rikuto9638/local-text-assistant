@@ -70,7 +70,12 @@ export type ErrorSurfaceViewState = SurfaceViewStateBase & {
 
 export type CompletionSurfaceViewState = SurfaceViewStateBase & {
   kind: 'completion'
+  contextHint: 'browser-extension' | null
   text: string
+  canApply: boolean
+  longTextWarning: boolean
+  isApplying: boolean
+  errorCode: string | null
 }
 
 export type SurfaceViewState =

@@ -16,6 +16,9 @@ import {
   browserEditApplyParamsSchema,
   browserEditPrepareParamsSchema,
   browserEditReleaseParamsSchema,
+  browserInputInterceptActivateParamsSchema,
+  browserInputInterceptDeactivateParamsSchema,
+  browserInputObserveParamsSchema,
   createBrowserProviderUrl,
   getDefaultBrowserProviderPort,
   parseBrowserProviderEnvelope,
@@ -29,6 +32,7 @@ import { inspectContext } from '@/background/context-inspect'
 import { captureContext } from '@/background/page-capture'
 import { ContextTransferStore } from '@/background/transfer'
 import { BrowserEditStore } from '@/background/edit'
+import { BrowserInputStore } from '@/background/input'
 
 const portStorageKey = 'browserExtensionPort'
 const instanceIdStorageKeys = {
@@ -65,6 +69,9 @@ export class DesktopConnection {
   private snapshot!: DiagnosticSnapshot
   private readonly pageTransfers = new ContextTransferStore()
   private readonly edits = new BrowserEditStore()
+  private readonly inputs = new BrowserInputStore(this.edits, (method, params) => {
+    this.send({ type: 'event', eventId: crypto.randomUUID(), method, params })
+  })
 
   async start(): Promise<void> {
     if (this.started) {
@@ -84,6 +91,9 @@ export class DesktopConnection {
         void this.handleCommand(message)
       })
       port.onDisconnect.addListener(() => this.diagnosticPorts.delete(port))
+    })
+    browser.runtime.onMessage.addListener((message, sender) => {
+      this.inputs.handleContentMessage(message, sender)
     })
     browser.alarms.onAlarm.addListener((alarm) => {
       if (alarm.name === reconnectAlarmName) {
@@ -121,6 +131,9 @@ export class DesktopConnection {
         browserProviderCapabilities.provideGeometry,
         browserProviderCapabilities.captureContext,
         browserProviderCapabilities.editContext,
+        browserProviderCapabilities.captureCompletion,
+        browserProviderCapabilities.observeInput,
+        browserProviderCapabilities.interceptInput,
       ],
       port,
       address: `127.0.0.1:${port}`,
@@ -136,6 +149,7 @@ export class DesktopConnection {
   private connect(): void {
     const generation = ++this.generation
     this.pageTransfers.clear()
+    this.inputs.clear()
     this.edits.clear()
     this.clearConnectionTimers()
     void browser.alarms.clear(reconnectAlarmName)
@@ -176,6 +190,9 @@ export class DesktopConnection {
               browserProviderCapabilities.provideGeometry,
               browserProviderCapabilities.captureContext,
               browserProviderCapabilities.editContext,
+              browserProviderCapabilities.captureCompletion,
+              browserProviderCapabilities.observeInput,
+              browserProviderCapabilities.interceptInput,
             ],
           },
         })
@@ -243,6 +260,7 @@ export class DesktopConnection {
         return
       }
       this.socket = null
+      this.inputs.clear()
       this.edits.clear()
       this.clearConnectionTimers()
       const reason = event.reason || `Connection closed with code ${event.code}.`
@@ -507,6 +525,95 @@ export class DesktopConnection {
           requestId: message.requestId,
           ok: true,
           result: await this.edits.release(params.data.targetToken),
+        })
+        return
+      }
+
+      if (message.method === browserProviderMethods.startInputObservation) {
+        const params = browserInputObserveParamsSchema.safeParse(message.params)
+        if (!params.success) {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: false,
+            error: { code: 'invalid-params', message: 'The input observer is invalid.' },
+          })
+          return
+        }
+        this.send({
+          type: 'response',
+          requestId: message.requestId,
+          ok: true,
+          result: { started: this.inputs.startObservation(params.data.observerId) },
+        })
+        return
+      }
+
+      if (message.method === browserProviderMethods.stopInputObservation) {
+        const params = browserInputObserveParamsSchema.safeParse(message.params)
+        if (!params.success) {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: false,
+            error: { code: 'invalid-params', message: 'The input observer is invalid.' },
+          })
+          return
+        }
+        this.send({
+          type: 'response',
+          requestId: message.requestId,
+          ok: true,
+          result: { stopped: this.inputs.stopObservation(params.data.observerId) },
+        })
+        return
+      }
+
+      if (message.method === browserProviderMethods.activateInputInterception) {
+        const params = browserInputInterceptActivateParamsSchema.safeParse(message.params)
+        if (!params.success) {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: false,
+            error: { code: 'invalid-params', message: 'The input interception is invalid.' },
+          })
+          return
+        }
+        try {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: true,
+            result: { active: await this.inputs.activateInterception(params.data) },
+          })
+        } catch (error) {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: false,
+            error: { code: 'request-failed', message: errorMessage(error) },
+          })
+        }
+        return
+      }
+
+      if (message.method === browserProviderMethods.deactivateInputInterception) {
+        const params = browserInputInterceptDeactivateParamsSchema.safeParse(message.params)
+        if (!params.success) {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: false,
+            error: { code: 'invalid-params', message: 'The input interception is invalid.' },
+          })
+          return
+        }
+        this.send({
+          type: 'response',
+          requestId: message.requestId,
+          ok: true,
+          result: { deactivated: await this.inputs.deactivateInterception(params.data.sessionId) },
         })
         return
       }

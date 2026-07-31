@@ -17,10 +17,14 @@ import {
   type NativeInteractionSession,
 } from '../interaction'
 import type {
+  CompletionActivity,
+  CompletionCommand,
+  CompletionInterceptionDismissed,
   CompletionTargetCaptureResult,
   CompletionTargetProvider,
   CompletionTargetSession,
 } from '../completion/ports'
+import { projectBrowserContext } from '../context/projection'
 import { ProviderLease } from './lease'
 import type { ProviderRegistry } from './registry'
 import {
@@ -35,6 +39,12 @@ import {
 
 type NativeProviderLease = ProviderLease<NativeProviderContract>
 type BrowserProviderLease = ProviderLease<BrowserProviderContract>
+type BrowserObserver = {
+  observerId: string
+  providerId: string
+  lease: BrowserProviderLease
+  disposers: Array<() => void>
+}
 
 export type ProviderRoute =
   | {
@@ -115,13 +125,30 @@ export class ProviderRouter
 {
   private readonly contextLeases = new Map<string, NativeProviderLease>()
   private readonly observerLeases = new Map<string, NativeProviderLease>()
+  private readonly observerIds = new Set<string>()
+  private readonly browserObservers = new Map<string, BrowserObserver>()
+  private readonly activityListeners = new Set<(activity: CompletionActivity) => void>()
+  private readonly commandListeners = new Set<(command: CompletionCommand) => void>()
+  private readonly interceptionDismissedListeners = new Set<
+    (dismissed: CompletionInterceptionDismissed) => void
+  >()
   private readonly subscriptions = new Set<() => void>()
   private disposed = false
 
   constructor(
     private readonly registry: ProviderRegistry,
     private readonly nativeProviderId: string,
-  ) {}
+  ) {
+    this.subscriptions.add(
+      registry.onChanged(() => {
+        for (const observerId of this.observerIds) {
+          void this.reconcileBrowserObservers(observerId).catch((error) =>
+            console.error('Could not update browser input observation.', error),
+          )
+        }
+      }),
+    )
+  }
 
   async routeActivation(activation: ActivationSnapshot): Promise<ProviderRoute> {
     const family = browserFamily(activation.foreground.window.executableName)
@@ -464,7 +491,46 @@ export class ProviderRouter
   }
 
   captureTarget: CompletionTargetProvider['captureTarget'] = async (activationId) => {
-    const lease = this.acquire()
+    const foregroundResult = await this.inspectForeground(activationId)
+    if (!foregroundResult.ok) {
+      return foregroundResult
+    }
+    const activation: ActivationSnapshot = {
+      activationId,
+      foreground: foregroundResult.evidence,
+      operation: {
+        kind: 'completion.capture',
+        requiredCapabilities: [
+          providerCapabilities.inspectContext,
+          providerCapabilities.provideGeometry,
+          providerCapabilities.captureContext,
+          providerCapabilities.editContext,
+          providerCapabilities.captureCompletion,
+          providerCapabilities.observeInput,
+          providerCapabilities.interceptInput,
+        ],
+      },
+    }
+    const route = await this.routeActivation(activation)
+    let lease: NativeProviderLease
+    if (route.kind === 'browser-page') {
+      try {
+        return {
+          ok: true,
+          session: this.wrapCompletionSession(
+            route.lease,
+            await this.captureBrowserCompletion(activation, route.lease),
+          ),
+        }
+      } catch (error) {
+        console.warn('Could not capture the browser completion target.', error)
+        route.lease.release()
+        await this.verifyForegroundWindow(activation)
+        lease = this.nativeRoute(activation, 'no-browser-proof').lease
+      }
+    } else {
+      lease = route.lease
+    }
     try {
       const result = await lease
         .use(providerCapabilities.captureCompletion)
@@ -483,6 +549,178 @@ export class ProviderRouter
     }
   }
 
+  private async captureBrowserCompletion(
+    activation: ActivationSnapshot,
+    lease: BrowserProviderLease,
+  ): Promise<CompletionTargetSession> {
+    const provider = lease.useAll(activation.operation.requiredCapabilities)
+    const target = lease.target
+    if (!target || target.kind !== 'browser-page') {
+      throw new Error('The browser completion target is unavailable.')
+    }
+    const identity = {
+      tabId: target.tabId,
+      documentId: target.documentId,
+      revision: target.documentRevision,
+      frameId: target.frameId,
+    }
+    const inspection = await provider.inspectContext({
+      activationId: activation.activationId,
+      target: identity,
+    })
+    if (
+      inspection.sessionId !== target.sessionId ||
+      inspection.target.tabId !== target.tabId ||
+      inspection.target.documentId !== target.documentId ||
+      inspection.target.revision !== target.documentRevision ||
+      inspection.target.frameId !== target.frameId
+    ) {
+      throw new Error('The browser completion target changed during inspection.')
+    }
+    const verified = await this.inspectForeground(activation.activationId, true)
+    if (
+      !verified.ok ||
+      verified.evidence.window.hwnd !== activation.foreground.window.hwnd ||
+      verified.evidence.window.processId !== activation.foreground.window.processId ||
+      verified.evidence.focusWindow?.hwnd !== activation.foreground.focusWindow?.hwnd
+    ) {
+      throw new Error('The foreground browser target changed during completion inspection.')
+    }
+    const interaction = mapBrowserInteraction(inspection, verified.evidence)
+    if (
+      !interaction.editor.isEditable ||
+      interaction.selection.status !== 'empty' ||
+      interaction.editor.caretPosition !== 'end' ||
+      inspection.interaction.focusedElement.caretRect === null ||
+      interaction.editor.contentStatus !== 'nonEmpty'
+    ) {
+      throw new Error('The focused browser editor is not eligible for completion.')
+    }
+
+    const capture = await provider.captureContext({
+      activationId: activation.activationId,
+      snapshotId: target.snapshotId,
+      target: identity,
+    })
+    const document = capture.context.documents.find(
+      (candidate) => candidate.documentId === target.documentId,
+    )
+    const editor = capture.context.interaction.editor
+    if (
+      capture.context.interaction.focusedDocumentId !== target.documentId ||
+      capture.context.interaction.selection.status !== 'empty' ||
+      !document ||
+      document.revision !== target.documentRevision ||
+      document.access.status !== 'captured' ||
+      !editor ||
+      editor.value.trim().length === 0
+    ) {
+      throw new Error('The browser completion context changed during capture.')
+    }
+    const textControlAtEnd =
+      editor.kind === 'contenteditable' ||
+      (editor.selectionStart !== null &&
+        editor.selectionStart === editor.selectionEnd &&
+        editor.selectionEnd === editor.value.length)
+    if (!textControlAtEnd) {
+      throw new Error('The browser completion caret is no longer at the end.')
+    }
+    const prepared = await provider.prepareEdit({
+      activationId: activation.activationId,
+      target: identity,
+      operation: 'insertAtCaret',
+    })
+    if (!prepared.ok) {
+      throw new Error(prepared.error.message)
+    }
+    let targetToken: string | null = prepared.targetToken
+    return {
+      context: projectBrowserContext(capture.context),
+      anchor: interaction.anchor,
+      canApply: true,
+      insertion: {
+        targetId: JSON.stringify([
+          target.endpointId,
+          target.sessionId,
+          target.tabId,
+          target.frameId,
+          target.documentId,
+          editor.nodeId,
+        ]),
+        before: editor.value,
+        after: '',
+        beforeTruncated: false,
+      },
+      activateInputInterception: async (input) => {
+        if (!targetToken) {
+          return {
+            ok: false,
+            error: {
+              code: 'contextInvalid',
+              debugMessage: 'The browser completion target is unavailable.',
+            },
+          }
+        }
+        const active = await provider.activateInputInterception({
+          sessionId: input.sessionId,
+          targetToken,
+        })
+        return active
+          ? { ok: true }
+          : {
+              ok: false,
+              error: {
+                code: 'inputUnavailable',
+                debugMessage: 'The browser could not intercept completion input.',
+              },
+            }
+      },
+      deactivateInputInterception: (sessionId) =>
+        provider.deactivateInputInterception({ sessionId }),
+      applyTextEdit: async (text) => {
+        if (!targetToken) {
+          return {
+            ok: false,
+            error: {
+              code: 'contextInvalid',
+              debugMessage: 'The browser completion target is unavailable.',
+            },
+          }
+        }
+        const result = await provider.applyEdit({ targetToken, text })
+        if (result.ok) {
+          targetToken = null
+          return { ok: true }
+        }
+        if (result.error.code !== 'rejected') {
+          targetToken = null
+        }
+        return {
+          ok: false,
+          error: {
+            code:
+              result.error.code === 'target-invalid'
+                ? 'contextInvalid'
+                : result.error.code === 'unsupported'
+                  ? 'editUnsupported'
+                  : 'textEditFailed',
+            debugMessage: result.error.message,
+          },
+        }
+      },
+      onInvalidated: () => () => undefined,
+      release: async () => {
+        if (!targetToken || !lease.isValid()) {
+          targetToken = null
+          return true
+        }
+        const token = targetToken
+        targetToken = null
+        return (await provider.releaseEdit({ targetToken: token })).released
+      },
+    }
+  }
+
   startInputObservation: CompletionTargetProvider['startInputObservation'] = async (observerId) => {
     if (this.observerLeases.has(observerId)) {
       throw new Error(`Input observer "${observerId}" is already active.`)
@@ -494,6 +732,8 @@ export class ProviderRouter
         .startInputObservation(observerId)
       if (started) {
         this.observerLeases.set(observerId, lease)
+        this.observerIds.add(observerId)
+        await this.reconcileBrowserObservers(observerId)
       } else {
         lease.release()
       }
@@ -505,6 +745,8 @@ export class ProviderRouter
   }
 
   stopInputObservation: CompletionTargetProvider['stopInputObservation'] = async (observerId) => {
+    this.observerIds.delete(observerId)
+    await this.stopBrowserObservers(observerId)
     const lease = this.observerLeases.get(observerId)
     if (!lease) {
       return false
@@ -518,20 +760,29 @@ export class ProviderRouter
   }
 
   onInputActivity: CompletionTargetProvider['onInputActivity'] = (listener) =>
-    this.subscribe(providerCapabilities.observeInput, (provider) =>
-      provider.onInputActivity(listener),
+    this.listenWithNative(
+      this.activityListeners,
+      listener,
+      providerCapabilities.observeInput,
+      (provider) => provider.onInputActivity(listener),
     )
 
   onInputCommandRequested: CompletionTargetProvider['onInputCommandRequested'] = (listener) =>
-    this.subscribe(providerCapabilities.interceptInput, (provider) =>
-      provider.onInputCommandRequested(listener),
+    this.listenWithNative(
+      this.commandListeners,
+      listener,
+      providerCapabilities.interceptInput,
+      (provider) => provider.onInputCommandRequested(listener),
     )
 
   onInputInterceptionDismissed: CompletionTargetProvider['onInputInterceptionDismissed'] = (
     listener,
   ) =>
-    this.subscribe(providerCapabilities.interceptInput, (provider) =>
-      provider.onInputInterceptionDismissed(listener),
+    this.listenWithNative(
+      this.interceptionDismissedListeners,
+      listener,
+      providerCapabilities.interceptInput,
+      (provider) => provider.onInputInterceptionDismissed(listener),
     )
 
   dispose(): void {
@@ -544,12 +795,16 @@ export class ProviderRouter
       dispose()
     }
     for (const [observerId, lease] of this.observerLeases) {
+      this.observerIds.delete(observerId)
       this.observerLeases.delete(observerId)
       void lease
         .use(providerCapabilities.observeInput)
         .stopInputObservation(observerId)
         .catch((error) => console.error('Could not stop provider input observation.', error))
         .finally(() => lease.release())
+    }
+    for (const observer of this.browserObservers.values()) {
+      this.stopBrowserObserver(observer)
     }
     for (const [contextToken, lease] of this.contextLeases) {
       this.contextLeases.delete(contextToken)
@@ -689,10 +944,23 @@ export class ProviderRouter
   }
 
   private wrapCompletionSession(
-    lease: NativeProviderLease,
+    lease: ProviderLease,
     session: CompletionTargetSession,
   ): CompletionTargetSession {
     let released = false
+    const listeners = new Set<() => void>()
+    const disposeSessionInvalidation = session.onInvalidated(() => {
+      for (const listener of listeners) {
+        listener()
+      }
+    })
+    const disposeRegistry = this.registry.onChanged(() => {
+      if (!lease.isValid()) {
+        for (const listener of listeners) {
+          listener()
+        }
+      }
+    })
     const use = (capability: ProviderCapability): void => {
       if (released) {
         throw new Error('The completion target session has been released.')
@@ -701,6 +969,9 @@ export class ProviderRouter
     }
     return {
       context: session.context,
+      anchor: session.anchor,
+      insertion: session.insertion,
+      canApply: session.canApply,
       activateInputInterception: (input) => {
         use(providerCapabilities.interceptInput)
         return session.activateInputInterception(input)
@@ -709,22 +980,154 @@ export class ProviderRouter
         use(providerCapabilities.interceptInput)
         return session.deactivateInputInterception(sessionId)
       },
-      insertText: (text) => {
+      applyTextEdit: (text) => {
         use(providerCapabilities.editContext)
-        return session.insertText(text)
+        return session.applyTextEdit(text)
+      },
+      onInvalidated: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
       },
       release: async () => {
         if (released) {
           return false
         }
-        lease.use(providerCapabilities.captureCompletion)
         released = true
         try {
-          return await session.release()
+          return lease.isValid() ? await session.release() : false
         } finally {
+          listeners.clear()
+          disposeSessionInvalidation()
+          disposeRegistry()
           lease.release()
         }
       },
+    }
+  }
+
+  private listenWithNative<T>(
+    listeners: Set<(value: T) => void>,
+    listener: (value: T) => void,
+    capability: ProviderCapability,
+    subscribe: (provider: NativeProviderContract) => () => void,
+  ): () => void {
+    listeners.add(listener)
+    const disposeNative = this.subscribe(capability, subscribe)
+    return () => {
+      listeners.delete(listener)
+      disposeNative()
+    }
+  }
+
+  private browserObserverKey(observerId: string, providerId: string): string {
+    return `${observerId}:${providerId}`
+  }
+
+  private async reconcileBrowserObservers(observerId: string): Promise<void> {
+    if (!this.observerIds.has(observerId) || this.disposed) {
+      return
+    }
+    const providers = this.registry
+      .list('browser-page')
+      .map((provider) => provider as BrowserProviderContract)
+      .filter((provider) => provider.capabilities.has(providerCapabilities.observeInput))
+    const providerIds = new Set(providers.map((provider) => provider.id))
+    for (const observer of this.browserObservers.values()) {
+      if (
+        observer.observerId === observerId &&
+        (!providerIds.has(observer.providerId) || !observer.lease.isValid())
+      ) {
+        this.stopBrowserObserver(observer)
+      }
+    }
+    for (const provider of providers) {
+      const key = this.browserObserverKey(observerId, provider.id)
+      if (this.browserObservers.has(key)) {
+        continue
+      }
+      const registration = this.registry.get(provider.id)
+      if (!registration || registration.provider !== provider) {
+        continue
+      }
+      const lease = new ProviderLease(
+        this.registry,
+        registration as ProviderRegistration<BrowserProviderContract>,
+      )
+      try {
+        if (
+          !(await lease.use(providerCapabilities.observeInput).startInputObservation(observerId))
+        ) {
+          lease.release()
+          continue
+        }
+        const observer: BrowserObserver = {
+          observerId,
+          providerId: provider.id,
+          lease,
+          disposers: [
+            provider.onInputActivity((activity) => {
+              for (const listener of this.activityListeners) {
+                listener(activity)
+              }
+            }),
+            provider.onInputCommandRequested((command) => {
+              for (const listener of this.commandListeners) {
+                listener(command)
+              }
+            }),
+            provider.onInputInterceptionDismissed((dismissed) => {
+              for (const listener of this.interceptionDismissedListeners) {
+                listener(dismissed)
+              }
+            }),
+          ],
+        }
+        this.browserObservers.set(key, observer)
+      } catch (error) {
+        lease.release()
+        console.error('Could not start browser input observation.', error)
+      }
+    }
+  }
+
+  private async stopBrowserObservers(observerId: string): Promise<void> {
+    const observers = [...this.browserObservers.values()].filter(
+      (observer) => observer.observerId === observerId,
+    )
+    await Promise.all(
+      observers.map(async (observer) => {
+        this.browserObservers.delete(
+          this.browserObserverKey(observer.observerId, observer.providerId),
+        )
+        for (const dispose of observer.disposers) {
+          dispose()
+        }
+        try {
+          if (observer.lease.isValid()) {
+            await observer.lease
+              .use(providerCapabilities.observeInput)
+              .stopInputObservation(observer.observerId)
+          }
+        } finally {
+          observer.lease.release()
+        }
+      }),
+    )
+  }
+
+  private stopBrowserObserver(observer: BrowserObserver): void {
+    this.browserObservers.delete(this.browserObserverKey(observer.observerId, observer.providerId))
+    for (const dispose of observer.disposers) {
+      dispose()
+    }
+    if (observer.lease.isValid()) {
+      void observer.lease
+        .use(providerCapabilities.observeInput)
+        .stopInputObservation(observer.observerId)
+        .catch((error) => console.error('Could not stop browser input observation.', error))
+        .finally(() => observer.lease.release())
+    } else {
+      observer.lease.release()
     }
   }
 

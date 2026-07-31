@@ -1,19 +1,31 @@
 import { randomUUID } from 'node:crypto'
+import { clipboard } from 'electron'
 
-import type { RichContextCapture } from '@shared/contracts/context'
 import type { PersistedSettings } from '@shared/contracts/settings'
-import type { AssistantSettings, NativeInputActivity, NativeStatePort } from '../dependencies'
+import type {
+  CompletionSurfaceViewState,
+  SurfaceResultCommandInput,
+} from '@shared/contracts/surface'
+import type {
+  AssistantSettings,
+  NativeStatePort,
+  SurfaceNavigationRequested,
+} from '../dependencies'
 import type { SurfaceCoordinatorPort, SurfaceLease } from '../overlay/ports'
 import type { CompletionExecutor } from './executor'
-import type { CompletionTargetProvider } from './ports'
+import type {
+  CompletionActivity,
+  CompletionInputSessionRequest,
+  CompletionInsertionContext,
+  CompletionTargetProvider,
+} from './ports'
 import type { CompletionState, CompletionSuggestion } from './state'
-import { projectNativeContext } from '../context/projection'
 
 const acceptCommand = 'accept'
 const dismissCommand = 'dismiss'
 
 type InsertedContext = {
-  target: RichContextCapture['target']
+  targetId: string
   before: string
   after: string
 }
@@ -48,7 +60,7 @@ export class InlineCompletionService {
         }
         if (requested.command === acceptCommand) {
           void this.commit(this.state).catch((error) => {
-            console.error('Could not commit native text insertion.', error)
+            console.error('Could not commit completion text insertion.', error)
           })
           return
         }
@@ -64,6 +76,7 @@ export class InlineCompletionService {
           this.cancel(false)
         }
       }),
+      surfaces.onNavigationRequested((requested) => this.handleNavigation(requested)),
       nativeState.onStateChanged(() => this.reconcileObservation()),
       surfaces.onAvailabilityChanged(() => {
         if (!surfaces.isAvailable('completion')) {
@@ -80,6 +93,32 @@ export class InlineCompletionService {
       this.cancel()
     }
     this.reconcileObservation()
+  }
+
+  async handleResult(input: SurfaceResultCommandInput): Promise<void> {
+    if (this.state.kind !== 'visible' || this.state.suggestion.surfaceId !== input.surfaceId) {
+      return
+    }
+    switch (input.command) {
+      case 'accept':
+        if (!this.state.suggestion.canApply) {
+          return
+        }
+        await this.commit(this.state)
+        return
+      case 'copy':
+        clipboard.writeText(this.state.suggestion.text)
+        return
+      case 'copyAndClose':
+        clipboard.writeText(this.state.suggestion.text)
+        this.cancel()
+        return
+      case 'retry':
+        await this.retry(this.state)
+        return
+      case 'reject':
+        this.cancel()
+    }
   }
 
   setSuspended(suspended: boolean): void {
@@ -120,12 +159,18 @@ export class InlineCompletionService {
       })
       .catch((error) => {
         this.observationActive = false
-        console.error('Could not update native input observation.', error)
+        console.error('Could not update input observation.', error)
       })
   }
 
-  private handleInputActivity(activity: NativeInputActivity): void {
+  private handleInputActivity(activity: CompletionActivity): void {
     if (!this.isEnabled()) {
+      return
+    }
+    if (
+      this.state.kind === 'visible' &&
+      (activity.kind === 'pointer' || activity.kind === 'focusChanged')
+    ) {
       return
     }
     if (this.state.kind === 'committing') {
@@ -162,27 +207,43 @@ export class InlineCompletionService {
     this.state = { kind: 'waiting', revision, timer }
   }
 
+  private handleNavigation(requested: SurfaceNavigationRequested): void {
+    if (this.state.kind !== 'visible' || requested.surfaceId !== this.state.suggestion.surfaceId) {
+      return
+    }
+    if (requested.command === 'copyAndClose') {
+      clipboard.writeText(this.state.suggestion.text)
+      this.cancel()
+      return
+    }
+    if (requested.command === 'activate') {
+      this.cancel()
+      return
+    }
+    if (requested.command === 'next') {
+      if (this.state.suggestion.canApply) {
+        void this.commit(this.state)
+      } else {
+        clipboard.writeText(this.state.suggestion.text)
+        this.cancel()
+      }
+    }
+  }
+
   private async generate(revision: number): Promise<void> {
     if (!this.isCurrent(revision) || !this.surfaces.isAvailable('completion')) {
       return
     }
     this.state = { kind: 'capturing', revision }
     const result = await this.target.captureTarget(randomUUID())
-    const capture = result.ok ? result.session.context : null
-    if (
-      !this.isCurrent(revision) ||
-      this.state.kind !== 'capturing' ||
-      !result.ok ||
-      !capture ||
-      !this.isEligible(capture)
-    ) {
+    if (!this.isCurrent(revision) || this.state.kind !== 'capturing' || !result.ok) {
       if (result.ok) {
         await result.session.release()
       }
       this.finishRevision(revision)
       return
     }
-    if (this.matchesInsertedContext(capture)) {
+    if (this.matchesInsertedContext(result.session.insertion)) {
       this.insertedContext = null
       await result.session.release()
       this.finishRevision(revision)
@@ -191,12 +252,19 @@ export class InlineCompletionService {
     this.insertedContext = null
 
     const abortController = new AbortController()
-    this.state = { kind: 'generating', revision, abortController }
+    const disposeInvalidation = result.session.onInvalidated(() => this.cancel())
+    this.state = {
+      kind: 'generating',
+      revision,
+      abortController,
+      target: result.session,
+      disposeInvalidation,
+    }
     let text: string
     try {
       text = await this.executor.complete(
         {
-          context: projectNativeContext(capture),
+          context: result.session.context,
           profile: this.assistantSettings.getSnapshot().profile,
           language: {
             mode: 'source',
@@ -206,6 +274,7 @@ export class InlineCompletionService {
         abortController.signal,
       )
     } catch (error) {
+      disposeInvalidation()
       await result.session.release()
       if (!abortController.signal.aborted) {
         this.finishRevision(revision)
@@ -219,6 +288,7 @@ export class InlineCompletionService {
       this.state.kind !== 'generating' ||
       this.state.abortController !== abortController
     ) {
+      disposeInvalidation()
       await result.session.release()
       this.finishRevision(revision)
       return
@@ -229,7 +299,10 @@ export class InlineCompletionService {
       surfaceId: randomUUID(),
       sessionId: randomUUID(),
       target: result.session,
+      disposeInvalidation,
       text,
+      canApply: result.session.canApply,
+      errorCode: null,
     }
     const surface = this.surfaces.acquire('completion', suggestion.surfaceId, () =>
       this.handleSurfaceRevoked(suggestion.surfaceId),
@@ -241,49 +314,28 @@ export class InlineCompletionService {
     }
 
     this.state = { kind: 'preparing', suggestion, surface }
-    const prepared = await surface.present(
+    const bindings: CompletionInputSessionRequest['bindings'] = [
       {
-        surfaceId: suggestion.surfaceId,
-        kind: 'completion',
-        language: this.assistantSettings.getSnapshot().language,
-        text,
+        shortcut: { modifiers: [], key: 'Escape' },
+        command: dismissCommand,
+        suppress: true,
       },
-      capture.caret.caretRect!,
-    )
-    if (!this.isPreparing(suggestion, surface)) {
-      await surface.dismiss()
-      await suggestion.target.release()
-      return
+    ]
+    if (suggestion.canApply) {
+      bindings.unshift({
+        shortcut: { modifiers: [], key: 'Tab' },
+        command: acceptCommand,
+        suppress: true,
+      })
     }
-    if (!prepared) {
-      this.cancel()
-      return
-    }
-
     const activated = await suggestion.target.activateInputInterception({
       sessionId: suggestion.sessionId,
-      bindings: [
-        {
-          shortcut: { modifiers: [], key: 'Tab' },
-          command: acceptCommand,
-          suppress: true,
-        },
-        {
-          shortcut: { modifiers: [], key: 'Escape' },
-          command: dismissCommand,
-          suppress: true,
-        },
-      ],
+      bindings,
       dismissOnOtherKeyboardInput: true,
       dismissOnPointerInput: true,
       dismissOnFocusChange: true,
     })
     if (!this.isPreparing(suggestion, surface)) {
-      await surface.dismiss()
-      if (activated.ok) {
-        await suggestion.target.deactivateInputInterception(suggestion.sessionId)
-      }
-      await suggestion.target.release()
       return
     }
     if (!activated.ok) {
@@ -294,22 +346,19 @@ export class InlineCompletionService {
       return
     }
 
+    const prepared = await surface.present(this.viewState(suggestion, false), result.session.anchor)
+    if (!this.isPreparing(suggestion, surface)) {
+      return
+    }
+    if (!prepared) {
+      this.cancel()
+      return
+    }
+
     this.state = { kind: 'visible', suggestion, surface }
     if (!surface.reveal()) {
       this.cancel()
     }
-  }
-
-  private isEligible(capture: RichContextCapture): boolean {
-    return (
-      capture.control.isEditable &&
-      capture.control.isReadOnly !== true &&
-      !capture.control.isPassword &&
-      capture.selection.status === 'empty' &&
-      capture.caret.caretPosition === 'end' &&
-      capture.caret.caretRect !== null &&
-      capture.caret.before.trim().length > 0
-    )
   }
 
   private isCurrent(revision: number): boolean {
@@ -326,7 +375,7 @@ export class InlineCompletionService {
   }
 
   private async commit(visible: Extract<CompletionState, { kind: 'visible' }>): Promise<void> {
-    if (this.state !== visible) {
+    if (this.state !== visible || !visible.suggestion.canApply) {
       return
     }
     const committing: Extract<CompletionState, { kind: 'committing' }> = {
@@ -337,40 +386,83 @@ export class InlineCompletionService {
     }
     this.state = committing
     this.revision += 1
-    await visible.surface.dismiss()
+    if (!visible.surface.update(this.viewState(visible.suggestion, true))) {
+      this.cancel()
+      return
+    }
+    let result
     try {
-      const result = await visible.suggestion.target.insertText(visible.suggestion.text)
-      if (!result.ok) {
-        console.error(
-          `Native text insertion failed: ${result.error.code}: ${result.error.debugMessage}`,
-        )
-      } else {
-        this.insertedContext = {
-          target: visible.suggestion.target.context.target,
-          before: visible.suggestion.target.context.caret.before + visible.suggestion.text,
-          after: visible.suggestion.target.context.caret.after,
-        }
-      }
+      result = await visible.suggestion.target.applyTextEdit(visible.suggestion.text)
     } catch (error) {
-      console.error('Native text insertion failed.', error)
+      console.error('Completion text insertion failed.', error)
+      result = {
+        ok: false as const,
+        error: {
+          code: 'textEditFailed',
+          debugMessage: error instanceof Error ? error.message : String(error),
+        },
+      }
     }
     try {
       await visible.suggestion.target.deactivateInputInterception(visible.suggestion.sessionId)
     } catch (error) {
-      console.error('Could not deactivate native input interception.', error)
+      console.error('Could not deactivate input interception.', error)
     }
     try {
+      visible.suggestion.disposeInvalidation()
       await visible.suggestion.target.release()
     } catch (error) {
       console.error('Could not release completion context.', error)
     }
 
     const pendingActivity = this.state === committing ? committing.pendingActivity : null
-    if (this.state === committing) {
-      this.state = { kind: 'idle' }
+    if (result.ok) {
+      this.insertedContext = {
+        targetId: visible.suggestion.target.insertion.targetId,
+        before: visible.suggestion.target.insertion.before + visible.suggestion.text,
+        after: visible.suggestion.target.insertion.after,
+      }
+      await visible.surface.dismiss()
+      if (this.state === committing) {
+        this.state = { kind: 'idle' }
+      }
+      return
     }
     if (pendingActivity) {
+      await visible.surface.dismiss()
+      if (this.state === committing) {
+        this.state = { kind: 'idle' }
+      }
       this.handleInputActivity(pendingActivity)
+      return
+    }
+    console.error(
+      `Completion text insertion failed: ${result.error.code}: ${result.error.debugMessage}`,
+    )
+    visible.suggestion.canApply = false
+    visible.suggestion.errorCode = result.error.code
+    if (this.state === committing) {
+      this.state = { kind: 'visible', suggestion: visible.suggestion, surface: visible.surface }
+      visible.surface.update(this.viewState(visible.suggestion, false))
+    }
+  }
+
+  private async retry(visible: Extract<CompletionState, { kind: 'visible' }>): Promise<void> {
+    if (this.state !== visible) {
+      return
+    }
+    this.state = { kind: 'idle' }
+    this.revision += 1
+    const revision = this.revision
+    visible.suggestion.disposeInvalidation()
+    await visible.surface.dismiss()
+    try {
+      await visible.suggestion.target.deactivateInputInterception(visible.suggestion.sessionId)
+    } finally {
+      await visible.suggestion.target.release()
+    }
+    if (this.isCurrent(revision)) {
+      await this.generate(revision)
     }
   }
 
@@ -387,6 +479,7 @@ export class InlineCompletionService {
         break
       case 'preparing':
       case 'visible':
+        current.suggestion.disposeInvalidation()
         void current.surface.dismiss().catch((error) => {
           console.error('Could not dismiss inline completion.', error)
         })
@@ -394,12 +487,17 @@ export class InlineCompletionService {
           void current.suggestion.target
             .deactivateInputInterception(current.suggestion.sessionId)
             .catch((error) => {
-              console.error('Could not deactivate native input interception.', error)
+              console.error('Could not deactivate input interception.', error)
             })
+            .then(() => current.suggestion.target.release())
+            .catch((error) => {
+              console.error('Could not release completion context.', error)
+            })
+        } else {
+          void current.suggestion.target.release().catch((error) => {
+            console.error('Could not release completion context.', error)
+          })
         }
-        void current.suggestion.target.release().catch((error) => {
-          console.error('Could not release completion context.', error)
-        })
         break
       case 'committing':
         break
@@ -424,39 +522,44 @@ export class InlineCompletionService {
     }
   }
 
-  private matchesInsertedContext(capture: RichContextCapture): boolean {
+  private matchesInsertedContext(capture: CompletionInsertionContext): boolean {
     const inserted = this.insertedContext
-    if (!inserted || !this.matchesTarget(inserted.target, capture.target)) {
+    if (!inserted || inserted.targetId !== capture.targetId) {
       return false
     }
 
     const expectedBefore = this.normalizeLineEndings(inserted.before)
-    const actualBefore = this.normalizeLineEndings(capture.caret.before)
+    const actualBefore = this.normalizeLineEndings(capture.before)
     const beforeMatches =
       expectedBefore === actualBefore ||
-      (capture.caret.beforeTruncated && expectedBefore.endsWith(actualBefore))
+      (capture.beforeTruncated && expectedBefore.endsWith(actualBefore))
     return (
       beforeMatches &&
-      this.normalizeLineEndings(inserted.after) === this.normalizeLineEndings(capture.caret.after)
-    )
-  }
-
-  private matchesTarget(
-    expected: RichContextCapture['target'],
-    actual: RichContextCapture['target'],
-  ): boolean {
-    return (
-      expected.window.hwnd === actual.window.hwnd &&
-      expected.window.processId === actual.window.processId &&
-      expected.focusedControl.automationId === actual.focusedControl.automationId &&
-      expected.focusedControl.controlType === actual.focusedControl.controlType &&
-      expected.focusedControl.className === actual.focusedControl.className &&
-      expected.focusedControl.runtimeId === actual.focusedControl.runtimeId
+      this.normalizeLineEndings(inserted.after) === this.normalizeLineEndings(capture.after)
     )
   }
 
   private normalizeLineEndings(value: string): string {
     return value.replaceAll('\r\n', '\n')
+  }
+
+  private viewState(
+    suggestion: CompletionSuggestion,
+    isApplying: boolean,
+  ): CompletionSurfaceViewState {
+    const settings = this.assistantSettings.getSnapshot()
+    const warningLimit = settings.assistant.writing.longTextWarningLimit
+    return {
+      surfaceId: suggestion.surfaceId,
+      kind: 'completion',
+      language: settings.language,
+      contextHint: suggestion.target.context.kind === 'browser-page' ? 'browser-extension' : null,
+      text: suggestion.text,
+      canApply: suggestion.canApply,
+      longTextWarning: warningLimit !== null && Array.from(suggestion.text).length > warningLimit,
+      isApplying,
+      errorCode: suggestion.errorCode,
+    }
   }
 
   dispose(): void {
@@ -477,7 +580,7 @@ export class InlineCompletionService {
         }
       })
       .catch((error) => {
-        console.error('Could not stop native input observation.', error)
+        console.error('Could not stop input observation.', error)
       })
   }
 }
