@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { FoundryLocalManager, type IModel } from 'foundry-local-sdk'
+import type { ChatMessage, LoadedModelTarget } from '@main/assistant/inference/ports'
 import type {
   FoundryRuntimeSnapshot,
   ModelCatalogItem,
@@ -8,6 +9,7 @@ import type {
   ModelDownloadSnapshot,
   ModelTarget,
 } from '@shared/contracts/models'
+import type { InferenceParameters } from '@shared/contracts/settings'
 import {
   FoundryConfigurationError,
   FoundryModelAlreadyLoadedError,
@@ -62,6 +64,17 @@ function targetsMatch(left: ModelTarget | null, right: ModelTarget): boolean {
   return left?.modelId === right.modelId && left.variantId === right.variantId
 }
 
+/** Reads a cancelled generation to the end so the model becomes free again. */
+async function drainStream(stream: AsyncIterator<unknown>): Promise<void> {
+  try {
+    while (!(await stream.next()).done) {
+      // The remaining chunks belong to a generation nobody is waiting for any more.
+    }
+  } catch (error) {
+    console.error('Could not finish a cancelled generation.', error)
+  }
+}
+
 function uniqueVariants(model: IModel): IModel[] {
   const variants = model.variants.length > 0 ? model.variants : [model]
   const seen = new Set<string>()
@@ -80,6 +93,7 @@ export class FoundryService {
   private executionProvidersPromise: Promise<void> | null = null
   private loadedModel: IModel | null = null
   private operationQueue: Promise<void> = Promise.resolve()
+  private modelReservation: Promise<void> = Promise.resolve()
   private refreshPromise: Promise<ModelCatalogSnapshot> | null = null
   private downloadPromise: Promise<void> | null = null
   private activeDownloadController: AbortController | null = null
@@ -149,6 +163,69 @@ export class FoundryService {
 
   getDownloadSnapshot(): ModelDownloadSnapshot {
     return cloneDownloadSnapshot(this.downloadSnapshot)
+  }
+
+  getLoadedTarget(): LoadedModelTarget | null {
+    const { loadedModelId, loadedVariantId } = this.runtimeSnapshot
+    return loadedModelId && loadedVariantId
+      ? { modelId: loadedModelId, variantId: loadedVariantId }
+      : null
+  }
+
+  async *generateText(
+    messages: ChatMessage[],
+    parameters: InferenceParameters,
+    signal: AbortSignal,
+  ): AsyncGenerator<string> {
+    const release = await this.reserveModel()
+    const model = this.loadedModel
+    if (!model || signal.aborted) {
+      release()
+      return
+    }
+
+    const client = model.createChatClient()
+    client.settings.temperature = parameters.temperature
+    client.settings.topP = parameters.topP
+    client.settings.topK = parameters.topK
+    client.settings.maxTokens = parameters.maxTokens
+    // Despite the OpenAI name, Foundry Local treats this as a repetition penalty where 1 is
+    // neutral. Sending the OpenAI-neutral 0 makes every model emit one repeated token.
+    client.settings.frequencyPenalty = parameters.repetitionPenalty
+    client.settings.presencePenalty = parameters.presencePenalty
+
+    // Iterated by hand rather than with `for await` so that abandoning the generator does not
+    // close the stream: the caller has to be able to walk away while the model finishes.
+    const stream = client.completeStreamingChat(messages)[Symbol.asyncIterator]()
+    try {
+      while (true) {
+        const chunk = await stream.next()
+        if (chunk.done || signal.aborted) {
+          break
+        }
+        const delta: unknown = chunk.value?.choices?.[0]?.delta?.content
+        if (typeof delta === 'string' && delta.length > 0) {
+          yield delta
+        }
+      }
+    } finally {
+      // Foundry Local has no way to stop a running generation, so the model stays reserved until
+      // the native stream ends on its own. Releasing here would let the next request overlap it.
+      void drainStream(stream).finally(release)
+    }
+  }
+
+  /**
+   * Reserves the loaded model until the returned callback runs. Generating and loading or
+   * unloading must never overlap, because there is a single model instance behind them.
+   */
+  private reserveModel(): Promise<() => void> {
+    const previous = this.modelReservation
+    let release = (): void => undefined
+    this.modelReservation = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    return previous.then(() => release)
   }
 
   subscribeCatalog(listener: SnapshotListener<ModelCatalogSnapshot>): () => void {
@@ -324,6 +401,7 @@ export class FoundryService {
         error: null,
       })
 
+      const release = await this.reserveModel()
       try {
         const manager = await this.ensureManager()
         await this.ensureExecutionProviders(manager)
@@ -346,6 +424,8 @@ export class FoundryService {
       } catch (error) {
         this.setRuntimeError(error)
         throw error
+      } finally {
+        release()
       }
     })
   }
@@ -358,6 +438,7 @@ export class FoundryService {
 
       this.patchRuntime({ operation: 'unloading', error: null })
 
+      const release = await this.reserveModel()
       const model = this.loadedModel
       try {
         if (await model.isLoaded()) {
@@ -378,6 +459,8 @@ export class FoundryService {
       } catch (error) {
         this.setRuntimeError(error)
         throw error
+      } finally {
+        release()
       }
     })
   }
