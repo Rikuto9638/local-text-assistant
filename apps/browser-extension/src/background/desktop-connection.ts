@@ -414,7 +414,8 @@ export class DesktopConnection {
       } else {
         await browser.storage.local.set({ [portStorageKey]: port })
       }
-      if (port === this.snapshot.port) {
+      const portChanged = port !== this.snapshot.port
+      if (!portChanged && this.snapshot.state === 'connected') {
         this.updateSnapshot({})
         return
       }
@@ -422,9 +423,13 @@ export class DesktopConnection {
         port,
         address: `127.0.0.1:${port}`,
         reconnectAttempt: 0,
+        reconnectInMs: null,
         lastError: null,
       })
-      this.socket?.close(1000, 'Connection port changed.')
+      this.socket?.close(
+        1000,
+        portChanged ? 'Connection port changed.' : 'Connection retry requested.',
+      )
       this.connect()
     } catch (error) {
       this.updateSnapshot({ lastError: errorMessage(error) })
