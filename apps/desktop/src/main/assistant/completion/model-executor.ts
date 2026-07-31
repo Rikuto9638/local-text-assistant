@@ -7,18 +7,18 @@ import type { CompletionExecution, CompletionExecutor } from './executor'
 // Inline suggestions are a sentence or two, so they never need the budget an action gets.
 const maxCompletionTokens = 64
 
+/** Below this an overlap reads as a real repetition, as in "ha" continued by "ha!". */
+const shortestEcho = 8
+
 /**
  * Models often restate what the user already typed before continuing it. Inserting that would
- * duplicate text in the document, so drop the repeated prefix. Only a repeat of at least half the
- * typed text counts: a shorter overlap is usually a real continuation, as in "とても" followed by
- * "もどかしい".
+ * duplicate text in the document, so drop the repeated prefix. It only counts as a repeat when it
+ * covers at least half of the typed text: a shorter overlap is usually a genuine continuation,
+ * as in "とても" followed by "もどかしい".
  */
 function withoutEchoedText(suggestion: string, typed: string): string {
-  for (
-    let length = Math.min(suggestion.length, typed.length);
-    length * 2 >= typed.length;
-    length -= 1
-  ) {
+  const longest = Math.min(suggestion.length, typed.length)
+  for (let length = longest; length >= shortestEcho && length * 2 >= typed.length; length -= 1) {
     if (typed.endsWith(suggestion.slice(0, length))) {
       return suggestion.slice(length)
     }
