@@ -13,6 +13,9 @@ import {
   browserProviderWelcomeMessageSchema,
   browserPageCaptureParamsSchema,
   browserCaptureChunkParamsSchema,
+  browserEditApplyParamsSchema,
+  browserEditPrepareParamsSchema,
+  browserEditReleaseParamsSchema,
   createBrowserProviderUrl,
   getDefaultBrowserProviderPort,
   parseBrowserProviderEnvelope,
@@ -25,6 +28,7 @@ import { probeActivePage } from '@/background/page-probe'
 import { inspectContext } from '@/background/context-inspect'
 import { captureContext } from '@/background/page-capture'
 import { ContextTransferStore } from '@/background/transfer'
+import { BrowserEditStore } from '@/background/edit'
 
 const portStorageKey = 'browserExtensionPort'
 const instanceIdStorageKeys = {
@@ -60,6 +64,7 @@ export class DesktopConnection {
   private started = false
   private snapshot!: DiagnosticSnapshot
   private readonly pageTransfers = new ContextTransferStore()
+  private readonly edits = new BrowserEditStore()
 
   async start(): Promise<void> {
     if (this.started) {
@@ -115,6 +120,7 @@ export class DesktopConnection {
         browserProviderCapabilities.inspectContext,
         browserProviderCapabilities.provideGeometry,
         browserProviderCapabilities.captureContext,
+        browserProviderCapabilities.editContext,
       ],
       port,
       address: `127.0.0.1:${port}`,
@@ -130,6 +136,7 @@ export class DesktopConnection {
   private connect(): void {
     const generation = ++this.generation
     this.pageTransfers.clear()
+    this.edits.clear()
     this.clearConnectionTimers()
     void browser.alarms.clear(reconnectAlarmName)
     this.updateSnapshot({
@@ -168,6 +175,7 @@ export class DesktopConnection {
               browserProviderCapabilities.inspectContext,
               browserProviderCapabilities.provideGeometry,
               browserProviderCapabilities.captureContext,
+              browserProviderCapabilities.editContext,
             ],
           },
         })
@@ -235,6 +243,7 @@ export class DesktopConnection {
         return
       }
       this.socket = null
+      this.edits.clear()
       this.clearConnectionTimers()
       const reason = event.reason || `Connection closed with code ${event.code}.`
       this.updateSnapshot({
@@ -430,6 +439,75 @@ export class DesktopConnection {
             error: { code: 'request-failed', message: errorMessage(error) },
           })
         }
+        return
+      }
+
+      if (message.method === browserProviderMethods.prepareEdit) {
+        const params = browserEditPrepareParamsSchema.safeParse(message.params)
+        if (!params.success) {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: false,
+            error: { code: 'invalid-params', message: 'The edit target parameters are invalid.' },
+          })
+          return
+        }
+        try {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: true,
+            result: await this.edits.prepare(params.data),
+          })
+        } catch (error) {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: false,
+            error: { code: 'request-failed', message: errorMessage(error) },
+          })
+        }
+        return
+      }
+
+      if (message.method === browserProviderMethods.applyEdit) {
+        const params = browserEditApplyParamsSchema.safeParse(message.params)
+        if (!params.success) {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: false,
+            error: { code: 'invalid-params', message: 'The browser edit is invalid.' },
+          })
+          return
+        }
+        this.send({
+          type: 'response',
+          requestId: message.requestId,
+          ok: true,
+          result: await this.edits.apply(params.data),
+        })
+        return
+      }
+
+      if (message.method === browserProviderMethods.releaseEdit) {
+        const params = browserEditReleaseParamsSchema.safeParse(message.params)
+        if (!params.success) {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: false,
+            error: { code: 'invalid-params', message: 'The edit token is invalid.' },
+          })
+          return
+        }
+        this.send({
+          type: 'response',
+          requestId: message.requestId,
+          ok: true,
+          result: await this.edits.release(params.data.targetToken),
+        })
         return
       }
 

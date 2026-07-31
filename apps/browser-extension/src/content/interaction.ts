@@ -176,10 +176,13 @@ function caretPosition(
   }
   const contents = document.createRange()
   contents.selectNodeContents(element)
-  if (range.compareBoundaryPoints(Range.START_TO_START, contents) === 0) {
+  const contentLength = contents.toString().length
+  contents.setEnd(range.startContainer, range.startOffset)
+  const caretOffset = contents.toString().length
+  if (caretOffset === 0) {
     return 'start'
   }
-  if (range.compareBoundaryPoints(Range.END_TO_END, contents) === 0) {
+  if (caretOffset === contentLength) {
     return 'end'
   }
   return 'middle'

@@ -60,6 +60,8 @@ type BrowserPreparedAction = PreparedActionBase & {
   kind: 'browser-page'
   modelContext: BrowserModelContext | null
   snapshotSource: 'captured' | 'cache' | null
+  interaction: BrowserInteractionSession | null
+  applyErrorCode: string | null
 }
 
 type PreparedAction = NativePreparedAction | BrowserPreparedAction
@@ -74,8 +76,6 @@ const parameterKindByAction = {
   ask: 'question',
   draft: 'instruction',
 } as const
-
-const browserPreviewActions = new Set<AssistantAction>(['explain', 'summarize', 'ask', 'translate'])
 
 function needsParameters(action: AssistantAction): action is keyof typeof parameterKindByAction {
   return action in parameterKindByAction
@@ -114,6 +114,35 @@ function resultBehavior(
 
 function originalText(capture: RichContextCapture): string {
   return capture.selection.status === 'present' ? capture.selection.text : capture.input.text
+}
+
+function browserResultBehavior(
+  action: AssistantAction,
+  context: BrowserModelContext,
+): ResultSurfaceViewState['behavior'] {
+  if (action === 'explain' || action === 'summarize' || action === 'ask') {
+    return 'preview'
+  }
+  if (context.interaction.selection.status === 'present') {
+    return context.interaction.geometry.focusedElement.isEditable ? 'replaceSelection' : 'preview'
+  }
+  return action === 'draft' || action === 'continue' ? 'insertAtCaret' : 'replaceInput'
+}
+
+function browserOriginalText(context: BrowserModelContext): string {
+  return context.interaction.selection.status === 'present'
+    ? context.interaction.selection.text
+    : (context.interaction.editor?.value ?? '')
+}
+
+function browserEditError(code: 'target-invalid' | 'unsupported' | 'rejected' | 'failed'): string {
+  if (code === 'target-invalid') {
+    return 'contextInvalid'
+  }
+  if (code === 'unsupported') {
+    return 'editUnsupported'
+  }
+  return 'textEditFailed'
 }
 
 function languagePolicy(
@@ -217,11 +246,6 @@ export class ActionService {
     const interaction = current.interaction
     if (interaction.kind === 'browser-page') {
       const anchor = current.anchor
-      if (!browserPreviewActions.has(input.action)) {
-        await this.dismissForTransition(current)
-        this.showError('browserExtensionActionUnavailable', anchor)
-        return
-      }
       this.prepared = {
         kind: 'browser-page',
         action: input.action,
@@ -234,6 +258,8 @@ export class ActionService {
         canApply: false,
         modelContext: null,
         snapshotSource: null,
+        interaction,
+        applyErrorCode: null,
       }
       if (needsParameters(input.action)) {
         await this.dismissForTransition(current, true)
@@ -463,12 +489,14 @@ export class ActionService {
         await this.dismissFinal(current)
         return
       case 'retry': {
-        await this.dismissForTransition(current)
+        const interaction =
+          session.prepared.kind === 'browser-page' ? session.prepared.interaction : null
+        await this.dismissForTransition(current, interaction !== null)
         const loading = this.presentLoading(
           session.prepared.action,
           session.prepared.anchor,
           session.prepared.kind === 'native-application' ? session.prepared.inspection : null,
-          null,
+          interaction,
           session.prepared.workArea,
         )
         if (loading) {
@@ -482,11 +510,14 @@ export class ActionService {
           await this.dismissFinal(current)
           return
         }
-        if (
-          session.prepared.kind !== 'native-application' ||
-          !session.prepared.canApply ||
-          !session.prepared.capture.contextToken
-        ) {
+        if (!session.prepared.canApply) {
+          return
+        }
+        if (session.prepared.kind === 'browser-page') {
+          await this.applyBrowserResult(current, session)
+          return
+        }
+        if (!session.prepared.capture.contextToken) {
           return
         }
         await this.applyResult(current, session)
@@ -531,9 +562,25 @@ export class ActionService {
       if (!prepared || prepared.kind !== 'browser-page') {
         return
       }
-      this.operation = null
-      prepared.modelContext = projectBrowserContext(capture.context)
+      const modelContext = projectBrowserContext(capture.context)
+      prepared.modelContext = modelContext
       prepared.snapshotSource = capture.source
+      prepared.behavior = browserResultBehavior(prepared.action, modelContext)
+      prepared.original = browserOriginalText(modelContext)
+      if (prepared.behavior === 'preview') {
+        prepared.interaction = null
+      } else {
+        const edit = await interaction.prepareEdit(prepared.behavior)
+        if (!this.isCurrent(operation, loading)) {
+          return
+        }
+        prepared.canApply = edit.ok
+        if (!edit.ok) {
+          prepared.applyErrorCode = browserEditError(edit.error.code)
+          prepared.interaction = null
+        }
+      }
+      this.operation = null
       await this.executePrepared(loading)
     } catch (error) {
       if (operation.abortController.signal.aborted || !this.isCurrent(operation, loading)) {
@@ -579,9 +626,14 @@ export class ActionService {
       return
     }
     this.operation = null
-    await this.dismissForTransition(loading)
+    const preserveInteraction = prepared.kind === 'browser-page' && prepared.interaction !== null
+    await this.dismissForTransition(loading, preserveInteraction)
     this.resultSession = { prepared, result }
-    this.presentResult(prepared, result, null)
+    this.presentResult(
+      prepared,
+      result,
+      prepared.kind === 'browser-page' ? prepared.applyErrorCode : null,
+    )
   }
 
   private async applyResult(current: ActiveActionSurface, session: ResultSession): Promise<void> {
@@ -625,6 +677,49 @@ export class ActionService {
     this.presentResult(session.prepared, session.result, result.error.code, current)
   }
 
+  private async applyBrowserResult(
+    current: ActiveActionSurface,
+    session: ResultSession,
+  ): Promise<void> {
+    if (session.prepared.kind !== 'browser-page' || !session.prepared.interaction) {
+      return
+    }
+    const applying = {
+      surfaceId: current.state.surfaceId,
+      kind: 'applying' as const,
+      language: current.state.language,
+      action: session.prepared.action,
+    }
+    current.state = applying
+    current.lease.update(applying)
+    let result
+    try {
+      result = await session.prepared.interaction.applyTextEdit(session.result)
+    } catch (error) {
+      console.error('Could not apply the browser assistant result.', error)
+      result = {
+        ok: false as const,
+        error: {
+          code: 'failed' as const,
+          message: String(error),
+        },
+      }
+    }
+    if (this.active !== current) {
+      return
+    }
+    if (result.ok) {
+      await this.dismissFinal(current)
+      return
+    }
+    console.error(`Could not apply browser assistant result: ${result.error.message}`)
+    session.prepared.applyErrorCode = browserEditError(result.error.code)
+    if (['target-invalid', 'unsupported', 'failed'].includes(result.error.code)) {
+      session.prepared.canApply = false
+    }
+    this.presentResult(session.prepared, session.result, session.prepared.applyErrorCode, current)
+  }
+
   private presentResult(
     prepared: PreparedAction,
     result: string,
@@ -651,7 +746,7 @@ export class ActionService {
       state,
       prepared.anchor,
       prepared.kind === 'native-application' ? prepared.inspection : null,
-      null,
+      prepared.kind === 'browser-page' ? prepared.interaction : null,
       prepared.workArea,
     )
   }
@@ -871,8 +966,11 @@ export class ActionService {
     this.cancelOperation()
     const token =
       this.prepared?.kind === 'native-application' ? this.prepared.capture.contextToken : null
+    const browserInteraction =
+      this.prepared?.kind === 'browser-page' ? this.prepared.interaction : null
     this.prepared = null
     this.resultSession = null
+    browserInteraction?.release()
     if (token) {
       void this.context.releaseContext(token).catch((error) => {
         console.error('Could not release assistant context.', error)

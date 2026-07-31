@@ -4,6 +4,12 @@ import {
   browserPageContextSchema,
   browserContextInspectResultSchema,
   browserPageProbeResultSchema,
+  browserEditApplyResultSchema,
+  browserEditApplyParamsSchema,
+  browserEditPrepareResultSchema,
+  browserEditPrepareParamsSchema,
+  browserEditReleaseResultSchema,
+  browserEditReleaseParamsSchema,
   browserProviderCapabilities,
   browserProviderMethods,
   type BrowserContextInspectParams,
@@ -13,6 +19,12 @@ import {
   type BrowserProviderIdentity,
   type BrowserPageCaptureLimits,
   type BrowserPageContext,
+  type BrowserEditApplyParams,
+  type BrowserEditApplyResult,
+  type BrowserEditPrepareParams,
+  type BrowserEditPrepareResult,
+  type BrowserEditReleaseParams,
+  type BrowserEditReleaseResult,
 } from '@local-text-assistant/protocols/providers/browser'
 import { createHash } from 'node:crypto'
 import type {
@@ -127,5 +139,32 @@ export class BrowserProvider implements BrowserProviderContract {
       context,
     }
     return { context, source: 'captured' }
+  }
+
+  async prepareEdit(params: BrowserEditPrepareParams): Promise<BrowserEditPrepareResult> {
+    return browserEditPrepareResultSchema.parse(
+      await this.request(
+        browserProviderMethods.prepareEdit,
+        browserEditPrepareParamsSchema.parse(params),
+      ),
+    )
+  }
+
+  async applyEdit(params: BrowserEditApplyParams): Promise<BrowserEditApplyResult> {
+    return browserEditApplyResultSchema.parse(
+      await this.request(
+        browserProviderMethods.applyEdit,
+        browserEditApplyParamsSchema.parse(params),
+      ),
+    )
+  }
+
+  async releaseEdit(params: BrowserEditReleaseParams): Promise<BrowserEditReleaseResult> {
+    return browserEditReleaseResultSchema.parse(
+      await this.request(
+        browserProviderMethods.releaseEdit,
+        browserEditReleaseParamsSchema.parse(params),
+      ),
+    )
   }
 }

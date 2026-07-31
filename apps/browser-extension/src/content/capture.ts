@@ -283,7 +283,29 @@ export function captureDocument(request: CaptureRequest): BrowserDocumentCapture
   const focusedNodeId = closestId(active)
   const selection = getSelection()
   let selectionValue: BrowserPageInteraction['selection'] = { status: 'empty' }
-  if (selection && !selection.isCollapsed && selection.rangeCount) {
+  if (
+    (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) &&
+    active.type !== 'password' &&
+    active.selectionStart !== null &&
+    active.selectionEnd !== null &&
+    active.selectionStart !== active.selectionEnd &&
+    focusedNodeId
+  ) {
+    selectionValue = {
+      status: 'present',
+      text: active.value.slice(active.selectionStart, active.selectionEnd),
+      start: {
+        documentId: request.documentId,
+        nodeId: focusedNodeId,
+        offset: active.selectionStart,
+      },
+      end: {
+        documentId: request.documentId,
+        nodeId: focusedNodeId,
+        offset: active.selectionEnd,
+      },
+    }
+  } else if (selection && !selection.isCollapsed && selection.rangeCount) {
     const range = selection.getRangeAt(0)
     const startId = closestId(range.startContainer)
     const endId = closestId(range.endContainer)

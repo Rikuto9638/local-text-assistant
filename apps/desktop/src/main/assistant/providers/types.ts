@@ -8,6 +8,12 @@ import type {
   BrowserProviderIdentity,
   BrowserPageCaptureParams,
   BrowserPageContext,
+  BrowserEditApplyParams,
+  BrowserEditApplyResult,
+  BrowserEditPrepareParams,
+  BrowserEditPrepareResult,
+  BrowserEditReleaseParams,
+  BrowserEditReleaseResult,
 } from '@local-text-assistant/protocols/providers/browser'
 import type { ForegroundEvidence, ForegroundEvidenceResult } from '@shared/contracts/context'
 
@@ -47,6 +53,9 @@ export interface BrowserProviderContract extends AssistantProvider {
   probePage(params: BrowserPageProbeParams): Promise<BrowserPageProbeResult>
   inspectContext(params: BrowserContextInspectParams): Promise<BrowserContextInspectResult>
   captureContext(params: BrowserCaptureTarget): Promise<BrowserCapture>
+  prepareEdit(params: BrowserEditPrepareParams): Promise<BrowserEditPrepareResult>
+  applyEdit(params: BrowserEditApplyParams): Promise<BrowserEditApplyResult>
+  releaseEdit(params: BrowserEditReleaseParams): Promise<BrowserEditReleaseResult>
 }
 
 export type BrowserCaptureTarget = Omit<BrowserPageCaptureParams, 'limits'> & {

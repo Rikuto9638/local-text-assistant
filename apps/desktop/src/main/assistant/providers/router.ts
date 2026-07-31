@@ -282,6 +282,10 @@ export class ProviderRouter
           target,
           ...mapBrowserInteraction(inspection, verified.evidence),
         }
+        if (!provider.capabilities.has(providerCapabilities.editContext)) {
+          context.editor.isEditable = false
+        }
+        let targetToken: string | null = null
         return {
           ok: true,
           session: this.interactionSession(route.lease, {
@@ -312,6 +316,68 @@ export class ProviderRouter
                 throw new Error('The browser interaction target changed during capture.')
               }
               return source
+            },
+            prepareEdit: async (operation) => {
+              const editProvider = route.lease.use(providerCapabilities.editContext)
+              const result = await editProvider.prepareEdit({
+                activationId,
+                target: {
+                  tabId: target.tabId,
+                  documentId: target.documentId,
+                  revision: target.documentRevision,
+                  frameId: target.frameId,
+                },
+                operation,
+              })
+              if (!route.lease.isValid() && result.ok) {
+                void editProvider
+                  .releaseEdit({ targetToken: result.targetToken })
+                  .catch((error) =>
+                    console.error('Could not release stale browser edit target.', error),
+                  )
+                return {
+                  ok: false,
+                  error: {
+                    code: 'target-invalid' as const,
+                    message: 'The browser interaction session ended.',
+                  },
+                }
+              }
+              targetToken = result.ok ? result.targetToken : null
+              return result
+            },
+            applyTextEdit: async (text) => {
+              if (!targetToken) {
+                return {
+                  ok: false,
+                  error: {
+                    code: 'target-invalid',
+                    message: 'The browser edit target is unavailable.',
+                  },
+                }
+              }
+              const result = await route.lease
+                .use(providerCapabilities.editContext)
+                .applyEdit({ targetToken, text })
+              if (
+                result.ok ||
+                ['target-invalid', 'unsupported', 'failed'].includes(result.error.code)
+              ) {
+                targetToken = null
+              }
+              return result
+            },
+            releaseEdit: () => {
+              if (!targetToken || !route.lease.isValid()) {
+                targetToken = null
+                return
+              }
+              const token = targetToken
+              targetToken = null
+              void route.lease
+                .use(providerCapabilities.editContext)
+                .releaseEdit({ targetToken: token })
+                .catch((error) => console.error('Could not release browser edit target.', error))
             },
           }),
         }
@@ -562,6 +628,9 @@ export class ProviderRouter
           kind: 'browser-page'
           context: BrowserInteractionSession['context']
           captureContext: BrowserInteractionSession['captureContext']
+          prepareEdit: BrowserInteractionSession['prepareEdit']
+          applyTextEdit: BrowserInteractionSession['applyTextEdit']
+          releaseEdit(): void
         },
   ): InteractionSession {
     let released = false
@@ -583,6 +652,9 @@ export class ProviderRouter
           return
         }
         released = true
+        if (input.kind === 'browser-page') {
+          input.releaseEdit()
+        }
         listeners.clear()
         disposeRegistry()
         lease.release()
@@ -593,6 +665,8 @@ export class ProviderRouter
         kind: 'browser-page',
         context: input.context,
         captureContext: input.captureContext,
+        prepareEdit: input.prepareEdit,
+        applyTextEdit: input.applyTextEdit,
         ...lifecycle,
       }
     }

@@ -2,6 +2,9 @@ import type {
   BrowserContextInspectResult,
   BrowserCssRect,
   BrowserFrameGeometry,
+  BrowserEditApplyResult,
+  BrowserEditOperation,
+  BrowserEditPrepareResult,
 } from '@local-text-assistant/protocols/providers/browser'
 import type {
   ContextCaptureError,
@@ -50,6 +53,8 @@ export type BrowserInteractionSession = SessionLifecycle & {
   readonly kind: 'browser-page'
   readonly context: Extract<InteractionContext, { kind: 'browser-page' }>
   captureContext(): Promise<BrowserCapture>
+  prepareEdit(operation: BrowserEditOperation): Promise<BrowserEditPrepareResult>
+  applyTextEdit(text: string): Promise<BrowserEditApplyResult>
 }
 
 export type InteractionSession = NativeInteractionSession | BrowserInteractionSession

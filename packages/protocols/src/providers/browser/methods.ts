@@ -10,6 +10,9 @@ export const browserProviderMethods = {
   inspectContext: 'browser.context.inspect',
   captureContext: 'browser.context.capture',
   captureChunk: 'browser.context.chunk',
+  prepareEdit: 'browser.edit.prepare',
+  applyEdit: 'browser.edit.apply',
+  releaseEdit: 'browser.edit.release',
 } as const
 
 export type BrowserProviderMethod = z.infer<typeof browserProviderMethodSchema>

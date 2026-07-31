@@ -1,6 +1,7 @@
 export * from './capabilities.ts'
 export * from './connection.ts'
 export * from './errors.ts'
+export * from './edit.ts'
 export * from './health.ts'
 export * from './identity.ts'
 export * from './inspect.ts'

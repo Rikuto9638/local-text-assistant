@@ -2,6 +2,9 @@ import {
   browserContextInspectContentRequestSchema,
   browserDocumentCaptureRequestSchema,
   browserDocumentChunkRequestSchema,
+  browserEditApplyContentRequestSchema,
+  browserEditPrepareContentRequestSchema,
+  browserEditReleaseContentRequestSchema,
   browserPageProbeContentRequestSchema,
   type BrowserContextInspectContentResult,
   type BrowserPageProbeContentResult,
@@ -9,6 +12,7 @@ import {
 import { inspectInteraction } from '@/content/interaction'
 import { captureDocument, createDocumentTransfer, readDocumentChunk } from '@/content/capture'
 import { documentRevision } from '@/content/revision'
+import { applyEdit, prepareEdit, releaseEdit } from '@/content/edit'
 
 export default defineContentScript({
   matches: ['<all_urls>'],
@@ -16,6 +20,21 @@ export default defineContentScript({
   matchAboutBlank: true,
   main: () => {
     browser.runtime.onMessage.addListener((input: unknown, _sender, sendResponse) => {
+      const prepare = browserEditPrepareContentRequestSchema.safeParse(input)
+      if (prepare.success) {
+        sendResponse(prepareEdit(prepare.data))
+        return
+      }
+      const apply = browserEditApplyContentRequestSchema.safeParse(input)
+      if (apply.success) {
+        sendResponse(applyEdit(apply.data.targetToken, apply.data.text))
+        return
+      }
+      const release = browserEditReleaseContentRequestSchema.safeParse(input)
+      if (release.success) {
+        sendResponse({ released: releaseEdit(release.data.targetToken) })
+        return
+      }
       const capture = browserDocumentCaptureRequestSchema.safeParse(input)
       if (capture.success) {
         void createDocumentTransfer(captureDocument(capture.data))
