@@ -133,6 +133,14 @@ internal sealed class SharedHookHost : IDisposable
   {
     return _dispatcher.InvokeAsync(() =>
     {
+      if (!SurfaceKeyboardPolicy.IsKnownMode(request.KeyboardMode))
+      {
+        return new SurfaceShowResult(
+            false,
+            new NativeError(
+                "invalidRequest",
+                $"Unknown surface keyboard mode '{request.KeyboardMode}'."));
+      }
       if (_inputInterception is not null && !request.AllowInputInterception)
       {
         return new SurfaceShowResult(
@@ -181,6 +189,7 @@ internal sealed class SharedHookHost : IDisposable
             request.SurfaceId,
             request.Bounds,
             request.KeyboardNavigation,
+            request.KeyboardMode,
             request.PassThroughEnter,
             request.ActionShortcuts);
         return new SurfaceShowResult(true, null);
@@ -337,7 +346,14 @@ internal sealed class SharedHookHost : IDisposable
         return NativeMethods.CallNextHookEx(_keyboardHook, code, wParam, lParam);
       }
 
-      if (_surface.KeyboardNavigation &&
+      if (data.VirtualKey == NativeMethods.VkEscape &&
+          message is NativeMethods.WmKeyDown or NativeMethods.WmSysKeyDown)
+      {
+        _suppressedKeys[key] = new SuppressedInput(_surface.Id, null);
+        QueueDismissal(_surface.Id, "escape");
+        return 1;
+      }
+      else if (_surface.KeyboardNavigation &&
           _surface.PassThroughEnter &&
           data.VirtualKey == NativeMethods.VkReturn &&
           message is NativeMethods.WmKeyDown or NativeMethods.WmSysKeyDown)
@@ -347,7 +363,10 @@ internal sealed class SharedHookHost : IDisposable
       }
       else if (_surface.KeyboardNavigation &&
           message is NativeMethods.WmKeyDown or NativeMethods.WmSysKeyDown &&
-          SurfaceKeyboardPolicy.TryGetNavigationCommand(data.VirtualKey, out var command))
+          SurfaceKeyboardPolicy.TryGetNavigationCommand(
+              data.VirtualKey,
+              _surface.KeyboardMode,
+              out var command))
       {
         _suppressedKeys[key] = new SuppressedInput(_surface.Id, command);
         DispatchNavigation(_surface.Id, data.VirtualKey, command);
@@ -369,15 +388,24 @@ internal sealed class SharedHookHost : IDisposable
       else if (
           _surface.KeyboardNavigation &&
           message is NativeMethods.WmKeyDown or NativeMethods.WmSysKeyDown &&
+          SurfaceKeyboardPolicy.IsNonDismissingUtilityKey(data.VirtualKey))
+      {
+        return NativeMethods.CallNextHookEx(_keyboardHook, code, wParam, lParam);
+      }
+      else if (
+          _surface.KeyboardNavigation &&
+          message is NativeMethods.WmKeyDown or NativeMethods.WmSysKeyDown &&
+          _surface.KeyboardMode == SurfaceKeyboardPolicy.ReadOnlyResultMode &&
+          SurfaceKeyboardPolicy.IsBrowsingKey(data.VirtualKey))
+      {
+        return NativeMethods.CallNextHookEx(_keyboardHook, code, wParam, lParam);
+      }
+      else if (
+          _surface.KeyboardNavigation &&
+          message is NativeMethods.WmKeyDown or NativeMethods.WmSysKeyDown &&
           !SurfaceKeyboardPolicy.IsModifierKey(data.VirtualKey))
       {
         QueueDismissal(_surface.Id, "otherKeyboardInput");
-      }
-      else if (
-          data.VirtualKey == NativeMethods.VkEscape &&
-          message is NativeMethods.WmKeyDown or NativeMethods.WmSysKeyDown)
-      {
-        QueueDismissal(_surface.Id, "escape");
       }
     }
     return NativeMethods.CallNextHookEx(_keyboardHook, code, wParam, lParam);

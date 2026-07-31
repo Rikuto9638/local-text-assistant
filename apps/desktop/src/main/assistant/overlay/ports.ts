@@ -16,12 +16,15 @@ export interface OverlayInteractionPort extends NativeStatePort {
     surfaceId: string,
     bounds: PhysicalRect,
     keyboardNavigation: boolean,
+    keyboardMode: SurfaceKeyboardMode,
     actionShortcuts: SurfaceActionShortcut[],
     allowInputInterception: boolean,
     passThroughEnter: boolean,
   ): Promise<NativeOperationResult>
   hideSurface(surfaceId: string): Promise<boolean>
 }
+
+export type SurfaceKeyboardMode = 'passive' | 'menu' | 'result' | 'readOnlyResult' | 'completion'
 
 export type SurfaceKind = 'action' | 'completion'
 

@@ -6,6 +6,7 @@ internal sealed record SurfaceShowRequest(
     string SurfaceId,
     PhysicalRect Bounds,
     bool KeyboardNavigation,
+    string KeyboardMode,
     bool AllowInputInterception,
     bool PassThroughEnter,
     SurfaceActionShortcut[] ActionShortcuts);

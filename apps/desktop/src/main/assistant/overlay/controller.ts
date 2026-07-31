@@ -9,7 +9,7 @@ import type {
 } from '@shared/contracts/surface'
 import { ipcChannels } from '@shared/ipc/channels'
 import type { SurfaceInputRequested, SurfaceNavigationRequested } from '../dependencies'
-import type { OverlayInteractionPort } from './ports'
+import type { OverlayInteractionPort, SurfaceKeyboardMode } from './ports'
 
 type ActiveSurface = {
   state: SurfaceViewState
@@ -167,12 +167,27 @@ export class OverlayController {
             return shortcut ? [{ action, shortcut }] : []
           })
       : []
+    const keyboardMode: SurfaceKeyboardMode = (() => {
+      switch (current.state.kind) {
+        case 'menu':
+          return 'menu'
+        case 'result':
+          return current.state.behavior === 'preview' || !current.state.canApply
+            ? 'readOnlyResult'
+            : 'result'
+        case 'completion':
+          return 'completion'
+        default:
+          return 'passive'
+      }
+    })()
     const shown = await this.helper.showSurface(
       input.surfaceId,
       physicalBounds,
       current.state.kind === 'menu' ||
         current.state.kind === 'result' ||
         current.state.kind === 'completion',
+      keyboardMode,
       actionShortcuts,
       current.state.kind === 'completion',
       current.state.kind === 'completion',

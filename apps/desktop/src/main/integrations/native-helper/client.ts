@@ -24,6 +24,7 @@ import type { NativeHelperState } from '@shared/contracts/native-helper'
 import type { KeyboardShortcut } from '@shared/contracts/settings'
 import type { ContextCaptureLimits } from '@shared/contracts/settings'
 import type { SurfaceActionShortcut } from '@shared/contracts/surface'
+import type { SurfaceKeyboardMode } from '@main/assistant/overlay/ports'
 import {
   contextInspectionResultSchema,
   foregroundEvidenceResultSchema,
@@ -418,6 +419,7 @@ export class NativeHelperClient {
     surfaceId: string,
     bounds: PhysicalRect,
     keyboardNavigation: boolean,
+    keyboardMode: SurfaceKeyboardMode,
     actionShortcuts: SurfaceActionShortcut[],
     allowInputInterception: boolean,
     passThroughEnter: boolean,
@@ -428,6 +430,7 @@ export class NativeHelperClient {
         surfaceId,
         bounds,
         keyboardNavigation,
+        keyboardMode,
         allowInputInterception,
         passThroughEnter,
         actionShortcuts: actionShortcuts.map((shortcut) =>

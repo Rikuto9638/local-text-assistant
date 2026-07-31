@@ -6,6 +6,17 @@ namespace LocalTextAssistant.NativeHelper.Windows.Surface;
 internal static class SurfaceKeyboardPolicy
 {
   private const uint ExtendedKeyFlag = 0x01;
+  internal const string ReadOnlyResultMode = "readOnlyResult";
+
+  private static readonly IReadOnlySet<string> KeyboardModes =
+      new HashSet<string>(StringComparer.Ordinal)
+      {
+        "passive",
+        "menu",
+        "result",
+        ReadOnlyResultMode,
+        "completion",
+      };
 
   private static readonly IReadOnlyDictionary<string, uint> NamedVirtualKeys =
       new Dictionary<string, uint>(StringComparer.Ordinal)
@@ -58,7 +69,15 @@ internal static class SurfaceKeyboardPolicy
         ["IntlYen"] = 0x7D,
       };
 
-  internal static bool TryGetNavigationCommand(uint virtualKey, out string command)
+  internal static bool IsKnownMode(string mode)
+  {
+    return KeyboardModes.Contains(mode);
+  }
+
+  internal static bool TryGetNavigationCommand(
+      uint virtualKey,
+      string mode,
+      out string command)
   {
     var shift = NativeMethods.GetAsyncKeyState(NativeMethods.VkShift) < 0;
     var modified =
@@ -73,18 +92,40 @@ internal static class SurfaceKeyboardPolicy
       return false;
     }
 
-    command = virtualKey switch
+    command = mode switch
     {
-      NativeMethods.VkUp => "previous",
-      NativeMethods.VkDown => "next",
-      NativeMethods.VkTab => shift ? "reverseTab" : "next",
-      NativeMethods.VkHome => "first",
-      NativeMethods.VkEnd => "last",
-      NativeMethods.VkReturn => "activate",
-      NativeMethods.VkEscape => "dismiss",
+      "menu" => virtualKey switch
+      {
+        NativeMethods.VkUp => "previous",
+        NativeMethods.VkDown => "next",
+        NativeMethods.VkTab => shift ? "reverseTab" : "next",
+        NativeMethods.VkHome => "first",
+        NativeMethods.VkEnd => "last",
+        NativeMethods.VkReturn => "activate",
+        _ => string.Empty,
+      },
+      "result" or ReadOnlyResultMode or "completion" => virtualKey == NativeMethods.VkTab
+          ? shift ? "reverseTab" : "next"
+          : string.Empty,
       _ => string.Empty,
     };
     return command.Length > 0;
+  }
+
+  internal static bool IsNonDismissingUtilityKey(uint virtualKey)
+  {
+    return virtualKey is 0x13 // Pause
+        or 0x14 // Caps Lock
+        or 0x2C // Print Screen
+        or 0x90 // Num Lock
+        or 0x91 // Scroll Lock
+        or >= 0xAD and <= 0xAF // Volume mute/down/up
+        or >= 0xB0 and <= 0xB3; // Media next/previous/stop/play-pause
+  }
+
+  internal static bool IsBrowsingKey(uint virtualKey)
+  {
+    return virtualKey is 0x21 or 0x22; // Page Up / Page Down
   }
 
   internal static bool IsModifierKey(uint virtualKey)
