@@ -124,6 +124,9 @@ web_modules/
 !.yarn/sdks
 !.yarn/versions
 
+# AI assistant instructions
+CLAUDE.md
+
 # Others
 ~$*
 *~
