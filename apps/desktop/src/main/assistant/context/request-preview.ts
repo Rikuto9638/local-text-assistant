@@ -11,6 +11,7 @@ type ModelRequestPreview = {
   language: LanguagePolicy
   action?: AssistantAction
   parameters?: AssistantActionParameters
+  snapshotSource?: 'captured' | 'cache'
 }
 
 const actionNames: Record<AssistantAction, string> = {
@@ -259,6 +260,9 @@ export function formatModelRequestPreview(request: ModelRequestPreview): string 
     `• Context: ${
       request.context.kind === 'native-application' ? 'Native application' : 'Browser page'
     }`,
+    ...(request.context.kind === 'browser-page' && request.snapshotSource
+      ? [`• Page snapshot: ${request.snapshotSource === 'captured' ? 'Captured' : 'Reused'}`]
+      : []),
     ...section('USER PROFILE'),
     'Personal context',
     displayText(request.profile.personalContext),

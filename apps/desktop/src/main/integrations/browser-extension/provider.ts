@@ -12,16 +12,31 @@ import {
   type BrowserPageProbeResult,
   type BrowserProviderIdentity,
   type BrowserPageCaptureLimits,
-  type BrowserPageCaptureParams,
   type BrowserPageContext,
 } from '@local-text-assistant/protocols/providers/browser'
 import { createHash } from 'node:crypto'
-import type { BrowserProviderContract, ProviderCapability } from '@main/assistant/providers/types'
+import type {
+  BrowserCapture,
+  BrowserCaptureTarget,
+  BrowserProviderContract,
+  ProviderCapability,
+} from '@main/assistant/providers/types'
+
+type CachedCapture = {
+  snapshotId: string
+  tabId: number
+  documentId: string
+  revision: string
+  frameId: number
+  limits: BrowserPageCaptureLimits
+  context: BrowserPageContext
+}
 
 export class BrowserProvider implements BrowserProviderContract {
   readonly id: string
   readonly kind = 'browser-page' as const
   readonly capabilities: ReadonlySet<ProviderCapability>
+  private cachedCapture: CachedCapture | null = null
 
   constructor(
     readonly endpointId: string,
@@ -46,13 +61,27 @@ export class BrowserProvider implements BrowserProviderContract {
     )
   }
 
-  async captureContext(
-    params: Omit<BrowserPageCaptureParams, 'limits'>,
-  ): Promise<BrowserPageContext> {
+  async captureContext(params: BrowserCaptureTarget): Promise<BrowserCapture> {
+    const limits = this.captureLimits()
+    const cached = this.cachedCapture
+    if (
+      cached &&
+      cached.snapshotId === params.snapshotId &&
+      cached.tabId === params.target.tabId &&
+      cached.documentId === params.target.documentId &&
+      cached.revision === params.target.revision &&
+      cached.frameId === params.target.frameId &&
+      cached.limits.maxBytes === limits.maxBytes &&
+      cached.limits.maxNodes === limits.maxNodes
+    ) {
+      return { context: cached.context, source: 'cache' }
+    }
+
+    const { snapshotId, ...captureParams } = params
     const manifest = browserCaptureManifestSchema.parse(
       await this.request(browserProviderMethods.captureContext, {
-        ...params,
-        limits: this.captureLimits(),
+        ...captureParams,
+        limits,
       }),
     )
     const chunks = Array.from({ length: manifest.chunkCount }) as Buffer[]
@@ -87,6 +116,16 @@ export class BrowserProvider implements BrowserProviderContract {
     ) {
       throw new Error('The browser page context failed integrity validation.')
     }
-    return browserPageContextSchema.parse(JSON.parse(bytes.toString('utf8')))
+    const context = browserPageContextSchema.parse(JSON.parse(bytes.toString('utf8')))
+    this.cachedCapture = {
+      snapshotId,
+      tabId: params.target.tabId,
+      documentId: params.target.documentId,
+      revision: params.target.revision,
+      frameId: params.target.frameId,
+      limits,
+      context,
+    }
+    return { context, source: 'captured' }
   }
 }

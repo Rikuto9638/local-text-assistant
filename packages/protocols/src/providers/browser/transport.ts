@@ -4,7 +4,7 @@ import { browserProviderProtocolErrorSchema } from './errors.ts'
 import { browserProviderIdentitySchema } from './identity.ts'
 import { browserProviderMethodSchema } from './methods.ts'
 
-export const browserProviderProtocolVersion = 1
+export const browserProviderProtocolVersion = 2
 export const browserProviderTransportSchemaVersion = 1
 export const browserProviderHeartbeatIntervalMs = 20_000
 export const browserProviderMaxMessageBytes = 1024 * 1024

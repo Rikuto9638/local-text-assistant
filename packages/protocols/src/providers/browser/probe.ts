@@ -6,6 +6,7 @@ import { browserFamilySchema } from './identity.ts'
 export const browserPageProbeMessageType = 'browser-page-probe'
 export const browserDocumentIdSchema = z.string().min(1).max(128)
 export const browserDocumentRevisionSchema = z.string().min(3).max(256)
+export const browserSnapshotIdSchema = z.string().regex(/^[0-9a-f]{64}$/)
 
 export const browserScreenRectSchema = z.strictObject({
   x: z.number().finite(),
@@ -67,6 +68,7 @@ export const browserPageProbeResultSchema = z.discriminatedUnion('owned', [
       parentFrameId: z.literal(-1),
     }),
     targetDocument: browserDocumentProofSchema,
+    snapshotId: browserSnapshotIdSchema,
     interactionTarget: z.strictObject({
       focusedElement: z.literal(true),
     }),

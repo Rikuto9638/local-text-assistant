@@ -46,7 +46,16 @@ export interface BrowserProviderContract extends AssistantProvider {
   readonly identity: BrowserProviderIdentity
   probePage(params: BrowserPageProbeParams): Promise<BrowserPageProbeResult>
   inspectContext(params: BrowserContextInspectParams): Promise<BrowserContextInspectResult>
-  captureContext(params: Omit<BrowserPageCaptureParams, 'limits'>): Promise<BrowserPageContext>
+  captureContext(params: BrowserCaptureTarget): Promise<BrowserCapture>
+}
+
+export type BrowserCaptureTarget = Omit<BrowserPageCaptureParams, 'limits'> & {
+  snapshotId: string
+}
+
+export type BrowserCapture = {
+  context: BrowserPageContext
+  source: 'captured' | 'cache'
 }
 
 export type ProviderOperation = {
@@ -76,6 +85,7 @@ export type ProviderTarget =
       documentId: string
       documentRevision: string
       frameId: number
+      snapshotId: string
     }
 
 export type ProviderRegistration<TProvider extends AssistantProvider = AssistantProvider> = {

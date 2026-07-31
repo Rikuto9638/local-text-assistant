@@ -199,6 +199,7 @@ export class ProviderRouter
       documentId: proof.targetDocument.documentId,
       documentRevision: proof.targetDocument.revision,
       frameId: proof.targetDocument.frameId,
+      snapshotId: proof.snapshotId,
     }
     const lease = new ProviderLease(
       this.registry,
@@ -291,6 +292,7 @@ export class ProviderRouter
                 .use(providerCapabilities.captureContext)
                 .captureContext({
                   activationId,
+                  snapshotId: target.snapshotId,
                   target: {
                     tabId: target.tabId,
                     documentId: target.documentId,
@@ -298,11 +300,11 @@ export class ProviderRouter
                     frameId: target.frameId,
                   },
                 })
-              const document = source.documents.find(
+              const document = source.context.documents.find(
                 (candidate) => candidate.documentId === target.documentId,
               )
               if (
-                source.interaction.focusedDocumentId !== target.documentId ||
+                source.context.interaction.focusedDocumentId !== target.documentId ||
                 !document ||
                 document.revision !== target.documentRevision ||
                 document.access.status !== 'captured'

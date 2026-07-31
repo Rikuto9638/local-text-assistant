@@ -15,6 +15,23 @@ type Frame = {
   documentLifecycle: string
 }
 
+async function snapshotId(
+  frames: readonly Frame[],
+  replies: ReadonlyMap<number, BrowserPageProbeContentResult>,
+): Promise<string> {
+  const state = [...frames]
+    .sort((left, right) => left.frameId - right.frameId)
+    .map((frame) => ({
+      frameId: frame.frameId,
+      parentFrameId: frame.parentFrameId,
+      documentId: frame.documentId,
+      revision: replies.get(frame.frameId)?.revision ?? null,
+    }))
+  const bytes = new TextEncoder().encode(JSON.stringify(state))
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('')
+}
+
 function windowBounds(window: Browser.windows.Window): BrowserScreenRect | null {
   const { left, top, width, height } = window
   return left === undefined ||
@@ -118,6 +135,7 @@ export async function probeActivePage(
   const replies = (
     await Promise.all(activeFrames.map((frame) => queryFrame(tab.id!, frame, params)))
   ).filter((reply) => reply !== null)
+  const repliesByFrame = new Map(replies.map(({ frame, result }) => [frame.frameId, result]))
   const top = replies.find(({ frame }) => frame.frameId === 0)
   if (!top?.result.visible || !top.result.focused) {
     return notOwned
@@ -167,6 +185,7 @@ export async function probeActivePage(
       visible: true,
       focused: true,
     },
+    snapshotId: await snapshotId(activeFrames, repliesByFrame),
     interactionTarget: {
       focusedElement: true,
     },

@@ -62,6 +62,13 @@ addEventListener('popstate', advance)
 addEventListener('hashchange', advance)
 addEventListener('input', advance, true)
 addEventListener('change', advance, true)
+addEventListener('selectionchange', advance)
+addEventListener('focusin', advance)
+addEventListener('focusout', advance)
+addEventListener('scroll', advance, true)
+addEventListener('resize', advance)
+visualViewport?.addEventListener('resize', advance)
+visualViewport?.addEventListener('scroll', advance)
 
 export function documentRevision(documentId: string): string {
   return `${documentId}:${revision}`

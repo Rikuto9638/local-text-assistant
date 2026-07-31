@@ -2,7 +2,6 @@ import type {
   BrowserContextInspectResult,
   BrowserCssRect,
   BrowserFrameGeometry,
-  BrowserPageContext,
 } from '@local-text-assistant/protocols/providers/browser'
 import type {
   ContextCaptureError,
@@ -11,7 +10,7 @@ import type {
   PhysicalPoint,
   PhysicalRect,
 } from '@shared/contracts/context'
-import type { ProviderTarget } from './providers/types'
+import type { BrowserCapture, ProviderTarget } from './providers/types'
 import { chooseContextAnchor } from './overlay/positioning'
 
 export type InteractionState = {
@@ -50,7 +49,7 @@ export type NativeInteractionSession = SessionLifecycle & {
 export type BrowserInteractionSession = SessionLifecycle & {
   readonly kind: 'browser-page'
   readonly context: Extract<InteractionContext, { kind: 'browser-page' }>
-  captureContext(): Promise<BrowserPageContext>
+  captureContext(): Promise<BrowserCapture>
 }
 
 export type InteractionSession = NativeInteractionSession | BrowserInteractionSession

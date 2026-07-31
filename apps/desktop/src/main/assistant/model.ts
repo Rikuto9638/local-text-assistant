@@ -93,4 +93,5 @@ export type ActionExecution = {
   context: AssistantModelContext
   profile: UserProfile
   language: LanguagePolicy
+  snapshotSource?: 'captured' | 'cache'
 }

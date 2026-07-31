@@ -59,6 +59,7 @@ type NativePreparedAction = PreparedActionBase & {
 type BrowserPreparedAction = PreparedActionBase & {
   kind: 'browser-page'
   modelContext: BrowserModelContext | null
+  snapshotSource: 'captured' | 'cache' | null
 }
 
 type PreparedAction = NativePreparedAction | BrowserPreparedAction
@@ -232,6 +233,7 @@ export class ActionService {
         behavior: 'preview',
         canApply: false,
         modelContext: null,
+        snapshotSource: null,
       }
       if (needsParameters(input.action)) {
         await this.dismissForTransition(current, true)
@@ -521,7 +523,7 @@ export class ActionService {
     }
     const operation = this.startOperation(loading.state.operationId)
     try {
-      const source = await interaction.captureContext()
+      const capture = await interaction.captureContext()
       if (!this.isCurrent(operation, loading)) {
         return
       }
@@ -530,7 +532,8 @@ export class ActionService {
         return
       }
       this.operation = null
-      prepared.modelContext = projectBrowserContext(source)
+      prepared.modelContext = projectBrowserContext(capture.context)
+      prepared.snapshotSource = capture.source
       await this.executePrepared(loading)
     } catch (error) {
       if (operation.abortController.signal.aborted || !this.isCurrent(operation, loading)) {
@@ -557,6 +560,9 @@ export class ActionService {
           context: prepared.modelContext,
           profile: snapshot.profile,
           language: languagePolicy(prepared.action, prepared.parameters, snapshot.language),
+          ...(prepared.kind === 'browser-page' && prepared.snapshotSource
+            ? { snapshotSource: prepared.snapshotSource }
+            : {}),
         },
         operation.abortController.signal,
       )
