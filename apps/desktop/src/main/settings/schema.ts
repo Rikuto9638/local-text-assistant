@@ -45,6 +45,7 @@ const assistantSchema = z
       .default(() => ({ ...defaultSettings.assistant.autocomplete })),
     contextCapture: z
       .strictObject({
+        unlimited: z.boolean().default(defaultSettings.assistant.contextCapture.unlimited),
         selectedTextLimit: z
           .number()
           .int()
@@ -87,6 +88,18 @@ const assistantSchema = z
           .min(0)
           .max(262144)
           .default(defaultSettings.assistant.contextCapture.accessibilityTreeTextLimit),
+        browserPageSizeLimitMiB: z
+          .number()
+          .int()
+          .min(1)
+          .max(512)
+          .default(defaultSettings.assistant.contextCapture.browserPageSizeLimitMiB),
+        browserPageNodeLimit: z
+          .number()
+          .int()
+          .min(1000)
+          .max(1_000_000)
+          .default(defaultSettings.assistant.contextCapture.browserPageNodeLimit),
       })
       .default(() => ({ ...defaultSettings.assistant.contextCapture })),
   })

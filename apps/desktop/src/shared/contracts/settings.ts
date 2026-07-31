@@ -206,6 +206,7 @@ export type UserProfile = {
 }
 
 export type ContextCaptureLimits = {
+  unlimited: boolean
   selectedTextLimit: number
   inputTextLimit: number
   surroundingTextLimit: number
@@ -213,9 +214,12 @@ export type ContextCaptureLimits = {
   accessibilityTreeNodeLimit: number
   accessibilityTreeDepthLimit: number
   accessibilityTreeTextLimit: number
+  browserPageSizeLimitMiB: number
+  browserPageNodeLimit: number
 }
 
 export const defaultContextCaptureLimits: ContextCaptureLimits = {
+  unlimited: false,
   selectedTextLimit: 32768,
   inputTextLimit: 32768,
   surroundingTextLimit: 8192,
@@ -223,6 +227,8 @@ export const defaultContextCaptureLimits: ContextCaptureLimits = {
   accessibilityTreeNodeLimit: 512,
   accessibilityTreeDepthLimit: 16,
   accessibilityTreeTextLimit: 65536,
+  browserPageSizeLimitMiB: 64,
+  browserPageNodeLimit: 100000,
 }
 
 export type PersistedSettings = {

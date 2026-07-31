@@ -6,6 +6,8 @@ import type {
   BrowserPageProbeParams,
   BrowserPageProbeResult,
   BrowserProviderIdentity,
+  BrowserPageCaptureParams,
+  BrowserPageContext,
 } from '@local-text-assistant/protocols/providers/browser'
 import type { ForegroundEvidence, ForegroundEvidenceResult } from '@shared/contracts/context'
 
@@ -43,7 +45,8 @@ export interface BrowserPageProviderContract extends AssistantProvider {
   readonly kind: 'browser-page'
   readonly identity: BrowserProviderIdentity
   probePage(params: BrowserPageProbeParams): Promise<BrowserPageProbeResult>
-  inspectBrowserContext(params: BrowserContextInspectParams): Promise<BrowserContextInspectResult>
+  inspectContext(params: BrowserContextInspectParams): Promise<BrowserContextInspectResult>
+  captureContext(params: Omit<BrowserPageCaptureParams, 'limits'>): Promise<BrowserPageContext>
 }
 
 export type ProviderOperation = {

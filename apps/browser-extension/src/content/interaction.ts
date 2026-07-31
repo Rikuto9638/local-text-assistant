@@ -79,6 +79,7 @@ function textControlGeometry(element: HTMLInputElement | HTMLTextAreaElement): {
   const computed = getComputedStyle(element)
   const bounds = element.getBoundingClientRect()
   const mirror = document.createElement('div')
+  mirror.dataset.localTextAssistantIgnore = ''
   mirror.style.position = 'absolute'
   mirror.style.left = '-10000px'
   mirror.style.top = '0'

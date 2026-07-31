@@ -5,6 +5,7 @@ import { browserFamilySchema } from './identity.ts'
 
 export const browserPageProbeMessageType = 'browser-page-probe'
 export const browserDocumentIdSchema = z.string().min(1).max(128)
+export const browserDocumentRevisionSchema = z.string().min(3).max(256)
 
 export const browserScreenRectSchema = z.strictObject({
   x: z.number().finite(),
@@ -34,7 +35,7 @@ const probeCorrelationSchema = {
 
 const browserDocumentProofSchema = z.strictObject({
   documentId: browserDocumentIdSchema,
-  revision: browserDocumentIdSchema,
+  revision: browserDocumentRevisionSchema,
   frameId: z.number().int().nonnegative(),
   parentFrameId: z.number().int(),
   visible: z.literal(true),
@@ -84,7 +85,7 @@ export const browserPageProbeContentResultSchema = z.strictObject({
   activationId: z.string().uuid(),
   nonce: z.string().uuid(),
   documentId: browserDocumentIdSchema,
-  revision: browserDocumentIdSchema,
+  revision: browserDocumentRevisionSchema,
   visible: z.boolean(),
   focused: z.boolean(),
   focusedElement: z.boolean(),

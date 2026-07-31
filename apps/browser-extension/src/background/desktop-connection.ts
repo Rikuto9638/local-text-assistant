@@ -11,6 +11,8 @@ import {
   browserProviderProtocolVersion,
   browserProviderTransportSchemaVersion,
   browserProviderWelcomeMessageSchema,
+  browserPageCaptureParamsSchema,
+  browserCaptureChunkParamsSchema,
   createBrowserProviderUrl,
   getDefaultBrowserProviderPort,
   parseBrowserProviderEnvelope,
@@ -23,7 +25,9 @@ import type {
   BrowserExtensionDiagnosticSnapshot,
 } from '@/diagnostics'
 import { probeActivePage } from '@/background/page-probe'
-import { inspectBrowserContext } from '@/background/context-inspect'
+import { inspectContext } from '@/background/context-inspect'
+import { captureContext } from '@/background/page-capture'
+import { ContextTransferStore } from '@/background/transfer'
 
 const portStorageKey = 'browserExtensionPort'
 const instanceIdStorageKeys = {
@@ -58,6 +62,7 @@ export class DesktopConnection {
   private generation = 0
   private started = false
   private snapshot!: BrowserExtensionDiagnosticSnapshot
+  private readonly pageTransfers = new ContextTransferStore()
 
   async start(): Promise<void> {
     if (this.started) {
@@ -112,6 +117,7 @@ export class DesktopConnection {
         browserProviderCapabilities.probePage,
         browserProviderCapabilities.inspectContext,
         browserProviderCapabilities.provideGeometry,
+        browserProviderCapabilities.captureContext,
       ],
       port,
       address: `127.0.0.1:${port}`,
@@ -126,6 +132,7 @@ export class DesktopConnection {
 
   private connect(): void {
     const generation = ++this.generation
+    this.pageTransfers.clear()
     this.clearConnectionTimers()
     void browser.alarms.clear(reconnectAlarmName)
     this.updateSnapshot({
@@ -157,12 +164,13 @@ export class DesktopConnection {
               version: detectBrowserVersion(this.snapshot.browserFamily),
             },
             context: this.snapshot.context,
-            schemas: [],
+            schemas: [{ name: 'browser-page-context', version: 1 }],
             capabilities: [
               browserProviderCapabilities.health,
               browserProviderCapabilities.probePage,
               browserProviderCapabilities.inspectContext,
               browserProviderCapabilities.provideGeometry,
+              browserProviderCapabilities.captureContext,
             ],
           },
         })
@@ -345,7 +353,7 @@ export class DesktopConnection {
           return
         }
         try {
-          const result = await inspectBrowserContext(params.data, this.snapshot.sessionId)
+          const result = await inspectContext(params.data, this.snapshot.sessionId)
           this.send({
             type: 'response',
             requestId: message.requestId,
@@ -361,6 +369,68 @@ export class DesktopConnection {
               code: 'request-failed',
               message: errorMessage(error),
             },
+          })
+        }
+        return
+      }
+
+      if (message.method === browserProviderMethods.captureContext) {
+        const params = browserPageCaptureParamsSchema.safeParse(message.params)
+        if (!params.success) {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: false,
+            error: {
+              code: 'invalid-params',
+              message: 'The browser capture parameters are invalid.',
+            },
+          })
+          return
+        }
+        try {
+          const context = await captureContext(params.data, this.snapshot.sessionId)
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: true,
+            result: await this.pageTransfers.create(context),
+          })
+        } catch (error) {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: false,
+            error: { code: 'request-failed', message: errorMessage(error) },
+          })
+        }
+        return
+      }
+
+      if (message.method === browserProviderMethods.captureChunk) {
+        const params = browserCaptureChunkParamsSchema.safeParse(message.params)
+        if (!params.success) {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: false,
+            error: { code: 'invalid-params', message: 'The browser chunk parameters are invalid.' },
+          })
+          return
+        }
+        try {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: true,
+            result: this.pageTransfers.read(params.data.transferId, params.data.index),
+          })
+        } catch (error) {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: false,
+            error: { code: 'request-failed', message: errorMessage(error) },
           })
         }
         return

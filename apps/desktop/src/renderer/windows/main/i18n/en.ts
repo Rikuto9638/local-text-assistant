@@ -225,7 +225,11 @@ export const en = {
     contextCapture: {
       title: 'Context capture',
       description:
-        'Control how much text and accessibility context actions and autocomplete may read.',
+        'Control how much text, accessibility structure, and browser page context may be read.',
+      unlimited: {
+        label: 'Unlimited context capture',
+        description: 'Remove all application-level text, structure, and browser page limits.',
+      },
       fields: {
         selectedTextLimit: 'Selected text (characters)',
         inputTextLimit: 'Input text (characters)',
@@ -234,6 +238,8 @@ export const en = {
         accessibilityTreeNodeLimit: 'Window structure (nodes)',
         accessibilityTreeDepthLimit: 'Window structure depth',
         accessibilityTreeTextLimit: 'Window structure text (characters)',
+        browserPageSizeLimitMiB: 'Browser page context (MiB)',
+        browserPageNodeLimit: 'Browser page structure (nodes)',
       },
       descriptions: {
         selectedTextLimit: 'Maximum selected text captured for an action. Default: 32,768.',
@@ -248,6 +254,8 @@ export const en = {
           'Maximum parent-child depth captured from the current window. Default: 16. Use 0 to disable.',
         accessibilityTreeTextLimit:
           'Shared text budget for names, labels, descriptions, and values in the window structure. Default: 65,536. Use 0 to disable.',
+        browserPageSizeLimitMiB: 'Maximum serialized browser page context. Default: 64 MiB.',
+        browserPageNodeLimit: 'Maximum browser semantic nodes. Default: 100,000.',
       },
       resourceNotice: 'Larger limits can increase capture time and memory use.',
     },

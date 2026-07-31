@@ -19,7 +19,7 @@ internal static class AccessibilityTreeReader
   internal static RichAccessibilityTree Read(
       nint foregroundWindow,
       AutomationElement focusedElement,
-      ContextCaptureOptions options)
+      ResolvedContextCaptureOptions options)
   {
     if (options.AccessibilityTreeNodeLimit == 0 ||
         options.AccessibilityTreeDepthLimit == 0 ||
@@ -74,7 +74,7 @@ internal static class AccessibilityTreeReader
         int depth,
         bool ancestorIsPassword)
     {
-      if (CapturedNodeCount >= nodeLimit)
+      if (nodeLimit >= 0 && CapturedNodeCount >= nodeLimit)
       {
         Truncated = true;
         return null;
@@ -109,7 +109,7 @@ internal static class AccessibilityTreeReader
         Truncated = true;
       }
 
-      if (child is not null && depth + 1 >= depthLimit)
+      if (child is not null && depthLimit >= 0 && depth + 1 >= depthLimit)
       {
         childrenTruncated = true;
         Truncated = true;
@@ -217,6 +217,10 @@ internal static class AccessibilityTreeReader
       TextActualLength = (int)Math.Min(
           int.MaxValue,
           (long)TextActualLength + value.Length);
+      if (_remainingText < 0)
+      {
+        return value;
+      }
       if (value.Length <= _remainingText)
       {
         _remainingText -= value.Length;

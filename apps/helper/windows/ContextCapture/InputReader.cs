@@ -270,6 +270,10 @@ internal static class InputReader
 
   private static InputTextReadResult LimitInputText(string text, int limit)
   {
+    if (limit < 0)
+    {
+      return new InputTextReadResult(true, text, false);
+    }
     var truncated = text.Length > limit;
     return new InputTextReadResult(
         true,

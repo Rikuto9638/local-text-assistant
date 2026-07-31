@@ -223,7 +223,11 @@ export const ja = {
     contextCapture: {
       title: 'コンテキスト取得',
       description:
-        'アクションとテキスト補完が読み取るテキストとアクセシビリティ情報の量を設定します。',
+        '読み取るテキスト、アクセシビリティ構造、ブラウザーページコンテキストの量を設定します。',
+      unlimited: {
+        label: 'コンテキスト取得を無制限にする',
+        description: 'テキスト、構造、ブラウザーページに対するアプリ側の上限を解除します。',
+      },
       fields: {
         selectedTextLimit: '選択テキスト（文字数）',
         inputTextLimit: '入力テキスト（文字数）',
@@ -232,6 +236,8 @@ export const ja = {
         accessibilityTreeNodeLimit: 'ウィンドウ構造（ノード数）',
         accessibilityTreeDepthLimit: 'ウィンドウ構造の深さ',
         accessibilityTreeTextLimit: 'ウィンドウ構造のテキスト（文字数）',
+        browserPageSizeLimitMiB: 'ブラウザーページのコンテキスト（MiB）',
+        browserPageNodeLimit: 'ブラウザーページ構造（ノード数）',
       },
       descriptions: {
         selectedTextLimit:
@@ -247,6 +253,10 @@ export const ja = {
           '現在のウィンドウから取得する親子階層の最大深度です。既定値は 16 です。0 で無効にします。',
         accessibilityTreeTextLimit:
           'ウィンドウ構造内の名前、ラベル、説明、値に共有する文字数上限です。既定値は 65,536 です。0 で無効にします。',
+        browserPageSizeLimitMiB:
+          'シリアライズ済みブラウザーページコンテキストの上限です。既定値は 64 MiB です。',
+        browserPageNodeLimit:
+          'ブラウザーのセマンティックノード数の上限です。既定値は 100,000 です。',
       },
       resourceNotice: '大きな値ほど取得時間とメモリ使用量が増える場合があります。',
     },

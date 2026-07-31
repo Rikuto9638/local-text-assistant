@@ -37,6 +37,7 @@ import {
 } from '@renderer/components/ui/input-group'
 import { Label } from '@renderer/components/ui/label'
 import { Input } from '@renderer/components/ui/input'
+import { Switch } from '@renderer/components/ui/switch'
 import {
   Select,
   SelectContent,
@@ -80,6 +81,10 @@ function resolveDefaultModelCacheDraft(
   return `${baseDirectory}${suffix}`
 }
 
+type ContextCaptureNumberField = {
+  [K in keyof ContextCaptureLimits]: ContextCaptureLimits[K] extends number ? K : never
+}[keyof ContextCaptureLimits]
+
 const contextCaptureFields = [
   ['selectedTextLimit', 1, 262144],
   ['inputTextLimit', 1, 262144],
@@ -88,14 +93,16 @@ const contextCaptureFields = [
   ['accessibilityTreeNodeLimit', 0, 4096],
   ['accessibilityTreeDepthLimit', 0, 64],
   ['accessibilityTreeTextLimit', 0, 262144],
-] as const satisfies ReadonlyArray<readonly [keyof ContextCaptureLimits, number, number]>
+  ['browserPageSizeLimitMiB', 1, 512],
+  ['browserPageNodeLimit', 1000, 1_000_000],
+] as const satisfies ReadonlyArray<readonly [ContextCaptureNumberField, number, number]>
 
 function contextCaptureDrafts(
   limits: ContextCaptureLimits,
-): Record<keyof ContextCaptureLimits, string> {
+): Record<ContextCaptureNumberField, string> {
   return Object.fromEntries(
     contextCaptureFields.map(([field]) => [field, String(limits[field])]),
-  ) as Record<keyof ContextCaptureLimits, string>
+  ) as Record<ContextCaptureNumberField, string>
 }
 
 export function SettingsPage(): React.JSX.Element {
@@ -116,7 +123,7 @@ export function SettingsPage(): React.JSX.Element {
   const [browserExtensionPortDraft, setBrowserExtensionPortDraft] = useState('')
   const [isSavingBrowserExtensionPort, setIsSavingBrowserExtensionPort] = useState(false)
   const [contextCaptureDraft, setContextCaptureDraft] = useState<
-    Record<keyof ContextCaptureLimits, string>
+    Record<ContextCaptureNumberField, string>
   >({
     selectedTextLimit: '32768',
     inputTextLimit: '32768',
@@ -125,6 +132,8 @@ export function SettingsPage(): React.JSX.Element {
     accessibilityTreeNodeLimit: '512',
     accessibilityTreeDepthLimit: '16',
     accessibilityTreeTextLimit: '65536',
+    browserPageSizeLimitMiB: '64',
+    browserPageNodeLimit: '100000',
   })
   const canDismissAppDataDialog = useRef(false)
   const canDismissModelCacheDialog = useRef(false)
@@ -541,6 +550,27 @@ export function SettingsPage(): React.JSX.Element {
               </div>
             </CardHeader>
             <CardContent>
+              <div className="mb-5 flex items-center justify-between gap-4 rounded-lg border p-3">
+                <div className="space-y-1">
+                  <Label htmlFor="context-capture-unlimited">
+                    {t('settings.contextCapture.unlimited.label')}
+                  </Label>
+                  <p className="text-xs leading-5 text-muted-foreground">
+                    {t('settings.contextCapture.unlimited.description')}
+                  </p>
+                </div>
+                <Switch
+                  id="context-capture-unlimited"
+                  checked={committedSettings.assistant.contextCapture.unlimited}
+                  disabled={contextCaptureOperation.status === 'saving'}
+                  onCheckedChange={(checked) =>
+                    void saveContextCaptureLimits({
+                      ...committedSettings.assistant.contextCapture,
+                      unlimited: checked,
+                    }).catch(() => undefined)
+                  }
+                />
+              </div>
               <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
                 {contextCaptureFields.map(([field, minimum, maximum]) => (
                   <div key={field} className="space-y-2">
@@ -554,7 +584,10 @@ export function SettingsPage(): React.JSX.Element {
                       max={maximum}
                       step={1}
                       value={contextCaptureDraft[field]}
-                      disabled={contextCaptureOperation.status === 'saving'}
+                      disabled={
+                        contextCaptureOperation.status === 'saving' ||
+                        committedSettings.assistant.contextCapture.unlimited
+                      }
                       onChange={(event) =>
                         setContextCaptureDraft((current) => ({
                           ...current,

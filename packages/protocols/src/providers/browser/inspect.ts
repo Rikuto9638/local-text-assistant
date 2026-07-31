@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { browserDocumentIdSchema } from './probe.ts'
+import { browserDocumentIdSchema, browserDocumentRevisionSchema } from './probe.ts'
 
 export const browserContextInspectMessageType = 'browser-context-inspect'
 export const browserGeometryRectLimit = 256
@@ -46,7 +46,7 @@ export const browserInteractionTargetSchema = z.strictObject({
 
 export const browserFrameGeometrySchema = z.strictObject({
   documentId: browserDocumentIdSchema,
-  revision: browserDocumentIdSchema,
+  revision: browserDocumentRevisionSchema,
   frameId: z.number().int().nonnegative(),
   parentFrameId: z.number().int(),
   viewport: browserViewportSchema,
@@ -60,10 +60,10 @@ export const browserFrameGeometrySchema = z.strictObject({
     .nullable(),
 })
 
-const browserInteractionTargetIdentitySchema = z.strictObject({
+export const browserInteractionTargetIdentitySchema = z.strictObject({
   tabId: z.number().int().nonnegative(),
   documentId: browserDocumentIdSchema,
-  revision: browserDocumentIdSchema,
+  revision: browserDocumentRevisionSchema,
   frameId: z.number().int().nonnegative(),
 })
 
@@ -92,7 +92,7 @@ export const browserContextInspectContentResultSchema = z.strictObject({
   type: z.literal(browserContextInspectMessageType),
   activationId: z.string().uuid(),
   documentId: browserDocumentIdSchema,
-  revision: browserDocumentIdSchema,
+  revision: browserDocumentRevisionSchema,
   visible: z.boolean(),
   focused: z.boolean(),
   viewport: browserViewportSchema,

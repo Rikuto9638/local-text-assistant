@@ -7,6 +7,7 @@ import {
   browserProviderHeartbeatIntervalMs,
   browserProviderHost,
   browserProviderMaxMessageBytes,
+  browserProviderMethods,
   browserProviderPath,
   browserProviderPortSchema,
   browserProviderProtocolVersion,
@@ -250,6 +251,14 @@ export class BrowserExtensionServer {
       if (!connection.identity.capabilities.includes(browserProviderCapabilities.health)) {
         throw new Error('The browser extension did not declare health support.')
       }
+      if (
+        connection.identity.capabilities.includes(browserProviderCapabilities.captureContext) &&
+        !connection.identity.schemas.some(
+          (schema) => schema.name === 'browser-page-context' && schema.version === 1,
+        )
+      ) {
+        throw new Error('The browser extension page context schema is incompatible.')
+      }
       const response = await this.request(connection, browserProviderCapabilities.health, {})
       if (!response.ok) {
         throw new Error(response.error.message)
@@ -276,6 +285,13 @@ export class BrowserExtensionServer {
             }
             return response.result
           },
+          () => {
+            const limits = this.settings.getSnapshot().assistant.contextCapture
+            return {
+              maxBytes: limits.unlimited ? null : limits.browserPageSizeLimitMiB * 1024 * 1024,
+              maxNodes: limits.unlimited ? null : limits.browserPageNodeLimit,
+            }
+          },
         ),
       )
     } catch (error) {
@@ -290,10 +306,13 @@ export class BrowserExtensionServer {
   ): Promise<BrowserProviderResponseMessage> {
     const requestId = randomUUID()
     return new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => {
-        connection.pendingRequests.delete(requestId)
-        reject(new Error('The browser extension request timed out.'))
-      }, requestTimeoutMs)
+      const timeout = setTimeout(
+        () => {
+          connection.pendingRequests.delete(requestId)
+          reject(new Error('The browser extension request timed out.'))
+        },
+        method === browserProviderMethods.captureContext ? 30_000 : requestTimeoutMs,
+      )
       connection.pendingRequests.set(requestId, { resolve, reject, timeout })
       this.send(connection.socket, { type: 'request', requestId, method, params })
     })

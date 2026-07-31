@@ -245,7 +245,7 @@ export class ProviderRouter
         if (!target || target.kind !== 'browser-page') {
           throw new Error('The browser interaction target is unavailable.')
         }
-        const inspection = await provider.inspectBrowserContext({
+        const inspection = await provider.inspectContext({
           activationId,
           target: {
             tabId: target.tabId,

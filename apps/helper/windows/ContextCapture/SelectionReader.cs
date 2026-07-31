@@ -46,11 +46,11 @@ internal static class SelectionReader
     var hasMeaningfulText = false;
     for (var index = 0; index < selectedRanges.Length; index++)
     {
-      if (index > 0)
+      if (index > 0 && remaining >= 0)
       {
         remaining -= 1;
       }
-      if (remaining <= 0)
+      if (remaining == 0)
       {
         totalTruncated = true;
         break;
@@ -62,7 +62,10 @@ internal static class SelectionReader
           includeText ? text : string.Empty,
           ReadRectangles(selectedRanges[index]),
           includeText && truncated));
-      remaining -= text.Length;
+      if (remaining >= 0)
+      {
+        remaining -= text.Length;
+      }
       totalTruncated |= includeText && truncated;
     }
 
@@ -89,7 +92,12 @@ internal static class SelectionReader
       int limit,
       out bool truncated)
   {
-    if (limit <= 0)
+    if (limit < 0)
+    {
+      truncated = false;
+      return range.GetText(-1);
+    }
+    if (limit == 0)
     {
       truncated = true;
       return string.Empty;
@@ -134,13 +142,22 @@ internal static class SelectionReader
       TextPatternRange range,
       int limit)
   {
-    if (limit <= 0)
+    if (limit == 0)
     {
       return (string.Empty, false);
     }
     try
     {
       var context = range.Clone();
+      if (limit < 0)
+      {
+        context.ExpandToEnclosingUnit(TextUnit.Document);
+        context.MoveEndpointByRange(
+            TextPatternRangeEndpoint.End,
+            range,
+            TextPatternRangeEndpoint.Start);
+        return (context.GetText(-1), false);
+      }
       context.MoveEndpointByRange(
           TextPatternRangeEndpoint.End,
           range,
@@ -163,13 +180,22 @@ internal static class SelectionReader
       TextPatternRange range,
       int limit)
   {
-    if (limit <= 0)
+    if (limit == 0)
     {
       return (string.Empty, false);
     }
     try
     {
       var context = range.Clone();
+      if (limit < 0)
+      {
+        context.ExpandToEnclosingUnit(TextUnit.Document);
+        context.MoveEndpointByRange(
+            TextPatternRangeEndpoint.Start,
+            range,
+            TextPatternRangeEndpoint.End);
+        return (context.GetText(-1), false);
+      }
       context.MoveEndpointByRange(
           TextPatternRangeEndpoint.Start,
           range,

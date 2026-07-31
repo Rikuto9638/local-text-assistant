@@ -1,6 +1,17 @@
 namespace LocalTextAssistant.NativeHelper.Windows.Protocol;
 
 internal sealed record ContextCaptureOptions(
+    int? SelectedTextLimit,
+    int? InputTextLimit,
+    int? SurroundingTextLimit,
+    int? DocumentTextLimit,
+    int? AccessibilityTreeNodeLimit,
+    int? AccessibilityTreeDepthLimit,
+    int? AccessibilityTreeTextLimit,
+    int SoftTimeoutMs,
+    int HardTimeoutMs);
+
+internal sealed record ResolvedContextCaptureOptions(
     int SelectedTextLimit,
     int InputTextLimit,
     int SurroundingTextLimit,

@@ -24,13 +24,13 @@ internal sealed class ContextCaptureCoordinator
 
   internal void Configure(ContextCaptureOptions options)
   {
-    if (options.SelectedTextLimit is < 1 or > 262144 ||
-        options.InputTextLimit is < 1 or > 262144 ||
-        options.SurroundingTextLimit is < 0 or > 65536 ||
-        options.DocumentTextLimit is < 0 or > 262144 ||
-        options.AccessibilityTreeNodeLimit is < 0 or > 4096 ||
-        options.AccessibilityTreeDepthLimit is < 0 or > 64 ||
-        options.AccessibilityTreeTextLimit is < 0 or > 262144 ||
+    if (options.SelectedTextLimit is not null and (< 1 or > 262144) ||
+        options.InputTextLimit is not null and (< 1 or > 262144) ||
+        options.SurroundingTextLimit is not null and (< 0 or > 65536) ||
+        options.DocumentTextLimit is not null and (< 0 or > 262144) ||
+        options.AccessibilityTreeNodeLimit is not null and (< 0 or > 4096) ||
+        options.AccessibilityTreeDepthLimit is not null and (< 0 or > 64) ||
+        options.AccessibilityTreeTextLimit is not null and (< 0 or > 262144) ||
         options.SoftTimeoutMs <= 0 ||
         options.HardTimeoutMs <= options.SoftTimeoutMs)
     {
@@ -152,10 +152,20 @@ internal sealed class ContextCaptureCoordinator
     var releaseCapture = true;
     try
     {
+      const int unlimited = -1;
       var captureRequest = new CaptureRequestContext(
           request.ActivationId,
           activeContext,
-          _options);
+          new ResolvedContextCaptureOptions(
+              _options.SelectedTextLimit ?? unlimited,
+              _options.InputTextLimit ?? unlimited,
+              _options.SurroundingTextLimit ?? unlimited,
+              _options.DocumentTextLimit ?? unlimited,
+              _options.AccessibilityTreeNodeLimit ?? unlimited,
+              _options.AccessibilityTreeDepthLimit ?? unlimited,
+              _options.AccessibilityTreeTextLimit ?? unlimited,
+              _options.SoftTimeoutMs,
+              _options.HardTimeoutMs));
       var captureTask = _worker.InvokeAsync(() => capture(captureRequest));
       if (await Task.WhenAny(captureTask, Task.Delay(_options.SoftTimeoutMs))
               .ConfigureAwait(false) != captureTask)

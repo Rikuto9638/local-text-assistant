@@ -86,6 +86,10 @@ internal static class ProseMirrorTextControl
 
     try
     {
+      if (limit < 0)
+      {
+        return false;
+      }
       var bounds = element.Current.BoundingRectangle;
       if (bounds.IsEmpty ||
           !double.IsFinite(bounds.X) ||

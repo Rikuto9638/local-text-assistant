@@ -15,6 +15,7 @@ export const browserProviderCapabilities = {
   probePage: 'browser.page.probe',
   inspectContext: 'context.inspect',
   provideGeometry: 'context.geometry',
+  captureContext: 'context.capture',
 } as const
 
 export const browserProviderCapabilityListSchema = z

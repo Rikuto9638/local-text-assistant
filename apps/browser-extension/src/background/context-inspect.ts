@@ -31,7 +31,7 @@ function frameChain(target: Frame, frames: readonly Frame[]): Frame[] | null {
   return current.frameId === 0 ? chain.reverse() : null
 }
 
-export async function inspectBrowserContext(
+export async function inspectContext(
   params: BrowserContextInspectParams,
   sessionId: string,
 ): Promise<BrowserContextInspectResult> {
@@ -76,7 +76,7 @@ export async function inspectBrowserContext(
         !parsed.success ||
         parsed.data.activationId !== params.activationId ||
         parsed.data.documentId !== frame.documentId ||
-        parsed.data.revision !== frame.documentId ||
+        (frame === target && parsed.data.revision !== params.target.revision) ||
         !parsed.data.visible ||
         !parsed.data.focused
       ) {

@@ -8,7 +8,7 @@ namespace LocalTextAssistant.NativeHelper.Windows.ContextCapture;
 internal sealed record CaptureRequestContext(
     string ActivationId,
     ActiveContext ActiveContext,
-    ContextCaptureOptions Options);
+    ResolvedContextCaptureOptions Options);
 
 internal sealed record CaptureSession(
     CaptureRequestContext Request,

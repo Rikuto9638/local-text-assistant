@@ -316,7 +316,7 @@ internal sealed class ContextCaptureReader
         request.ActiveContext.CaretRect;
     var caretPosition = "unknown";
     if (!isPassword &&
-        request.Options.SurroundingTextLimit > 0 &&
+        request.Options.SurroundingTextLimit != 0 &&
         selection.State.Status == "empty" &&
         selection.RawRanges.Length == 1)
     {
@@ -365,7 +365,7 @@ internal sealed class ContextCaptureReader
       }
     }
     else if (!isPassword &&
-             request.Options.SurroundingTextLimit > 0 &&
+             request.Options.SurroundingTextLimit != 0 &&
              TryReadValueContext(
                  session.FocusedElement,
                  request.ActiveContext.FocusWindow,
@@ -599,7 +599,7 @@ internal sealed class ContextCaptureReader
       TextPatternRange[] ranges,
       int limit)
   {
-    if (limit <= 0)
+    if (limit == 0)
     {
       return new RichDocumentContent(
           "disabled",
@@ -714,14 +714,16 @@ internal sealed class ContextCaptureReader
       AutomationElement focusedElement,
       int limit)
   {
-    if (limit <= 0)
+    if (limit == 0)
     {
       return new RichAccessibilityAncestors("disabled", [], 0, false);
     }
-    var ancestors = new List<AccessibilityAncestorSnapshot>(limit);
+    var ancestors = limit < 0
+        ? new List<AccessibilityAncestorSnapshot>()
+        : new List<AccessibilityAncestorSnapshot>(limit);
     var current = focusedElement;
     var unavailable = false;
-    while (ancestors.Count < limit)
+    while (limit < 0 || ancestors.Count < limit)
     {
       try
       {
@@ -749,7 +751,7 @@ internal sealed class ContextCaptureReader
         unavailable && ancestors.Count == 0 ? "unavailable" : "available",
         ancestors.ToArray(),
         ancestors.Count,
-        ancestors.Count == limit);
+        limit >= 0 && ancestors.Count == limit);
   }
 
   private static CaptureSession StartSession(CaptureRequestContext request)
@@ -930,8 +932,8 @@ internal sealed class ContextCaptureReader
           }
           var start = checked((int)selectionStart);
           var end = checked((int)selectionEnd);
-          var beforeStart = Math.Max(0, start - limit);
-          var afterEnd = Math.Min(text.Length, end + limit);
+          var beforeStart = limit < 0 ? 0 : Math.Max(0, start - limit);
+          var afterEnd = limit < 0 ? text.Length : Math.Min(text.Length, end + limit);
           context = new ValueEditableContext(
               text[beforeStart..start],
               text[end..afterEnd],
@@ -999,8 +1001,10 @@ internal sealed class ContextCaptureReader
         return false;
       }
 
-      var beforeStart = Math.Max(0, matchingSplit - limit);
-      var afterEnd = Math.Min(text.Length, matchingSplit + limit);
+      var beforeStart = limit < 0 ? 0 : Math.Max(0, matchingSplit - limit);
+      var afterEnd = limit < 0
+          ? text.Length
+          : Math.Min(text.Length, matchingSplit + limit);
       context = new ValueEditableContext(
           text[beforeStart..matchingSplit],
           text[matchingSplit..afterEnd],

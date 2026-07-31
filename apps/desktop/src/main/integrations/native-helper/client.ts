@@ -136,6 +136,8 @@ export class NativeHelperClient {
     }
 
     try {
+      const limit = <T extends number>(value: T): T | null =>
+        contextCapture.unlimited ? null : value
       const child = spawn(executable, [], {
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true,
@@ -221,7 +223,13 @@ export class NativeHelperClient {
             },
             features: {
               contextCapture: {
-                ...contextCapture,
+                selectedTextLimit: limit(contextCapture.selectedTextLimit),
+                inputTextLimit: limit(contextCapture.inputTextLimit),
+                surroundingTextLimit: limit(contextCapture.surroundingTextLimit),
+                documentTextLimit: limit(contextCapture.documentTextLimit),
+                accessibilityTreeNodeLimit: limit(contextCapture.accessibilityTreeNodeLimit),
+                accessibilityTreeDepthLimit: limit(contextCapture.accessibilityTreeDepthLimit),
+                accessibilityTreeTextLimit: limit(contextCapture.accessibilityTreeTextLimit),
                 softTimeoutMs: 2000,
                 hardTimeoutMs: 5000,
               },
@@ -257,10 +265,18 @@ export class NativeHelperClient {
   }
 
   async configureContextCapture(contextCapture: ContextCaptureLimits): Promise<void> {
+    const limit = <T extends number>(value: T): T | null =>
+      contextCapture.unlimited ? null : value
     const result = contextConfigureResultSchema.parse(
       await this.sendRequest<unknown>('context.configure', {
         contextCapture: {
-          ...contextCapture,
+          selectedTextLimit: limit(contextCapture.selectedTextLimit),
+          inputTextLimit: limit(contextCapture.inputTextLimit),
+          surroundingTextLimit: limit(contextCapture.surroundingTextLimit),
+          documentTextLimit: limit(contextCapture.documentTextLimit),
+          accessibilityTreeNodeLimit: limit(contextCapture.accessibilityTreeNodeLimit),
+          accessibilityTreeDepthLimit: limit(contextCapture.accessibilityTreeDepthLimit),
+          accessibilityTreeTextLimit: limit(contextCapture.accessibilityTreeTextLimit),
           softTimeoutMs: 2000,
           hardTimeoutMs: 5000,
         },

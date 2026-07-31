@@ -1,10 +1,14 @@
 import {
   browserContextInspectContentRequestSchema,
+  browserDocumentCaptureRequestSchema,
+  browserDocumentChunkRequestSchema,
   browserPageProbeContentRequestSchema,
   type BrowserContextInspectContentResult,
   type BrowserPageProbeContentResult,
 } from '@local-text-assistant/protocols/providers/browser'
 import { inspectInteraction } from '@/content/interaction'
+import { captureDocument, createDocumentTransfer, readDocumentChunk } from '@/content/capture'
+import { documentRevision } from '@/content/revision'
 
 export default defineContentScript({
   matches: ['<all_urls>'],
@@ -12,9 +16,29 @@ export default defineContentScript({
   matchAboutBlank: true,
   main: () => {
     browser.runtime.onMessage.addListener((input: unknown, _sender, sendResponse) => {
+      const capture = browserDocumentCaptureRequestSchema.safeParse(input)
+      if (capture.success) {
+        void createDocumentTransfer(captureDocument(capture.data))
+          .then(sendResponse)
+          .catch((error: unknown) =>
+            sendResponse({ error: error instanceof Error ? error.message : String(error) }),
+          )
+        return true
+      }
+      const chunk = browserDocumentChunkRequestSchema.safeParse(input)
+      if (chunk.success) {
+        try {
+          sendResponse(readDocumentChunk(chunk.data.transferId, chunk.data.index))
+        } catch (error) {
+          sendResponse({ error: error instanceof Error ? error.message : String(error) })
+        }
+        return
+      }
       const inspect = browserContextInspectContentRequestSchema.safeParse(input)
       if (inspect.success) {
-        sendResponse(inspectInteraction(inspect.data) satisfies BrowserContextInspectContentResult)
+        const result = inspectInteraction(inspect.data)
+        result.revision = documentRevision(inspect.data.documentId)
+        sendResponse(result satisfies BrowserContextInspectContentResult)
         return
       }
 
@@ -28,7 +52,7 @@ export default defineContentScript({
         activationId: request.data.activationId,
         nonce: request.data.nonce,
         documentId: request.data.documentId,
-        revision: request.data.documentId,
+        revision: documentRevision(request.data.documentId),
         visible: document.visibilityState === 'visible',
         focused: document.hasFocus(),
         focusedElement: document.activeElement !== null,
