@@ -8,11 +8,13 @@ import {
 import type { PhysicalRect } from '@shared/contracts/context'
 import type { ActionContextPort, ContextInspectionPort } from '../actions/ports'
 import {
+  type BrowserInteractionSession,
   mapBrowserInteraction,
   nativeInteraction,
   type InteractionInspectionPort,
   type InteractionInspectionResult,
   type InteractionSession,
+  type NativeInteractionSession,
 } from '../interaction'
 import type {
   CompletionTargetCaptureResult,
@@ -233,6 +235,7 @@ export class ProviderRouter
         requiredCapabilities: [
           providerCapabilities.inspectContext,
           providerCapabilities.provideGeometry,
+          providerCapabilities.captureContext,
         ],
       },
     }
@@ -278,7 +281,38 @@ export class ProviderRouter
           target,
           ...mapBrowserInteraction(inspection, verified.evidence),
         }
-        return { ok: true, session: this.interactionSession(route.lease, context) }
+        return {
+          ok: true,
+          session: this.interactionSession(route.lease, {
+            kind: 'browser-page',
+            context,
+            captureContext: async () => {
+              const source = await route.lease
+                .use(providerCapabilities.captureContext)
+                .captureContext({
+                  activationId,
+                  target: {
+                    tabId: target.tabId,
+                    documentId: target.documentId,
+                    revision: target.documentRevision,
+                    frameId: target.frameId,
+                  },
+                })
+              const document = source.documents.find(
+                (candidate) => candidate.documentId === target.documentId,
+              )
+              if (
+                source.interaction.focusedDocumentId !== target.documentId ||
+                !document ||
+                document.revision !== target.documentRevision ||
+                document.access.status !== 'captured'
+              ) {
+                throw new Error('The browser interaction target changed during capture.')
+              }
+              return source
+            },
+          }),
+        }
       } catch (error) {
         console.warn('Could not inspect the browser interaction target.', error)
         route.lease.release()
@@ -305,7 +339,10 @@ export class ProviderRouter
       }
       return {
         ok: true,
-        session: this.interactionSession(nativeLease, nativeInteraction(result.inspection)),
+        session: this.interactionSession(nativeLease, {
+          kind: 'native-application',
+          context: nativeInteraction(result.inspection),
+        }),
       }
     } catch (error) {
       nativeLease.release()
@@ -514,7 +551,16 @@ export class ProviderRouter
 
   private interactionSession(
     lease: ProviderLease,
-    context: InteractionSession['context'],
+    input:
+      | {
+          kind: 'native-application'
+          context: NativeInteractionSession['context']
+        }
+      | {
+          kind: 'browser-page'
+          context: BrowserInteractionSession['context']
+          captureContext: BrowserInteractionSession['captureContext']
+        },
   ): InteractionSession {
     let released = false
     const listeners = new Set<() => void>()
@@ -525,9 +571,8 @@ export class ProviderRouter
         }
       }
     })
-    return {
-      context,
-      onInvalidated: (listener) => {
+    const lifecycle = {
+      onInvalidated: (listener: () => void) => {
         listeners.add(listener)
         return () => listeners.delete(listener)
       },
@@ -540,6 +585,19 @@ export class ProviderRouter
         disposeRegistry()
         lease.release()
       },
+    }
+    if (input.kind === 'browser-page') {
+      return {
+        kind: 'browser-page',
+        context: input.context,
+        captureContext: input.captureContext,
+        ...lifecycle,
+      }
+    }
+    return {
+      kind: 'native-application',
+      context: input.context,
+      ...lifecycle,
     }
   }
 

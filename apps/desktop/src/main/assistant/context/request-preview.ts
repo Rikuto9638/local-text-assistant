@@ -1,11 +1,9 @@
-import type {
-  AssistantActionParameters,
-  AssistantModelContext,
-  LanguagePolicy,
-} from '@shared/contracts/assistant-actions'
+import type { AssistantActionParameters } from '@shared/contracts/assistant-actions'
 import type { AccessibilityNodeSnapshot } from '@shared/contracts/context'
 import type { UserProfile } from '@shared/contracts/settings'
 import type { AssistantAction } from '@shared/contracts/surface'
+import type { AssistantModelContext, LanguagePolicy, NativeModelContext } from '../model'
+import { formatBrowserContext } from './browser-preview'
 
 type ModelRequestPreview = {
   context: AssistantModelContext
@@ -150,7 +148,7 @@ function formatAccessibilityNode(
   }
 }
 
-function formatContext(context: AssistantModelContext): string[] {
+function formatNativeContext(context: NativeModelContext): string[] {
   const lines = [
     ...section('APPLICATION'),
     `• Name: ${displayOptional(context.application.name)}`,
@@ -258,12 +256,17 @@ export function formatModelRequestPreview(request: ModelRequestPreview): string 
 
   lines.push(
     `• Language: ${formatLanguagePolicy(request.language)}`,
+    `• Context: ${
+      request.context.kind === 'native-application' ? 'Native application' : 'Browser page'
+    }`,
     ...section('USER PROFILE'),
     'Personal context',
     displayText(request.profile.personalContext),
     'Response guidelines',
     displayText(request.profile.responseGuidelines),
-    ...formatContext(request.context),
+    ...(request.context.kind === 'native-application'
+      ? formatNativeContext(request.context)
+      : formatBrowserContext(request.context)),
   )
 
   return lines.join('\n')

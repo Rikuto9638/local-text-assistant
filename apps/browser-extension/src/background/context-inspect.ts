@@ -50,9 +50,7 @@ export async function inspectContext(
   )
   const target = frames?.find(
     (frame) =>
-      frame.frameId === params.target.frameId &&
-      frame.documentId === params.target.documentId &&
-      params.target.revision === frame.documentId,
+      frame.frameId === params.target.frameId && frame.documentId === params.target.documentId,
   )
   const chain = target && frames ? frameChain(target, frames) : null
   if (!chain) {

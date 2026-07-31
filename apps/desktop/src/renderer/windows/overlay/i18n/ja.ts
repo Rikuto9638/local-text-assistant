@@ -59,6 +59,8 @@ export const ja = {
       noAvailableContext: 'テキストを選択するか、編集可能な欄にカーソルを置いてください。',
       featureDisabled: 'この操作に必要なアシスタント機能は無効です。',
       browserExtensionActionUnavailable: 'ブラウザー拡張機能からの操作はまだ利用できません。',
+      browserExtensionCaptureFailed:
+        'ブラウザー拡張機能で現在のページを取得できませんでした。もう一度開いてください。',
       captureBusy: '現在のアプリケーションコンテキストを取得中です。',
       captureTimedOut: 'コンテキストの取得がタイムアウトしました。',
       foregroundChanged: '取得中にアクティブなアプリが変わりました。もう一度お試しください。',

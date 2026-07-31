@@ -1,8 +1,10 @@
-import type { AssistantModelContext } from '@shared/contracts/assistant-actions'
+import type { BrowserPageContext } from '@local-text-assistant/protocols/providers/browser'
 import type { RichContextCapture } from '@shared/contracts/context'
+import type { BrowserModelContext, NativeModelContext } from '../model'
 
-export function projectAssistantContext(capture: RichContextCapture): AssistantModelContext {
+export function projectNativeContext(capture: RichContextCapture): NativeModelContext {
   return {
+    kind: 'native-application',
     application: {
       name: capture.window.appName,
       executableName: capture.window.executableName,
@@ -40,4 +42,8 @@ export function projectAssistantContext(capture: RichContextCapture): AssistantM
     accessibilityTree: structuredClone(capture.accessibilityTree),
     caretPosition: capture.caret.caretPosition,
   }
+}
+
+export function projectBrowserContext(context: BrowserPageContext): BrowserModelContext {
+  return { kind: 'browser-page', ...context }
 }

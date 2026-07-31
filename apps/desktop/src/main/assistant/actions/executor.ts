@@ -1,4 +1,4 @@
-import type { ActionExecution } from '@shared/contracts/assistant-actions'
+import type { ActionExecution } from '../model'
 
 export type { ActionExecution }
 

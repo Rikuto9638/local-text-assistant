@@ -2,6 +2,7 @@ import type {
   BrowserContextInspectResult,
   BrowserCssRect,
   BrowserFrameGeometry,
+  BrowserPageContext,
 } from '@local-text-assistant/protocols/providers/browser'
 import type {
   ContextCaptureError,
@@ -36,11 +37,23 @@ export type InteractionContext =
       target: Extract<ProviderTarget, { kind: 'browser-page' }>
     })
 
-export interface InteractionSession {
-  readonly context: InteractionContext
+type SessionLifecycle = {
   onInvalidated(listener: () => void): () => void
   release(): void
 }
+
+export type NativeInteractionSession = SessionLifecycle & {
+  readonly kind: 'native-application'
+  readonly context: Extract<InteractionContext, { kind: 'native-application' }>
+}
+
+export type BrowserInteractionSession = SessionLifecycle & {
+  readonly kind: 'browser-page'
+  readonly context: Extract<InteractionContext, { kind: 'browser-page' }>
+  captureContext(): Promise<BrowserPageContext>
+}
+
+export type InteractionSession = NativeInteractionSession | BrowserInteractionSession
 
 export type InteractionInspectionResult =
   { ok: true; session: InteractionSession } | { ok: false; error: ContextCaptureError }
@@ -155,9 +168,7 @@ export function mapBrowserInteraction(
     target.documentId !== inspection.target.documentId ||
     target.revision !== inspection.target.revision ||
     inspection.frames.some(
-      (frame, index) =>
-        frame.documentId !== frame.revision ||
-        (index > 0 && frame.parentFrameId !== inspection.frames[index - 1]!.frameId),
+      (frame, index) => index > 0 && frame.parentFrameId !== inspection.frames[index - 1]!.frameId,
     )
   ) {
     throw new Error('The browser frame chain changed during inspection.')
@@ -216,7 +227,9 @@ export function mapBrowserInteraction(
   }
 }
 
-export function nativeInteraction(inspection: ContextInspection): InteractionContext {
+export function nativeInteraction(
+  inspection: ContextInspection,
+): Extract<InteractionContext, { kind: 'native-application' }> {
   return {
     kind: 'native-application',
     inspection,

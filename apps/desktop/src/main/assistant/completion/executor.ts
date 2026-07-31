@@ -1,5 +1,5 @@
-import type { AssistantModelContext, LanguagePolicy } from '@shared/contracts/assistant-actions'
 import type { UserProfile } from '@shared/contracts/settings'
+import type { AssistantModelContext, LanguagePolicy } from '../model'
 
 export type CompletionExecution = {
   context: AssistantModelContext

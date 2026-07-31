@@ -59,6 +59,8 @@ export const en = {
       noAvailableContext: 'Select text or place the cursor in an editable field, then try again.',
       featureDisabled: 'The relevant assistant feature is currently disabled.',
       browserExtensionActionUnavailable: 'Browser extension actions are not available yet.',
+      browserExtensionCaptureFailed:
+        'The browser extension could not capture the current page. Open the assistant again.',
       captureBusy: 'The current application context is already being captured.',
       captureTimedOut: 'The application took too long to provide its current context.',
       foregroundChanged: 'The active application changed during capture. Please try again.',

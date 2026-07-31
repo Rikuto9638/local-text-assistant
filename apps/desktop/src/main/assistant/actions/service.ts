@@ -1,7 +1,7 @@
 import { clipboard } from 'electron'
 import { randomUUID } from 'node:crypto'
 
-import type { AssistantActionParameters, LanguagePolicy } from '@shared/contracts/assistant-actions'
+import type { AssistantActionParameters } from '@shared/contracts/assistant-actions'
 import type { ContextInspection, PhysicalRect, RichContextCapture } from '@shared/contracts/context'
 import { actionShortcutIdByAction } from '@shared/contracts/settings'
 import type {
@@ -15,9 +15,10 @@ import type {
   SurfaceViewState,
 } from '@shared/contracts/surface'
 import type { AssistantSettings, SurfaceNavigationRequested } from '../dependencies'
-import { projectAssistantContext } from '../context/projection'
+import type { BrowserModelContext, LanguagePolicy, NativeModelContext } from '../model'
+import { projectBrowserContext, projectNativeContext } from '../context/projection'
 import type { SurfaceLease } from '../overlay/ports'
-import type { InteractionSession } from '../interaction'
+import type { BrowserInteractionSession, InteractionSession } from '../interaction'
 import { hasRequiredActionContent, isSameContextTarget } from './context-capture'
 import type { ActionExecutor } from './executor'
 import type { ActionContextPort, ActionSurfacePort } from './ports'
@@ -28,6 +29,8 @@ type ActiveActionSurface = {
   anchor: PhysicalRect
   inspection: ContextInspection | null
   interaction: InteractionSession | null
+  disposeInvalidated: (() => void) | null
+  workArea: PhysicalRect | null
 }
 
 type ActiveOperation = {
@@ -35,17 +38,30 @@ type ActiveOperation = {
   abortController: AbortController
 }
 
-type PreparedAction = {
+type PreparedActionBase = {
   action: AssistantAction
-  capture: RichContextCapture
   anchor: PhysicalRect
-  inspection: ContextInspection
+  workArea: PhysicalRect
   menu: MenuSurfaceViewState
   parameters: AssistantActionParameters
   original: string
   behavior: ResultSurfaceViewState['behavior']
   canApply: boolean
 }
+
+type NativePreparedAction = PreparedActionBase & {
+  kind: 'native-application'
+  capture: RichContextCapture
+  inspection: ContextInspection
+  modelContext: NativeModelContext
+}
+
+type BrowserPreparedAction = PreparedActionBase & {
+  kind: 'browser-page'
+  modelContext: BrowserModelContext | null
+}
+
+type PreparedAction = NativePreparedAction | BrowserPreparedAction
 
 type ResultSession = {
   prepared: PreparedAction
@@ -57,6 +73,8 @@ const parameterKindByAction = {
   ask: 'question',
   draft: 'instruction',
 } as const
+
+const browserPreviewActions = new Set<AssistantAction>(['explain', 'summarize', 'ask', 'translate'])
 
 function needsParameters(action: AssistantAction): action is keyof typeof parameterKindByAction {
   return action in parameterKindByAction
@@ -196,10 +214,46 @@ export class ActionService {
 
     const menu = current.state
     const interaction = current.interaction
-    if (interaction.context.kind === 'browser-page') {
+    if (interaction.kind === 'browser-page') {
       const anchor = current.anchor
-      await this.dismissForTransition(current)
-      this.showError('browserExtensionActionUnavailable', anchor)
+      if (!browserPreviewActions.has(input.action)) {
+        await this.dismissForTransition(current)
+        this.showError('browserExtensionActionUnavailable', anchor)
+        return
+      }
+      this.prepared = {
+        kind: 'browser-page',
+        action: input.action,
+        anchor,
+        workArea: interaction.context.workArea,
+        menu,
+        parameters: initialParameters(input.action),
+        original: '',
+        behavior: 'preview',
+        canApply: false,
+        modelContext: null,
+      }
+      if (needsParameters(input.action)) {
+        await this.dismissForTransition(current, true)
+        this.present(
+          {
+            surfaceId: randomUUID(),
+            kind: 'parameters',
+            language: menu.language,
+            action: input.action,
+            parameterKind: parameterKindByAction[input.action],
+          },
+          anchor,
+          null,
+          interaction,
+        )
+        return
+      }
+      await this.dismissForTransition(current, true)
+      const loading = this.presentLoading(input.action, anchor, null, interaction)
+      if (loading) {
+        await this.captureBrowserContext(loading, interaction)
+      }
       return
     }
     const inspection = interaction.context.inspection
@@ -249,9 +303,11 @@ export class ActionService {
     const hasSingleWritableSelection =
       behavior !== 'replaceSelection' || capture.selection.ranges.length === 1
     this.prepared = {
+      kind: 'native-application',
       action: input.action,
       capture,
       anchor,
+      workArea: inspection.display.workArea,
       inspection,
       menu,
       parameters: initialParameters(input.action),
@@ -262,6 +318,7 @@ export class ActionService {
         Boolean(capture.contextToken) &&
         !truncated &&
         hasSingleWritableSelection,
+      modelContext: projectNativeContext(capture),
     }
 
     if (needsParameters(input.action)) {
@@ -297,6 +354,18 @@ export class ActionService {
       return
     }
     prepared.parameters = input.parameters
+    if (prepared.kind === 'browser-page') {
+      const interaction = current.interaction
+      if (!interaction || interaction.kind !== 'browser-page') {
+        return
+      }
+      await this.dismissForTransition(current, true)
+      const loading = this.presentLoading(prepared.action, prepared.anchor, null, interaction)
+      if (loading) {
+        await this.captureBrowserContext(loading, interaction)
+      }
+      return
+    }
     await this.dismissForTransition(current)
     if (prepared.capture.contextToken) {
       try {
@@ -323,6 +392,23 @@ export class ActionService {
       current.state.surfaceId !== input.surfaceId ||
       !prepared
     ) {
+      return
+    }
+
+    if (prepared.kind === 'browser-page') {
+      const interaction = current.interaction
+      if (!interaction || interaction.kind !== 'browser-page') {
+        return
+      }
+      await this.dismissForTransition(current, true)
+      this.prepared = null
+      this.resultSession = null
+      this.present(
+        { ...prepared.menu, surfaceId: randomUUID() },
+        prepared.anchor,
+        null,
+        interaction,
+      )
       return
     }
 
@@ -379,7 +465,9 @@ export class ActionService {
         const loading = this.presentLoading(
           session.prepared.action,
           session.prepared.anchor,
-          session.prepared.inspection,
+          session.prepared.kind === 'native-application' ? session.prepared.inspection : null,
+          null,
+          session.prepared.workArea,
         )
         if (loading) {
           await this.executePrepared(loading)
@@ -392,7 +480,11 @@ export class ActionService {
           await this.dismissFinal(current)
           return
         }
-        if (!session.prepared.canApply || !session.prepared.capture.contextToken) {
+        if (
+          session.prepared.kind !== 'native-application' ||
+          !session.prepared.canApply ||
+          !session.prepared.capture.contextToken
+        ) {
           return
         }
         await this.applyResult(current, session)
@@ -402,6 +494,7 @@ export class ActionService {
   dispose(): void {
     this.disposeNavigation()
     this.clearSession()
+    this.active?.disposeInvalidated?.()
     this.active?.interaction?.release()
     this.active = null
   }
@@ -419,9 +512,38 @@ export class ActionService {
     return parameters.kind === 'none'
   }
 
+  private async captureBrowserContext(
+    loading: ActiveActionSurface,
+    interaction: BrowserInteractionSession,
+  ): Promise<void> {
+    if (loading.state.kind !== 'loading') {
+      return
+    }
+    const operation = this.startOperation(loading.state.operationId)
+    try {
+      const source = await interaction.captureContext()
+      if (!this.isCurrent(operation, loading)) {
+        return
+      }
+      const prepared = this.prepared
+      if (!prepared || prepared.kind !== 'browser-page') {
+        return
+      }
+      this.operation = null
+      prepared.modelContext = projectBrowserContext(source)
+      await this.executePrepared(loading)
+    } catch (error) {
+      if (operation.abortController.signal.aborted || !this.isCurrent(operation, loading)) {
+        return
+      }
+      console.error('Could not capture browser page context.', error)
+      await this.finishWithError(loading, 'browserExtensionCaptureFailed')
+    }
+  }
+
   private async executePrepared(loading: ActiveActionSurface): Promise<void> {
     const prepared = this.prepared
-    if (!prepared || loading.state.kind !== 'loading') {
+    if (!prepared || !prepared.modelContext || loading.state.kind !== 'loading') {
       return
     }
     const operation = this.startOperation(loading.state.operationId)
@@ -432,7 +554,7 @@ export class ActionService {
         {
           action: prepared.action,
           parameters: prepared.parameters,
-          context: projectAssistantContext(prepared.capture),
+          context: prepared.modelContext,
           profile: snapshot.profile,
           language: languagePolicy(prepared.action, prepared.parameters, snapshot.language),
         },
@@ -457,6 +579,9 @@ export class ActionService {
   }
 
   private async applyResult(current: ActiveActionSurface, session: ResultSession): Promise<void> {
+    if (session.prepared.kind !== 'native-application') {
+      return
+    }
     const token = session.prepared.capture.contextToken
     if (!token) {
       return
@@ -516,13 +641,21 @@ export class ActionService {
       existing.lease.update(state)
       return
     }
-    this.present(state, prepared.anchor, prepared.inspection)
+    this.present(
+      state,
+      prepared.anchor,
+      prepared.kind === 'native-application' ? prepared.inspection : null,
+      null,
+      prepared.workArea,
+    )
   }
 
   private presentLoading(
     action: AssistantAction,
     anchor: PhysicalRect,
-    inspection: ContextInspection,
+    inspection: ContextInspection | null,
+    interaction: InteractionSession | null = null,
+    workArea: PhysicalRect | null = null,
   ): ActiveActionSurface | null {
     const operationId = randomUUID()
     return this.present(
@@ -535,6 +668,8 @@ export class ActionService {
       },
       anchor,
       inspection,
+      interaction,
+      workArea,
     )
   }
 
@@ -543,13 +678,14 @@ export class ActionService {
     anchor: PhysicalRect,
     inspection: ContextInspection | null,
     interaction: InteractionSession | null = null,
+    explicitWorkArea: PhysicalRect | null = null,
   ): ActiveActionSurface | null {
-    let disposeInvalidated: (() => void) | undefined
     const lease = this.surfaces.acquire('action', state.surfaceId, () => {
-      if (this.active?.state.surfaceId === state.surfaceId) {
+      const current = this.active
+      if (current?.state.surfaceId === state.surfaceId) {
         this.active = null
-        disposeInvalidated?.()
-        interaction?.release()
+        current.disposeInvalidated?.()
+        current.interaction?.release()
         this.clearSession()
       }
     })
@@ -558,19 +694,30 @@ export class ActionService {
       this.clearSession()
       return null
     }
-    const active = { lease, state, anchor, inspection, interaction }
+    const workArea =
+      explicitWorkArea ?? interaction?.context.workArea ?? inspection?.display.workArea ?? null
+    const active: ActiveActionSurface = {
+      lease,
+      state,
+      anchor,
+      inspection,
+      interaction,
+      disposeInvalidated: null,
+      workArea,
+    }
     this.active = active
-    disposeInvalidated = interaction?.onInvalidated(() => {
-      if (this.active === active) {
-        void this.dismissCurrent()
-      }
-    })
+    active.disposeInvalidated =
+      interaction?.onInvalidated(() => {
+        if (this.active === active) {
+          void this.dismissCurrent()
+        }
+      }) ?? null
     void lease
-      .present(state, anchor, interaction?.context.workArea ?? inspection?.display.workArea)
+      .present(state, anchor, workArea ?? undefined)
       .then((presented) => {
         if (!presented && this.active === active) {
           this.active = null
-          disposeInvalidated?.()
+          active.disposeInvalidated?.()
           interaction?.release()
           this.clearSession()
         }
@@ -579,7 +726,7 @@ export class ActionService {
         console.error('Could not present the assistant action surface.', error)
         if (this.active === active) {
           this.active = null
-          disposeInvalidated?.()
+          active.disposeInvalidated?.()
           interaction?.release()
           this.clearSession()
         }
@@ -587,20 +734,33 @@ export class ActionService {
     return active
   }
 
-  private async dismissForTransition(surface: ActiveActionSurface): Promise<void> {
+  private async dismissForTransition(
+    surface: ActiveActionSurface,
+    preserveInteraction = false,
+  ): Promise<void> {
     if (this.active === surface) {
       this.active = null
     }
+    surface.disposeInvalidated?.()
+    surface.disposeInvalidated = null
     await surface.lease.dismiss()
+    if (preserveInteraction) {
+      surface.interaction = null
+      return
+    }
     surface.interaction?.release()
+    surface.interaction = null
   }
 
   private async dismissFinal(surface: ActiveActionSurface): Promise<void> {
     if (this.active === surface) {
       this.active = null
     }
+    surface.disposeInvalidated?.()
+    surface.disposeInvalidated = null
     await surface.lease.dismiss()
     surface.interaction?.release()
+    surface.interaction = null
     this.clearSession()
   }
 
@@ -633,6 +793,8 @@ export class ActionService {
       },
       loading.anchor,
       null,
+      null,
+      loading.workArea,
     )
   }
 
@@ -701,7 +863,8 @@ export class ActionService {
 
   private clearSession(): void {
     this.cancelOperation()
-    const token = this.prepared?.capture.contextToken
+    const token =
+      this.prepared?.kind === 'native-application' ? this.prepared.capture.contextToken : null
     this.prepared = null
     this.resultSession = null
     if (token) {

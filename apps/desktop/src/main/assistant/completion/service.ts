@@ -7,7 +7,7 @@ import type { SurfaceCoordinatorPort, SurfaceLease } from '../overlay/ports'
 import type { CompletionExecutor } from './executor'
 import type { CompletionTargetProvider } from './ports'
 import type { CompletionState, CompletionSuggestion } from './state'
-import { projectAssistantContext } from '../context/projection'
+import { projectNativeContext } from '../context/projection'
 
 const acceptCommand = 'accept'
 const dismissCommand = 'dismiss'
@@ -196,7 +196,7 @@ export class InlineCompletionService {
     try {
       text = await this.executor.complete(
         {
-          context: projectAssistantContext(capture),
+          context: projectNativeContext(capture),
           profile: this.assistantSettings.getSnapshot().profile,
           language: {
             mode: 'source',
