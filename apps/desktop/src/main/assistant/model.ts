@@ -12,6 +12,15 @@ export type LanguagePolicy =
   | { mode: 'source'; appLanguage: AppLanguage }
   | { mode: 'target'; appLanguage: AppLanguage; targetLanguage: string }
 
+export type ModelTextTarget = {
+  operation: 'preview' | 'replaceSelection' | 'replaceInput' | 'insertAtCaret'
+  text: string
+  before: string
+  after: string
+  beforeTruncated: boolean
+  afterTruncated: boolean
+}
+
 export type NativeModelContext = {
   kind: 'native-application'
   application: {
@@ -78,7 +87,14 @@ export type NativeModelContext = {
     textActualLength: number
     truncated: boolean
   }
-  caretPosition: 'start' | 'middle' | 'end' | 'unknown'
+  caret: {
+    before: string
+    after: string
+    beforeTruncated: boolean
+    afterTruncated: boolean
+    inputMode: 'singleLine' | 'multiLine' | 'unknown'
+    caretPosition: 'start' | 'middle' | 'end' | 'unknown'
+  }
 }
 
 export type BrowserModelContext = BrowserPageContext & {
@@ -93,5 +109,6 @@ export type ActionExecution = {
   context: AssistantModelContext
   profile: UserProfile
   language: LanguagePolicy
+  target: ModelTextTarget
   snapshotSource?: 'captured' | 'cache'
 }

@@ -32,6 +32,7 @@ export type CompletionInsertionContext = {
   before: string
   after: string
   beforeTruncated: boolean
+  afterTruncated: boolean
 }
 
 export type CompletionInputSessionRequest = {

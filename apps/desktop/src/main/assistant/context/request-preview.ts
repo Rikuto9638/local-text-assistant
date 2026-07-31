@@ -160,7 +160,7 @@ function formatNativeContext(context: NativeModelContext): string[] {
     `• Type: ${context.control.controlType}`,
     `• Localized type: ${displayOptional(context.control.localizedControlType)}`,
     `• Input mode: ${context.control.inputMode}`,
-    `• Caret position: ${context.caretPosition}`,
+    `• Caret position: ${context.caret.caretPosition}`,
     `• Editable: ${displayBoolean(context.control.isEditable)}`,
     `• Read-only: ${displayBoolean(context.control.isReadOnly)}`,
     `• Labelled by: ${

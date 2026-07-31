@@ -101,6 +101,7 @@ export class NativeHelperAdapter
           before: context.caret.before,
           after: context.caret.after,
           beforeTruncated: context.caret.beforeTruncated,
+          afterTruncated: context.caret.afterTruncated,
         },
         activateInputInterception: async (input) => {
           const activation = await this.client.activateInputInterception({

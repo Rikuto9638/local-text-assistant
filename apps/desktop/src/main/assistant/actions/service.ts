@@ -15,7 +15,12 @@ import type {
   SurfaceViewState,
 } from '@shared/contracts/surface'
 import type { AssistantSettings, SurfaceNavigationRequested } from '../dependencies'
-import type { BrowserModelContext, LanguagePolicy, NativeModelContext } from '../model'
+import type {
+  BrowserModelContext,
+  LanguagePolicy,
+  ModelTextTarget,
+  NativeModelContext,
+} from '../model'
 import { projectBrowserContext, projectNativeContext } from '../context/projection'
 import type { SurfaceLease } from '../overlay/ports'
 import type { BrowserInteractionSession, InteractionSession } from '../interaction'
@@ -141,6 +146,127 @@ function browserOriginalText(context: BrowserModelContext): string {
   return context.interaction.selection.status === 'present'
     ? context.interaction.selection.text
     : (context.interaction.editor?.value ?? '')
+}
+
+function nativeModelTarget(prepared: NativePreparedAction): ModelTextTarget {
+  const { behavior, capture, original } = prepared
+  if (behavior === 'replaceSelection') {
+    return {
+      operation: behavior,
+      text: capture.selection.text,
+      before: capture.surroundingText.before,
+      after: capture.surroundingText.after,
+      beforeTruncated: capture.surroundingText.beforeTruncated,
+      afterTruncated: capture.surroundingText.afterTruncated,
+    }
+  }
+  if (behavior === 'insertAtCaret') {
+    return {
+      operation: behavior,
+      text: '',
+      before: capture.caret.before,
+      after: capture.caret.after,
+      beforeTruncated: capture.caret.beforeTruncated,
+      afterTruncated: capture.caret.afterTruncated,
+    }
+  }
+  return {
+    operation: behavior,
+    text: original,
+    before: '',
+    after: '',
+    beforeTruncated: false,
+    afterTruncated: false,
+  }
+}
+
+function browserEditorOffsets(context: BrowserModelContext): {
+  before: string
+  selected: string
+  after: string
+} | null {
+  const editor = context.interaction.editor
+  if (
+    !editor ||
+    editor.selectionStart === null ||
+    editor.selectionEnd === null ||
+    editor.selectionStart > editor.selectionEnd ||
+    editor.selectionEnd > editor.value.length
+  ) {
+    return null
+  }
+  return {
+    before: editor.value.slice(0, editor.selectionStart),
+    selected: editor.value.slice(editor.selectionStart, editor.selectionEnd),
+    after: editor.value.slice(editor.selectionEnd),
+  }
+}
+
+function browserModelTarget(prepared: BrowserPreparedAction): ModelTextTarget {
+  const context = prepared.modelContext
+  if (!context) {
+    throw new Error('The browser model context is unavailable.')
+  }
+  const { behavior, original } = prepared
+  const editor = context.interaction.editor
+  const offsets = browserEditorOffsets(context)
+  if (behavior === 'replaceInput') {
+    if (!editor) {
+      throw new Error('The browser editor target is unavailable for replaceInput.')
+    }
+    return {
+      operation: behavior,
+      text: editor.value,
+      before: '',
+      after: '',
+      beforeTruncated: false,
+      afterTruncated: false,
+    }
+  }
+  if (behavior === 'insertAtCaret') {
+    if (!offsets || offsets.selected.length > 0) {
+      throw new Error('The browser caret boundaries are unavailable for insertAtCaret.')
+    }
+    return {
+      operation: behavior,
+      text: '',
+      before: offsets.before,
+      after: offsets.after,
+      beforeTruncated: false,
+      afterTruncated: false,
+    }
+  }
+  if (behavior === 'replaceSelection') {
+    if (
+      !offsets ||
+      context.interaction.selection.status !== 'present' ||
+      offsets.selected !== context.interaction.selection.text
+    ) {
+      throw new Error('The browser selection boundaries are unavailable for replaceSelection.')
+    }
+    return {
+      operation: behavior,
+      text: offsets.selected,
+      before: offsets.before,
+      after: offsets.after,
+      beforeTruncated: false,
+      afterTruncated: false,
+    }
+  }
+  return {
+    operation: behavior,
+    text: original,
+    before: offsets?.before ?? '',
+    after: offsets?.after ?? '',
+    beforeTruncated: false,
+    afterTruncated: false,
+  }
+}
+
+function modelTarget(prepared: PreparedAction): ModelTextTarget {
+  return prepared.kind === 'native-application'
+    ? nativeModelTarget(prepared)
+    : browserModelTarget(prepared)
 }
 
 function textLength(value: string): number {
@@ -626,6 +752,7 @@ export class ActionService {
           context: prepared.modelContext,
           profile: snapshot.profile,
           language: languagePolicy(prepared.action, prepared.parameters, snapshot.language),
+          target: modelTarget(prepared),
           ...(prepared.kind === 'browser-page' && prepared.snapshotSource
             ? { snapshotSource: prepared.snapshotSource }
             : {}),

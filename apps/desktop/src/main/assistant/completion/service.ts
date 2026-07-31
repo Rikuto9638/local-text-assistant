@@ -270,6 +270,14 @@ export class InlineCompletionService {
             mode: 'source',
             appLanguage: this.assistantSettings.getSnapshot().language,
           },
+          target: {
+            operation: 'insertAtCaret',
+            text: '',
+            before: result.session.insertion.before,
+            after: result.session.insertion.after,
+            beforeTruncated: result.session.insertion.beforeTruncated,
+            afterTruncated: result.session.insertion.afterTruncated,
+          },
         },
         abortController.signal,
       )
@@ -533,10 +541,12 @@ export class InlineCompletionService {
     const beforeMatches =
       expectedBefore === actualBefore ||
       (capture.beforeTruncated && expectedBefore.endsWith(actualBefore))
-    return (
-      beforeMatches &&
-      this.normalizeLineEndings(inserted.after) === this.normalizeLineEndings(capture.after)
-    )
+    const expectedAfter = this.normalizeLineEndings(inserted.after)
+    const actualAfter = this.normalizeLineEndings(capture.after)
+    const afterMatches =
+      expectedAfter === actualAfter ||
+      (capture.afterTruncated && expectedAfter.startsWith(actualAfter))
+    return beforeMatches && afterMatches
   }
 
   private normalizeLineEndings(value: string): string {

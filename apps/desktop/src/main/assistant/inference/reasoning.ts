@@ -11,6 +11,10 @@ function heldTagLength(text: string, tag: string): number {
   return 0
 }
 
+function heldVisibleTagLength(text: string): number {
+  return Math.max(heldTagLength(text, openTag), heldTagLength(text, closeTag))
+}
+
 function withoutBlockGap(text: string): string {
   const leadingWhitespace = text.length - text.trimStart().length
   const lastNewline = text.lastIndexOf('\n', leadingWhitespace - 1)
@@ -53,8 +57,15 @@ export class ReasoningFilter {
       }
 
       const start = this.buffer.indexOf(openTag)
+      const strayEnd = this.buffer.indexOf(closeTag)
+      if (strayEnd >= 0 && (start < 0 || strayEnd < start)) {
+        visible += this.buffer.slice(0, strayEnd)
+        this.buffer = this.buffer.slice(strayEnd + closeTag.length)
+        this.removedReasoning = true
+        continue
+      }
       if (start < 0) {
-        visible += this.hold(openTag)
+        visible += this.holdVisibleTag()
         break
       }
       visible += this.buffer.slice(0, start)
@@ -97,6 +108,13 @@ export class ReasoningFilter {
 
   private hold(tag: string): string {
     const held = heldTagLength(this.buffer, tag)
+    const released = this.buffer.slice(0, this.buffer.length - held)
+    this.buffer = this.buffer.slice(this.buffer.length - held)
+    return released
+  }
+
+  private holdVisibleTag(): string {
+    const held = heldVisibleTagLength(this.buffer)
     const released = this.buffer.slice(0, this.buffer.length - held)
     this.buffer = this.buffer.slice(this.buffer.length - held)
     return released

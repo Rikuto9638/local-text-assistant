@@ -40,7 +40,14 @@ export function projectNativeContext(capture: RichContextCapture): NativeModelCo
       items: capture.accessibilityAncestors.items.map((ancestor) => ({ ...ancestor })),
     },
     accessibilityTree: structuredClone(capture.accessibilityTree),
-    caretPosition: capture.caret.caretPosition,
+    caret: {
+      before: capture.caret.before,
+      after: capture.caret.after,
+      beforeTruncated: capture.caret.beforeTruncated,
+      afterTruncated: capture.caret.afterTruncated,
+      inputMode: capture.caret.inputMode,
+      caretPosition: capture.caret.caretPosition,
+    },
   }
 }
 

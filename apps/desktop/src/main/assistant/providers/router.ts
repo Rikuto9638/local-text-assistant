@@ -725,6 +725,7 @@ export class ProviderRouter
         before: editor.value,
         after: '',
         beforeTruncated: false,
+        afterTruncated: false,
       },
       activateInputInterception: async (input) => {
         if (!targetToken) {
