@@ -1,4 +1,5 @@
 import type { DeepPartial } from '../types/common'
+import type { ThinkingValue } from '../model-thinking'
 import type { AssistantAction } from './surface'
 
 export type AppLanguage = 'en' | 'ja'
@@ -189,15 +190,17 @@ export type InferenceParameters = {
   topK: number
   frequencyPenalty: number
   presencePenalty: number
+  thinking: ThinkingValue
 }
 
 export const defaultInferenceParameters: InferenceParameters = {
   temperature: 0.7,
   topP: 0.95,
-  maxTokens: 512,
+  maxTokens: 1024,
   topK: 50,
   frequencyPenalty: 0,
   presencePenalty: 0,
+  thinking: 'off',
 }
 
 export type UserProfile = {

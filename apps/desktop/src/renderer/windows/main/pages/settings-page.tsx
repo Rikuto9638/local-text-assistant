@@ -1,4 +1,6 @@
 import {
+  ChevronDown,
+  ChevronRight,
   FolderOpen,
   HardDrive,
   FileWarning,
@@ -122,6 +124,7 @@ export function SettingsPage(): React.JSX.Element {
   const [defaultExtensionPort, setDefaultExtensionPort] = useState<number | null>(null)
   const [extensionPortDraft, setExtensionPortDraft] = useState('')
   const [isSavingExtensionPort, setIsSavingExtensionPort] = useState(false)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
   const [captureDrafts, setCaptureDrafts] = useState<Record<CaptureLimitField, string>>({
     selectedTextLimit: '32768',
     inputTextLimit: '32768',
@@ -453,8 +456,41 @@ export function SettingsPage(): React.JSX.Element {
           </p>
         </div>
 
-        <div className="grid gap-4">
-          <Card>
+        <div className="flex flex-col gap-4">
+          <div className="order-1 space-y-1">
+            <h2 className="text-base font-semibold">{t('settings.groups.general.title')}</h2>
+            <p className="text-sm text-muted-foreground">
+              {t('settings.groups.general.description')}
+            </p>
+          </div>
+          <div className="order-3 mt-2 space-y-1">
+            <h2 className="text-base font-semibold">{t('settings.groups.assistant.title')}</h2>
+            <p className="text-sm text-muted-foreground">
+              {t('settings.groups.assistant.description')}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="order-6 mt-2 flex items-center gap-2 rounded-lg py-2 text-left"
+            aria-expanded={advancedOpen}
+            onClick={() => setAdvancedOpen((open) => !open)}
+          >
+            {advancedOpen ? (
+              <ChevronDown aria-hidden="true" className="size-4" />
+            ) : (
+              <ChevronRight aria-hidden="true" className="size-4" />
+            )}
+            <span>
+              <span className="block text-base font-semibold">
+                {t('settings.groups.advanced.title')}
+              </span>
+              <span className="block text-sm font-normal text-muted-foreground">
+                {t('settings.groups.advanced.description')}
+              </span>
+            </span>
+          </button>
+
+          <Card className="order-4">
             <CardHeader>
               <div className="flex items-start gap-3">
                 <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-600/10 text-amber-600">
@@ -519,7 +555,7 @@ export function SettingsPage(): React.JSX.Element {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="order-2">
             <CardHeader>
               <div className="flex items-start gap-3">
                 <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -560,7 +596,7 @@ export function SettingsPage(): React.JSX.Element {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className={advancedOpen ? 'order-7' : 'hidden'}>
             <CardHeader>
               <div className="flex items-start gap-3">
                 <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600/10 text-emerald-600">
@@ -619,7 +655,7 @@ export function SettingsPage(): React.JSX.Element {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className={advancedOpen ? 'order-8' : 'hidden'}>
             <CardHeader>
               <div className="flex items-start gap-3">
                 <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-sky-600/10 text-sky-600">
@@ -697,7 +733,7 @@ export function SettingsPage(): React.JSX.Element {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="order-5">
             <CardHeader>
               <div className="flex items-start gap-3">
                 <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-600/10 text-violet-600">
@@ -736,7 +772,7 @@ export function SettingsPage(): React.JSX.Element {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className={advancedOpen ? 'order-9' : 'hidden'}>
             <CardHeader>
               <div className="flex items-start gap-3">
                 <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-secondary-foreground">

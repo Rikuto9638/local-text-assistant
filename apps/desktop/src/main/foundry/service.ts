@@ -1,5 +1,12 @@
 import path from 'node:path'
 import { FoundryLocalManager, type IModel } from 'foundry-local-sdk'
+import {
+  ModelNotLoadedError,
+  type ChatMessage,
+  type GenerationEvent,
+  type GenerationFinishReason,
+  type LoadedTextModel,
+} from '@main/assistant/inference/generation'
 import type {
   FoundryRuntimeSnapshot,
   ModelCatalogItem,
@@ -8,6 +15,8 @@ import type {
   ModelDownloadSnapshot,
   ModelTarget,
 } from '@shared/contracts/models'
+import type { InferenceParameters } from '@shared/contracts/settings'
+import { getModelThinkingCapability } from '@shared/model-thinking'
 import {
   FoundryConfigurationError,
   FoundryModelAlreadyLoadedError,
@@ -20,6 +29,13 @@ type SnapshotListener<T> = (snapshot: T) => void
 type RefreshableCatalog = FoundryLocalManager['catalog'] & {
   refresh?: () => Promise<void> | void
   invalidateCache?: () => void
+}
+
+type ChatCompletionChunk = {
+  choices?: Array<{
+    delta?: { content?: unknown }
+    finish_reason?: unknown
+  }>
 }
 
 function getErrorMessage(error: unknown): string {
@@ -62,6 +78,17 @@ function targetsMatch(left: ModelTarget | null, right: ModelTarget): boolean {
   return left?.modelId === right.modelId && left.variantId === right.variantId
 }
 
+function positiveInteger(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null
+}
+
+function finishReason(value: unknown): GenerationFinishReason {
+  if (value === 'stop' || value === 'length') {
+    return value
+  }
+  return 'unknown'
+}
+
 function uniqueVariants(model: IModel): IModel[] {
   const variants = model.variants.length > 0 ? model.variants : [model]
   const seen = new Set<string>()
@@ -80,6 +107,7 @@ export class FoundryService {
   private executionProviderSetup: Promise<void> | null = null
   private loadedModel: IModel | null = null
   private operationQueue: Promise<void> = Promise.resolve()
+  private modelReservation: Promise<void> = Promise.resolve()
   private refreshPromise: Promise<ModelCatalogSnapshot> | null = null
   private downloadPromise: Promise<void> | null = null
   private activeDownloadController: AbortController | null = null
@@ -149,6 +177,132 @@ export class FoundryService {
 
   getDownloadSnapshot(): ModelDownloadSnapshot {
     return cloneDownloadSnapshot(this.downloadSnapshot)
+  }
+
+  getLoadedModel(): LoadedTextModel | null {
+    const model = this.loadedModel
+    if (!model) {
+      return null
+    }
+
+    return {
+      modelId: model.alias,
+      variantId: model.id,
+      contextLength: positiveInteger(model.contextLength ?? model.info.contextLength),
+      maxOutputTokens: positiveInteger(model.info.maxOutputTokens),
+    }
+  }
+
+  async *generate(
+    messages: ChatMessage[],
+    parameters: InferenceParameters,
+    signal: AbortSignal,
+  ): AsyncGenerator<GenerationEvent> {
+    if (signal.aborted) {
+      yield { type: 'finish', reason: 'cancelled' }
+      return
+    }
+
+    const release = await this.reserveGeneration(signal)
+    if (!release) {
+      yield { type: 'finish', reason: 'cancelled' }
+      return
+    }
+    let stream: AsyncIterator<ChatCompletionChunk> | null = null
+    let streamEnded = false
+
+    try {
+      if (signal.aborted) {
+        yield { type: 'finish', reason: 'cancelled' }
+        return
+      }
+
+      const model = this.loadedModel
+      if (!model) {
+        throw new ModelNotLoadedError()
+      }
+
+      const client = model.createChatClient()
+      client.settings.temperature = parameters.temperature
+      client.settings.topP = parameters.topP
+      client.settings.topK = parameters.topK
+      client.settings.maxTokens = Math.min(
+        parameters.maxTokens,
+        positiveInteger(model.info.maxOutputTokens) ?? parameters.maxTokens,
+      )
+      client.settings.frequencyPenalty = parameters.frequencyPenalty
+      client.settings.presencePenalty = parameters.presencePenalty
+
+      stream = client.completeStreamingChat(messages)[Symbol.asyncIterator]()
+      while (true) {
+        const chunk = await stream.next()
+        if (chunk.done) {
+          streamEnded = true
+          yield { type: 'finish', reason: 'unknown' }
+          return
+        }
+        if (signal.aborted) {
+          yield { type: 'finish', reason: 'cancelled' }
+          return
+        }
+
+        const choice = chunk.value.choices?.[0]
+        const content = choice?.delta?.content
+        if (typeof content === 'string' && content.length > 0) {
+          yield { type: 'text', text: content }
+        }
+        if (choice?.finish_reason !== undefined && choice.finish_reason !== null) {
+          yield { type: 'finish', reason: finishReason(choice.finish_reason) }
+          return
+        }
+      }
+    } finally {
+      if (stream && !streamEnded) {
+        void this.drainGeneration(stream).finally(release)
+      } else {
+        release()
+      }
+    }
+  }
+
+  private reserveModel(): Promise<() => void> {
+    const previous = this.modelReservation
+    let release = (): void => undefined
+    this.modelReservation = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    return previous.then(() => release)
+  }
+
+  private async reserveGeneration(signal: AbortSignal): Promise<(() => void) | null> {
+    const reservation = this.reserveModel()
+    if (signal.aborted) {
+      void reservation.then((release) => release())
+      return null
+    }
+
+    let onAbort = (): void => undefined
+    const cancelled = new Promise<null>((resolve) => {
+      onAbort = () => resolve(null)
+      signal.addEventListener('abort', onAbort, { once: true })
+    })
+    const release = await Promise.race([reservation, cancelled])
+    signal.removeEventListener('abort', onAbort)
+    if (!release) {
+      void reservation.then((queuedRelease) => queuedRelease())
+    }
+    return release
+  }
+
+  private async drainGeneration(stream: AsyncIterator<ChatCompletionChunk>): Promise<void> {
+    try {
+      while (!(await stream.next()).done) {
+        // Foundry cannot cancel native generation, so consume the abandoned stream to completion.
+      }
+    } catch (error) {
+      console.error('Could not finish a cancelled model generation.', error)
+      this.setRuntimeError(error)
+    }
   }
 
   subscribeCatalog(listener: SnapshotListener<ModelCatalogSnapshot>): () => void {
@@ -303,28 +457,30 @@ export class FoundryService {
 
   loadModel(target: ModelTarget): Promise<void> {
     const normalizedTarget = normalizeTarget(target)
+    const reservation = this.reserveModel()
 
     return this.enqueue(async () => {
-      if (
-        this.loadedModel &&
-        this.runtimeSnapshot.loadedModelId === normalizedTarget.modelId &&
-        (normalizedTarget.variantId === null ||
-          this.runtimeSnapshot.loadedVariantId === normalizedTarget.variantId)
-      ) {
-        return
-      }
-
-      if (this.loadedModel) {
-        throw new FoundryModelAlreadyLoadedError()
-      }
-
-      this.patchRuntime({
-        status: this.getRestingStatus(),
-        operation: 'preparing',
-        error: null,
-      })
-
+      const release = await reservation
       try {
+        if (
+          this.loadedModel &&
+          this.runtimeSnapshot.loadedModelId === normalizedTarget.modelId &&
+          (normalizedTarget.variantId === null ||
+            this.runtimeSnapshot.loadedVariantId === normalizedTarget.variantId)
+        ) {
+          return
+        }
+
+        if (this.loadedModel) {
+          throw new FoundryModelAlreadyLoadedError()
+        }
+
+        this.patchRuntime({
+          status: this.getRestingStatus(),
+          operation: 'preparing',
+          error: null,
+        })
+
         const manager = await this.ensureManager()
         await this.ensureExecutionProviders(manager)
         const model = await this.resolveTarget(manager, normalizedTarget, true)
@@ -346,20 +502,25 @@ export class FoundryService {
       } catch (error) {
         this.setRuntimeError(error)
         throw error
+      } finally {
+        release()
       }
     })
   }
 
   unloadModel(): Promise<void> {
+    const reservation = this.reserveModel()
+
     return this.enqueue(async () => {
-      if (!this.loadedModel) {
-        return
-      }
-
-      this.patchRuntime({ operation: 'unloading', error: null })
-
-      const model = this.loadedModel
+      const release = await reservation
       try {
+        if (!this.loadedModel) {
+          return
+        }
+
+        this.patchRuntime({ operation: 'unloading', error: null })
+
+        const model = this.loadedModel
         if (await model.isLoaded()) {
           await model.unload()
         }
@@ -378,6 +539,8 @@ export class FoundryService {
       } catch (error) {
         this.setRuntimeError(error)
         throw error
+      } finally {
+        release()
       }
     })
   }
@@ -601,8 +764,10 @@ export class FoundryService {
       deviceType: info.runtime?.deviceType ?? null,
       executionProvider: info.runtime?.executionProvider ?? null,
       fileSizeMb: info.fileSizeMb ?? null,
-      contextLength: info.contextLength ?? null,
+      contextLength: positiveInteger(model.contextLength ?? info.contextLength),
+      maxOutputTokens: positiveInteger(info.maxOutputTokens),
       supportsToolCalling: info.supportsToolCalling ?? null,
+      thinkingCapability: getModelThinkingCapability(model.alias),
     }
   }
 

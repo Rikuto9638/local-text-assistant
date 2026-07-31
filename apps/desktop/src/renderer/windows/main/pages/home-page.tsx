@@ -23,6 +23,14 @@ import { useTranslation } from 'react-i18next'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from '@renderer/components/ui/combobox'
+import {
   Card,
   CardContent,
   CardDescription,
@@ -57,6 +65,7 @@ import {
   type AssistantFeature,
   type InferenceParameters,
 } from '@shared/contracts/settings'
+import { resolveThinkingValue } from '@shared/model-thinking'
 
 import { ModelManagerDialog } from '../components/model-manager-dialog'
 
@@ -319,35 +328,23 @@ export function HomePage(): React.JSX.Element {
   }, [])
 
   useEffect(() => {
-    if (!committedSettings || catalogSnapshot.status !== 'ready') {
+    if (!committedSettings) {
       return
     }
 
     if (!draftInitialized) {
-      const appliedModel = committedSettings.models.hasAppliedSelection
-        ? catalogSnapshot.models.find(
-            (model) => model.modelId === committedSettings.models.selectedModelId,
-          )
-        : null
-      const appliedVariant = appliedModel
-        ? findPreferredVariant(
-            appliedModel,
-            committedSettings.models.selectedVariantId,
-            runtimeSnapshot.loadedModelId === appliedModel.modelId
-              ? runtimeSnapshot.loadedVariantId
-              : null,
-          )
-        : null
-
       initializeDraftTarget(
-        appliedModel && appliedVariant
-          ? { modelId: appliedModel.modelId, variantId: appliedVariant.variantId }
+        committedSettings.models.hasAppliedSelection && committedSettings.models.selectedModelId
+          ? {
+              modelId: committedSettings.models.selectedModelId,
+              variantId: committedSettings.models.selectedVariantId,
+            }
           : null,
       )
       return
     }
 
-    if (!draftTarget) {
+    if (!draftTarget || catalogSnapshot.status !== 'ready') {
       return
     }
 
@@ -355,7 +352,6 @@ export function HomePage(): React.JSX.Element {
       (candidate) => candidate.modelId === draftTarget.modelId,
     )
     if (!model) {
-      replaceDraftTarget(null)
       return
     }
 
@@ -384,14 +380,39 @@ export function HomePage(): React.JSX.Element {
   }
 
   const assistantEnabled = committedSettings.assistant.enabled
+  const selectionTarget = draftInitialized
+    ? draftTarget
+    : committedSettings.models.hasAppliedSelection && committedSettings.models.selectedModelId
+      ? {
+          modelId: committedSettings.models.selectedModelId,
+          variantId: committedSettings.models.selectedVariantId,
+        }
+      : null
   const assistantOperation = operations['assistant.enabled']
   const modelSelectionOperation = operations['models.selection']
-  const selectedModel = draftTarget
-    ? (catalogSnapshot.models.find((model) => model.modelId === draftTarget.modelId) ?? null)
+  const selectedModel = selectionTarget
+    ? (catalogSnapshot.models.find((model) => model.modelId === selectionTarget.modelId) ?? null)
     : null
   const selectedVariant = selectedModel
-    ? (selectedModel.variants.find((variant) => variant.variantId === draftTarget?.variantId) ??
+    ? (selectedModel.variants.find((variant) => variant.variantId === selectionTarget?.variantId) ??
       null)
+    : null
+  const modelOptions =
+    selectionTarget?.modelId && !selectedModel
+      ? [
+          ...catalogSnapshot.models,
+          {
+            modelId: selectionTarget.modelId,
+            alias: selectionTarget.modelId,
+            displayName: selectionTarget.modelId,
+            publisher: null,
+            task: null,
+            variants: [],
+          } satisfies ModelCatalogItem,
+        ]
+      : catalogSnapshot.models
+  const selectedModelOption = selectionTarget
+    ? (modelOptions.find((model) => model.modelId === selectionTarget.modelId) ?? null)
     : null
   const inferenceTarget =
     selectedModel && selectedVariant
@@ -402,6 +423,12 @@ export function HomePage(): React.JSX.Element {
         inferenceTarget.variantId
       ] ?? defaultInferenceParameters)
     : null
+  const maxInferenceTokens = Math.min(4096, selectedVariant?.maxOutputTokens ?? 4096)
+  const thinkingCapability = selectedVariant?.thinkingCapability ?? null
+  const thinkingValue =
+    thinkingCapability && inferenceParameters
+      ? resolveThinkingValue(thinkingCapability, inferenceParameters.thinking)
+      : null
   const loadedModel = runtimeSnapshot.loadedModelId
     ? (catalogSnapshot.models.find((model) => model.modelId === runtimeSnapshot.loadedModelId) ??
       null)
@@ -781,29 +808,50 @@ export function HomePage(): React.JSX.Element {
                   <Label htmlFor="model-select" className="text-xs">
                     {t('home.model.modelLabel')}
                   </Label>
-                  <Select
-                    value={draftTarget?.modelId ?? null}
-                    disabled={controlsDisabled || catalogSnapshot.models.length === 0}
-                    onValueChange={handleModelChange}
+                  <Combobox
+                    items={modelOptions}
+                    value={selectedModelOption}
+                    disabled={controlsDisabled || modelOptions.length === 0}
+                    itemToStringLabel={(model) => model.displayName}
+                    itemToStringValue={(model) => model.modelId}
+                    isItemEqualToValue={(model, value) => model.modelId === value.modelId}
+                    filter={(model, query) => {
+                      const normalizedQuery = query.trim().toLocaleLowerCase()
+                      return [
+                        model.modelId,
+                        model.alias,
+                        model.displayName,
+                        model.publisher ?? '',
+                        model.task ?? '',
+                      ].some((value) => value.toLocaleLowerCase().includes(normalizedQuery))
+                    }}
+                    onValueChange={(model) => handleModelChange(model?.modelId ?? null)}
                   >
-                    <SelectTrigger id="model-select" className="w-full">
-                      <SelectValue placeholder={t('home.model.selectModelPlaceholder')} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {catalogSnapshot.models.map((model) => (
-                        <SelectItem key={model.modelId} value={model.modelId}>
-                          <span className="min-w-0">
-                            <span className="block truncate">{model.displayName}</span>
-                            {model.publisher && (
-                              <span className="block truncate text-[11px] text-muted-foreground">
-                                {model.publisher}
-                              </span>
-                            )}
-                          </span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    <ComboboxInput
+                      id="model-select"
+                      className="w-full"
+                      placeholder={t('home.model.searchPlaceholder')}
+                      aria-label={t('home.model.modelLabel')}
+                      disabled={controlsDisabled || modelOptions.length === 0}
+                    />
+                    <ComboboxContent>
+                      <ComboboxEmpty>{t('home.model.noSearchResults')}</ComboboxEmpty>
+                      <ComboboxList>
+                        {(model: ModelCatalogItem) => (
+                          <ComboboxItem key={model.modelId} value={model}>
+                            <span className="min-w-0">
+                              <span className="block truncate">{model.displayName}</span>
+                              {model.publisher && (
+                                <span className="block truncate text-[11px] text-muted-foreground">
+                                  {model.publisher}
+                                </span>
+                              )}
+                            </span>
+                          </ComboboxItem>
+                        )}
+                      </ComboboxList>
+                    </ComboboxContent>
+                  </Combobox>
                 </div>
 
                 <div className="space-y-2">
@@ -811,7 +859,7 @@ export function HomePage(): React.JSX.Element {
                     {t('home.model.variantLabel')}
                   </Label>
                   <Select
-                    value={draftTarget?.variantId ?? null}
+                    value={selectionTarget?.variantId ?? null}
                     disabled={
                       controlsDisabled || !selectedModel || selectedModel.variants.length === 0
                     }
@@ -825,6 +873,14 @@ export function HomePage(): React.JSX.Element {
                           title={selectedVariant.displayName}
                         >
                           {formatVariantLabel(selectedVariant)}
+                        </span>
+                      ) : selectionTarget?.variantId ? (
+                        <span
+                          data-slot="select-value"
+                          className="min-w-0 flex-1 truncate text-left"
+                          title={selectionTarget.variantId}
+                        >
+                          {selectionTarget.variantId}
                         </span>
                       ) : (
                         <SelectValue placeholder={t('home.model.selectVariantPlaceholder')} />
@@ -849,86 +905,6 @@ export function HomePage(): React.JSX.Element {
                   </Select>
                 </div>
               </div>
-
-              {inferenceTarget && inferenceParameters && (
-                <>
-                  <Separator />
-
-                  <div className="space-y-3">
-                    <div className="space-y-0.5">
-                      <h3 className="text-sm font-semibold text-foreground">
-                        {t('home.model.inference.title')}
-                      </h3>
-                      <p className="text-xs leading-5 text-muted-foreground">
-                        {t('home.model.inference.description')}
-                      </p>
-                    </div>
-                    <div className="grid grid-cols-1 gap-4 @xl/main:grid-cols-2">
-                      <InferenceNumberSetting
-                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-temperature`}
-                        id="inference-temperature"
-                        label={t('home.model.inference.temperature')}
-                        value={inferenceParameters.temperature}
-                        min={0}
-                        max={2}
-                        step={0.1}
-                        onCommit={(value) => saveInferenceParameter('temperature', value)}
-                      />
-                      <InferenceNumberSetting
-                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-top-p`}
-                        id="inference-top-p"
-                        label={t('home.model.inference.topP')}
-                        value={inferenceParameters.topP}
-                        min={0}
-                        max={1}
-                        step={0.05}
-                        onCommit={(value) => saveInferenceParameter('topP', value)}
-                      />
-                      <InferenceNumberSetting
-                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-max-tokens`}
-                        id="inference-max-tokens"
-                        label={t('home.model.inference.maxTokens')}
-                        value={inferenceParameters.maxTokens}
-                        min={1}
-                        max={4096}
-                        step={1}
-                        integer
-                        onCommit={(value) => saveInferenceParameter('maxTokens', value)}
-                      />
-                      <InferenceNumberSetting
-                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-top-k`}
-                        id="inference-top-k"
-                        label={t('home.model.inference.topK')}
-                        value={inferenceParameters.topK}
-                        min={1}
-                        step={1}
-                        integer
-                        onCommit={(value) => saveInferenceParameter('topK', value)}
-                      />
-                      <InferenceNumberSetting
-                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-frequency-penalty`}
-                        id="inference-frequency-penalty"
-                        label={t('home.model.inference.frequencyPenalty')}
-                        value={inferenceParameters.frequencyPenalty}
-                        min={-2}
-                        max={2}
-                        step={0.1}
-                        onCommit={(value) => saveInferenceParameter('frequencyPenalty', value)}
-                      />
-                      <InferenceNumberSetting
-                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-presence-penalty`}
-                        id="inference-presence-penalty"
-                        label={t('home.model.inference.presencePenalty')}
-                        value={inferenceParameters.presencePenalty}
-                        min={-2}
-                        max={2}
-                        step={0.1}
-                        onCommit={(value) => saveInferenceParameter('presencePenalty', value)}
-                      />
-                    </div>
-                  </div>
-                </>
-              )}
 
               <div
                 className={cn(
@@ -979,6 +955,10 @@ export function HomePage(): React.JSX.Element {
                       <p className="text-[11px] leading-5 text-muted-foreground">
                         {executionProviderDescription}
                       </p>
+                    ) : isCatalogRefreshing ? (
+                      <p className="text-[11px] leading-5 text-muted-foreground">
+                        {t('home.model.status.refreshingCatalog')}
+                      </p>
                     ) : selectedVariant ? (
                       <p className="text-[11px] leading-5 text-muted-foreground">
                         {formatVariantMetadata(selectedVariant) ||
@@ -1023,6 +1003,151 @@ export function HomePage(): React.JSX.Element {
                   )}
                 </div>
               </div>
+
+              {inferenceTarget && inferenceParameters && (
+                <>
+                  <Separator />
+
+                  <div className="space-y-3">
+                    <div className="space-y-0.5">
+                      <h3 className="text-sm font-semibold text-foreground">
+                        {t('home.model.inference.title')}
+                      </h3>
+                      <p className="text-xs leading-5 text-muted-foreground">
+                        {t('home.model.inference.description')}
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 gap-4 @xl/main:grid-cols-2">
+                      {thinkingCapability && thinkingValue && (
+                        <div className="col-span-full flex items-center justify-between gap-4 rounded-lg border bg-muted/60 p-3.5">
+                          <div className="min-w-0 space-y-0.5">
+                            <Label id="inference-thinking-label" className="text-xs">
+                              {thinkingCapability.type === 'effort'
+                                ? t('home.model.inference.reasoningLevel')
+                                : t('home.model.inference.thinking')}
+                            </Label>
+                            <p className="text-xs leading-5 text-muted-foreground">
+                              {thinkingCapability.type === 'toggle'
+                                ? t('home.model.inference.thinkingToggleDescription')
+                                : t('home.model.inference.thinkingEffortDescription')}
+                            </p>
+                          </div>
+                          {thinkingCapability.type === 'toggle' ? (
+                            <div
+                              role="group"
+                              aria-labelledby="inference-thinking-label"
+                              className="inline-flex shrink-0 rounded-md border border-input p-0.5"
+                            >
+                              {(['off', 'on'] as const).map((value) => (
+                                <Button
+                                  key={value}
+                                  type="button"
+                                  size="sm"
+                                  variant={thinkingValue === value ? 'default' : 'ghost'}
+                                  className="h-7 min-w-14 px-3"
+                                  aria-pressed={thinkingValue === value}
+                                  onClick={() => {
+                                    void saveInferenceParameter('thinking', value).catch(
+                                      () => undefined,
+                                    )
+                                  }}
+                                >
+                                  {t(value === 'on' ? 'home.on' : 'home.off')}
+                                </Button>
+                              ))}
+                            </div>
+                          ) : (
+                            <div
+                              role="group"
+                              aria-labelledby="inference-thinking-label"
+                              className="inline-flex shrink-0 rounded-md border border-input p-0.5"
+                            >
+                              {thinkingCapability.values.map((value) => (
+                                <Button
+                                  key={value}
+                                  type="button"
+                                  size="sm"
+                                  variant={thinkingValue === value ? 'default' : 'ghost'}
+                                  className="h-7 min-w-20 px-3"
+                                  aria-pressed={thinkingValue === value}
+                                  onClick={() => {
+                                    void saveInferenceParameter('thinking', value).catch(
+                                      () => undefined,
+                                    )
+                                  }}
+                                >
+                                  {t(`home.model.inference.thinkingEffort.${value}`)}
+                                </Button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      <InferenceNumberSetting
+                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-temperature`}
+                        id="inference-temperature"
+                        label={t('home.model.inference.temperature')}
+                        value={inferenceParameters.temperature}
+                        min={0}
+                        max={2}
+                        step={0.1}
+                        onCommit={(value) => saveInferenceParameter('temperature', value)}
+                      />
+                      <InferenceNumberSetting
+                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-top-p`}
+                        id="inference-top-p"
+                        label={t('home.model.inference.topP')}
+                        value={inferenceParameters.topP}
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        onCommit={(value) => saveInferenceParameter('topP', value)}
+                      />
+                      <InferenceNumberSetting
+                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-max-tokens`}
+                        id="inference-max-tokens"
+                        label={t('home.model.inference.maxTokens')}
+                        value={inferenceParameters.maxTokens}
+                        min={1}
+                        max={maxInferenceTokens}
+                        step={1}
+                        integer
+                        onCommit={(value) => saveInferenceParameter('maxTokens', value)}
+                      />
+                      <InferenceNumberSetting
+                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-top-k`}
+                        id="inference-top-k"
+                        label={t('home.model.inference.topK')}
+                        value={inferenceParameters.topK}
+                        min={1}
+                        step={1}
+                        integer
+                        onCommit={(value) => saveInferenceParameter('topK', value)}
+                      />
+                      <InferenceNumberSetting
+                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-frequency-penalty`}
+                        id="inference-frequency-penalty"
+                        label={t('home.model.inference.frequencyPenalty')}
+                        value={inferenceParameters.frequencyPenalty}
+                        min={-2}
+                        max={2}
+                        step={0.1}
+                        onCommit={(value) => saveInferenceParameter('frequencyPenalty', value)}
+                      />
+                      <InferenceNumberSetting
+                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-presence-penalty`}
+                        id="inference-presence-penalty"
+                        label={t('home.model.inference.presencePenalty')}
+                        value={inferenceParameters.presencePenalty}
+                        min={-2}
+                        max={2}
+                        step={0.1}
+                        onCommit={(value) => saveInferenceParameter('presencePenalty', value)}
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
             </CardContent>
 
             <CardFooter className="flex flex-wrap items-center justify-end gap-2 border-t">

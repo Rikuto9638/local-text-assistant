@@ -207,7 +207,17 @@ export function ModelManagerDialog({
                 onChange={(event) => setSearchQuery(event.target.value)}
               />
             </div>
-            {cachedModels.length === 0 ? (
+            {catalogSnapshot.status === 'refreshing' && catalogSnapshot.models.length === 0 ? (
+              <div className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-xl border border-dashed text-center">
+                <LoaderCircle
+                  aria-hidden="true"
+                  className="size-8 animate-spin text-muted-foreground"
+                />
+                <p className="text-sm font-semibold text-foreground">
+                  {t('home.model.status.refreshingCatalog')}
+                </p>
+              </div>
+            ) : cachedModels.length === 0 ? (
               <div className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-xl border border-dashed text-center">
                 <Database aria-hidden="true" className="size-8 text-muted-foreground" />
                 <div className="space-y-1">

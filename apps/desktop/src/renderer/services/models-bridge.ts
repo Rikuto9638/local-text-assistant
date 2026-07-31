@@ -1,5 +1,4 @@
 import { useModelsStore } from '@renderer/stores/models-store'
-import { useSettingsStore } from '@renderer/stores/settings-store'
 import type {
   FoundryRuntimeSnapshot,
   ModelCatalogSnapshot,
@@ -30,58 +29,34 @@ function ensureSubscriptions(): void {
   })
 }
 
-function isAppliedModelCached(snapshot: ModelCatalogSnapshot): boolean {
-  const settings = useSettingsStore.getState().committedSettings
-  if (!settings?.models.hasAppliedSelection || !settings.models.selectedModelId) {
-    return false
-  }
-
-  const model = snapshot.models.find(
-    (candidate) => candidate.modelId === settings.models.selectedModelId,
-  )
-  if (!model) {
-    return false
-  }
-
-  if (settings.models.selectedVariantId) {
-    return model.variants.some(
-      (variant) => variant.variantId === settings.models.selectedVariantId && variant.cached,
-    )
-  }
-
-  return model.variants.some((variant) => variant.cached)
-}
-
-async function refreshCatalogAndRestoreAppliedModel(version: number): Promise<void> {
+async function refreshCatalog(version: number): Promise<void> {
   try {
-    const catalogSnapshot = await useModelsStore.getState().refreshCatalog()
-    if (version !== lifecycleVersion || !isAppliedModelCached(catalogSnapshot)) {
-      return
-    }
-
-    const settings = useSettingsStore.getState().committedSettings
-    if (!settings?.models.selectedModelId) {
-      return
-    }
-
-    const runtime = useModelsStore.getState().runtimeSnapshot
-    if (runtime.loadedModelId) {
-      return
-    }
-
-    await useModelsStore.getState().loadModel({
-      modelId: settings.models.selectedModelId,
-      variantId: settings.models.selectedVariantId,
-    })
+    await useModelsStore.getState().refreshCatalog()
   } catch (error) {
-    console.error('Failed to refresh the model catalog or restore the applied model.', error)
+    if (version === lifecycleVersion) {
+      console.error('Failed to refresh the model catalog.', error)
+    }
   }
 }
 
 async function prepareExecutionProvidersAndRefreshCatalog(version: number): Promise<void> {
+  const currentCatalog = useModelsStore.getState().catalogSnapshot
+  useModelsStore.getState().replaceCatalogSnapshot({
+    ...currentCatalog,
+    status: 'refreshing',
+    error: null,
+  })
+
   try {
     await useModelsStore.getState().prepareExecutionProviders()
   } catch (error) {
+    if (version === lifecycleVersion) {
+      useModelsStore.getState().replaceCatalogSnapshot({
+        ...useModelsStore.getState().catalogSnapshot,
+        status: 'error',
+        error: error instanceof Error ? error.message : String(error),
+      })
+    }
     console.error('Failed to prepare Foundry Local execution providers.', error)
     return
   }
@@ -90,7 +65,7 @@ async function prepareExecutionProvidersAndRefreshCatalog(version: number): Prom
     return
   }
 
-  await refreshCatalogAndRestoreAppliedModel(version)
+  await refreshCatalog(version)
 }
 
 export function initializeModelsBridge(): Promise<void> {

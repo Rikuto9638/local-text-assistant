@@ -1,3 +1,5 @@
+import type { ModelThinkingCapability } from '../model-thinking'
+
 export type ModelTarget = {
   modelId: string
   variantId: string | null
@@ -14,7 +16,9 @@ export type ModelCatalogVariant = {
   executionProvider: string | null
   fileSizeMb: number | null
   contextLength: number | null
+  maxOutputTokens: number | null
   supportsToolCalling: boolean | null
+  thinkingCapability: ModelThinkingCapability | null
 }
 
 export type ModelCatalogItem = {

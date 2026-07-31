@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 
 import { formatError } from '@renderer/lib/format-error'
+import { useModelSelectionDraftStore } from '@renderer/stores/model-selection-draft-store'
 import { useSettingsStore } from '@renderer/stores/settings-store'
 import type {
   FoundryRuntimeSnapshot,
@@ -178,6 +179,7 @@ export const useModelsStore = create<ModelsStore>((set, get) => {
     },
 
     loadModel: async (target) => {
+      useModelSelectionDraftStore.getState().replaceTarget(target)
       await renderer.models.loadModel(target)
     },
 

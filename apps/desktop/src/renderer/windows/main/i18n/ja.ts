@@ -77,6 +77,8 @@ export const ja = {
       variantLabel: 'バリアント',
       selectModelPlaceholder: 'モデルを選択',
       selectVariantPlaceholder: 'バリアントを選択',
+      searchPlaceholder: 'モデルを検索…',
+      noSearchResults: '一致するモデルがありません',
       selectModelHelp: '適用するモデルとバリアントを選択してください。',
       catalogEmpty: 'カタログに利用可能なモデルがありません。',
       metadataUnavailable: 'バリアントの詳細情報を取得できません。',
@@ -99,6 +101,15 @@ export const ja = {
         topK: 'Top K',
         frequencyPenalty: '頻度ペナルティ',
         presencePenalty: '存在ペナルティ',
+        thinking: '思考',
+        reasoningLevel: '推論レベル',
+        thinkingToggleDescription: 'このモデルの拡張思考を有効または無効にします。',
+        thinkingEffortDescription: 'このモデルが行う推論の量を選択します。',
+        thinkingEffort: {
+          low: '低',
+          medium: '中',
+          high: '高',
+        },
       },
       status: {
         operationFailed: 'モデル操作に失敗しました',
@@ -202,6 +213,20 @@ export const ja = {
   settings: {
     title: '設定',
     description: 'このデバイスで使用するアプリケーション設定を変更します。',
+    groups: {
+      general: {
+        title: '一般',
+        description: 'アプリケーションの表示言語を選択します。',
+      },
+      assistant: {
+        title: 'アシスタントの動作',
+        description: '文章作成の注意表示と自動補完の開始タイミングを設定します。',
+      },
+      advanced: {
+        title: '詳細設定',
+        description: '接続、コンテキスト取得制限、保存場所を設定します。',
+      },
+    },
     language: {
       title: '言語',
       description: 'アプリケーション全体で使用する言語を選択します。',

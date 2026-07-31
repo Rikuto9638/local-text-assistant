@@ -81,9 +81,21 @@ export async function createApplication(runtimePaths: RuntimePaths): Promise<App
       started = true
 
       createMainWindow()
+      const snapshot = settings.getSnapshot()
+      if (
+        snapshot.models.hasAppliedSelection &&
+        snapshot.models.selectedModelId &&
+        snapshot.models.selectedVariantId
+      ) {
+        void foundry
+          .loadModel({
+            modelId: snapshot.models.selectedModelId,
+            variantId: snapshot.models.selectedVariantId,
+          })
+          .catch((error) => console.error('Could not restore the applied model.', error))
+      }
       await overlayWindow.ready
       await browserExtensionServer.start()
-      const snapshot = settings.getSnapshot()
       await nativeHelper.initialize(snapshot.assistant.contextCapture)
       assistant.applySettings(snapshot)
 

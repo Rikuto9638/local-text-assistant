@@ -1,4 +1,5 @@
 import {
+  defaultInferenceParameters,
   shortcutIds,
   shortcutKeys,
   shortcutModifiers,
@@ -6,6 +7,7 @@ import {
   type KeyboardShortcut,
   type PersistedSettings,
 } from '@shared/contracts/settings'
+import { thinkingValues } from '@shared/model-thinking'
 import { z } from 'zod'
 import { createDefaultSettings } from './defaults'
 import { isReservedActionShortcut, keyboardShortcutIdentity } from '@shared/keyboard-shortcuts'
@@ -229,6 +231,7 @@ const inferenceParametersShape = {
   topK: z.number().int().positive(),
   frequencyPenalty: z.number().min(-2).max(2),
   presencePenalty: z.number().min(-2).max(2),
+  thinking: z.enum(thinkingValues),
 } satisfies z.ZodRawShape
 
 export const inferenceParametersSchema = z.strictObject(
@@ -241,9 +244,24 @@ export const inferenceParametersPatchSchema = inferenceParametersSchema
     message: 'At least one inference parameter must be provided.',
   })
 
-const storedInferenceParametersSchema = z.object(
-  inferenceParametersShape,
-) satisfies z.ZodType<InferenceParameters>
+const storedInferenceParametersSchema = z.object({
+  temperature: inferenceParametersShape.temperature.default(defaultInferenceParameters.temperature),
+  topP: inferenceParametersShape.topP.default(defaultInferenceParameters.topP),
+  maxTokens: inferenceParametersShape.maxTokens.default(defaultInferenceParameters.maxTokens),
+  topK: inferenceParametersShape.topK.default(defaultInferenceParameters.topK),
+  frequencyPenalty: inferenceParametersShape.frequencyPenalty.default(
+    defaultInferenceParameters.frequencyPenalty,
+  ),
+  presencePenalty: inferenceParametersShape.presencePenalty.default(
+    defaultInferenceParameters.presencePenalty,
+  ),
+  thinking: z
+    .preprocess(
+      (value) => (typeof value === 'boolean' ? (value ? 'on' : 'off') : value),
+      inferenceParametersShape.thinking,
+    )
+    .default(defaultInferenceParameters.thinking),
+}) satisfies z.ZodType<InferenceParameters>
 
 export const persistedSettingsSchema = z.strictObject({
   language: z.enum(['en', 'ja']).default(defaultSettings.language),

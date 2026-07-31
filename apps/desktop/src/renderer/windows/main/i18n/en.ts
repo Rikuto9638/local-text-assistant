@@ -77,6 +77,8 @@ export const en = {
       variantLabel: 'Variant',
       selectModelPlaceholder: 'Select a model',
       selectVariantPlaceholder: 'Select a variant',
+      searchPlaceholder: 'Search models…',
+      noSearchResults: 'No matching models',
       selectModelHelp: 'Select a model and variant before applying.',
       catalogEmpty: 'No models are currently available in the catalog.',
       metadataUnavailable: 'Variant details are unavailable.',
@@ -99,6 +101,15 @@ export const en = {
         topK: 'Top K',
         frequencyPenalty: 'Frequency Penalty',
         presencePenalty: 'Presence Penalty',
+        thinking: 'Thinking',
+        reasoningLevel: 'Reasoning level',
+        thinkingToggleDescription: 'Enable or disable extended reasoning for this model.',
+        thinkingEffortDescription: 'Choose how much reasoning this model performs.',
+        thinkingEffort: {
+          low: 'Low',
+          medium: 'Medium',
+          high: 'High',
+        },
       },
       status: {
         operationFailed: 'Model operation failed',
@@ -204,6 +215,20 @@ export const en = {
   settings: {
     title: 'Settings',
     description: 'Configure application preferences for this device.',
+    groups: {
+      general: {
+        title: 'General',
+        description: 'Choose the application language.',
+      },
+      assistant: {
+        title: 'Assistant behavior',
+        description: 'Configure writing safeguards and when autocomplete starts.',
+      },
+      advanced: {
+        title: 'Advanced',
+        description: 'Connections, context capture limits, and storage locations.',
+      },
+    },
     language: {
       title: 'Language',
       description: 'Choose the language used throughout the application.',
