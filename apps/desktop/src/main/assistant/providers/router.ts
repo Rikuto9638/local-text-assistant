@@ -312,6 +312,7 @@ export class ProviderRouter
         if (!provider.capabilities.has(providerCapabilities.editContext)) {
           context.editor.isEditable = false
         }
+        let currentTarget = target
         let targetToken: string | null = null
         return {
           ok: true,
@@ -319,25 +320,69 @@ export class ProviderRouter
             kind: 'browser-page',
             context,
             captureContext: async () => {
+              const foreground = await this.inspectForeground(activationId, true)
+              if (
+                !foreground.ok ||
+                foreground.evidence.window.hwnd !== activation.foreground.window.hwnd ||
+                foreground.evidence.window.processId !== activation.foreground.window.processId
+              ) {
+                throw new Error('The foreground browser target changed before capture.')
+              }
+              const family = browserFamily(foreground.evidence.window.executableName)
+              if (!family || family !== provider.identity.browser.family) {
+                throw new Error('The foreground browser family changed before capture.')
+              }
+              const refreshedActivation = {
+                ...activation,
+                foreground: foreground.evidence,
+              }
+              const nonce = randomUUID()
+              const proof = await route.lease
+                .useAll(activation.operation.requiredCapabilities)
+                .probePage({
+                  activationId,
+                  nonce,
+                  browserFamily: family,
+                  foregroundWindow: {
+                    title: foreground.evidence.window.title,
+                    bounds: foreground.evidence.window.bounds,
+                    clientBounds: foreground.evidence.window.clientBounds,
+                    displayScaleFactor: foreground.evidence.display.scaleFactor,
+                  },
+                  requiredCapabilities: [...activation.operation.requiredCapabilities],
+                })
+              if (
+                !proofMatches(proof, refreshedActivation, provider, family, nonce) ||
+                proof.tab.id !== target.tabId ||
+                proof.targetDocument.documentId !== target.documentId ||
+                proof.targetDocument.frameId !== target.frameId
+              ) {
+                throw new Error('The browser interaction target changed before capture.')
+              }
+              currentTarget = {
+                ...target,
+                documentRevision: proof.targetDocument.revision,
+                snapshotId: proof.snapshotId,
+              }
               const source = await route.lease
                 .use(providerCapabilities.captureContext)
                 .captureContext({
                   activationId,
-                  snapshotId: target.snapshotId,
+                  snapshotId: currentTarget.snapshotId,
                   target: {
-                    tabId: target.tabId,
-                    documentId: target.documentId,
-                    revision: target.documentRevision,
-                    frameId: target.frameId,
+                    tabId: currentTarget.tabId,
+                    documentId: currentTarget.documentId,
+                    revision: currentTarget.documentRevision,
+                    frameId: currentTarget.frameId,
                   },
                 })
               const document = source.context.documents.find(
-                (candidate) => candidate.documentId === target.documentId,
+                (candidate) => candidate.documentId === currentTarget.documentId,
               )
               if (
-                source.context.interaction.focusedDocumentId !== target.documentId ||
+                source.context.interaction.focusedDocumentId !== currentTarget.documentId ||
                 !document ||
-                document.revision !== target.documentRevision ||
+                document.revision !== currentTarget.documentRevision ||
                 document.access.status !== 'captured'
               ) {
                 throw new Error('The browser interaction target changed during capture.')
@@ -349,10 +394,10 @@ export class ProviderRouter
               const result = await editProvider.prepareEdit({
                 activationId,
                 target: {
-                  tabId: target.tabId,
-                  documentId: target.documentId,
-                  revision: target.documentRevision,
-                  frameId: target.frameId,
+                  tabId: currentTarget.tabId,
+                  documentId: currentTarget.documentId,
+                  revision: currentTarget.documentRevision,
+                  frameId: currentTarget.frameId,
                 },
                 operation,
               })
