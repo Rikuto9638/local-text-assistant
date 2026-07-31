@@ -187,16 +187,18 @@ export type InferenceParameters = {
   topP: number
   maxTokens: number
   topK: number
-  frequencyPenalty: number
+  /** Foundry Local applies this as a repetition penalty: 1 is neutral and 0 breaks sampling. */
+  repetitionPenalty: number
   presencePenalty: number
 }
 
 export const defaultInferenceParameters: InferenceParameters = {
   temperature: 0.7,
   topP: 0.95,
-  maxTokens: 512,
+  // Reasoning models spend several hundred tokens thinking before they answer.
+  maxTokens: 1024,
   topK: 50,
-  frequencyPenalty: 0,
+  repetitionPenalty: 1,
   presencePenalty: 0,
 }
 

@@ -1,4 +1,5 @@
 import {
+  defaultInferenceParameters,
   shortcutIds,
   shortcutKeys,
   shortcutModifiers,
@@ -154,7 +155,8 @@ const inferenceParametersShape = {
   topP: z.number().min(0).max(1),
   maxTokens: z.number().int().min(1).max(4096),
   topK: z.number().int().positive(),
-  frequencyPenalty: z.number().min(-2).max(2),
+  // Zero and negative values make Foundry Local emit a single repeated token.
+  repetitionPenalty: z.number().min(0.1).max(2),
   presencePenalty: z.number().min(-2).max(2),
 } satisfies z.ZodRawShape
 
@@ -168,9 +170,20 @@ export const inferenceParametersPatchSchema = inferenceParametersSchema
     message: 'At least one inference parameter must be provided.',
   })
 
-const storedInferenceParametersSchema = z.object(
-  inferenceParametersShape,
-) satisfies z.ZodType<InferenceParameters>
+// Parameters saved before this field existed fall back to their default. Without that the whole
+// settings file would fail validation and be replaced with a fresh one.
+const storedInferenceParametersSchema = z.object({
+  temperature: inferenceParametersShape.temperature.default(defaultInferenceParameters.temperature),
+  topP: inferenceParametersShape.topP.default(defaultInferenceParameters.topP),
+  maxTokens: inferenceParametersShape.maxTokens.default(defaultInferenceParameters.maxTokens),
+  topK: inferenceParametersShape.topK.default(defaultInferenceParameters.topK),
+  repetitionPenalty: inferenceParametersShape.repetitionPenalty.default(
+    defaultInferenceParameters.repetitionPenalty,
+  ),
+  presencePenalty: inferenceParametersShape.presencePenalty.default(
+    defaultInferenceParameters.presencePenalty,
+  ),
+}) satisfies z.ZodType<InferenceParameters>
 
 export const persistedSettingsSchema = z.strictObject({
   language: z.enum(['en', 'ja']).default(defaultSettings.language),

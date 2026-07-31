@@ -864,14 +864,14 @@ export function HomePage(): React.JSX.Element {
                         onCommit={(value) => saveInferenceParameter('topK', value)}
                       />
                       <InferenceNumberSetting
-                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-frequency-penalty`}
-                        id="inference-frequency-penalty"
-                        label={t('home.model.inference.frequencyPenalty')}
-                        value={inferenceParameters.frequencyPenalty}
-                        min={-2}
+                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-repetition-penalty`}
+                        id="inference-repetition-penalty"
+                        label={t('home.model.inference.repetitionPenalty')}
+                        value={inferenceParameters.repetitionPenalty}
+                        min={0.1}
                         max={2}
                         step={0.1}
-                        onCommit={(value) => saveInferenceParameter('frequencyPenalty', value)}
+                        onCommit={(value) => saveInferenceParameter('repetitionPenalty', value)}
                       />
                       <InferenceNumberSetting
                         key={`${draftTarget?.modelId}-${draftTarget?.variantId}-presence-penalty`}

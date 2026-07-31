@@ -93,7 +93,7 @@ export const ja = {
         topP: 'Top P',
         maxTokens: '最大トークン数',
         topK: 'Top K',
-        frequencyPenalty: '頻度ペナルティ',
+        repetitionPenalty: '繰り返しペナルティ',
         presencePenalty: '存在ペナルティ',
       },
       status: {

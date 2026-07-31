@@ -93,7 +93,7 @@ export const en = {
         topP: 'Top P',
         maxTokens: 'Max Tokens',
         topK: 'Top K',
-        frequencyPenalty: 'Frequency Penalty',
+        repetitionPenalty: 'Repetition Penalty',
         presencePenalty: 'Presence Penalty',
       },
       status: {
