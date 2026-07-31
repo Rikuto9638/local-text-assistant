@@ -1,6 +1,13 @@
 const openTag = '<think>'
 const closeTag = '</think>'
 
+/**
+ * Qwen3 renders a thought it was told to skip as `<think>\n\n</think>`, so a blank line is what an
+ * honoured `/no_think` looks like. A model without the switch starts its thought on the next line
+ * instead, which is how the two are told apart when the block never closes.
+ */
+const skippedThought = /\n[^\S\n]*\n/
+
 function heldTagLength(text: string, tag: string): number {
   for (let length = Math.min(text.length, tag.length - 1); length > 0; length -= 1) {
     if (text.endsWith(tag.slice(0, length))) {
@@ -8,6 +15,17 @@ function heldTagLength(text: string, tag: string): number {
     }
   }
   return 0
+}
+
+/**
+ * Drops the blank line a reasoning model leaves after `</think>`, up to and including the last
+ * newline. Spaces past it are kept, because an inline completion often has to start with one to
+ * join the word being typed.
+ */
+function withoutBlockGap(text: string): string {
+  const lead = text.length - text.trimStart().length
+  const lastNewline = text.lastIndexOf('\n', lead - 1)
+  return lastNewline < 0 ? text : text.slice(lastNewline + 1)
 }
 
 /**
@@ -19,13 +37,14 @@ function heldTagLength(text: string, tag: string): number {
 export class ReasoningFilter {
   private buffer = ''
   private reasoning = false
-  private reasoningText = ''
+  private thoughtLead = ''
+  private thoughtSettled = false
   private started = false
   private removedReasoning = false
 
   /**
-   * @param thinking whether the model was asked to reason. It decides what an unfinished block
-   * meant once the stream ends; see {@link flush}.
+   * @param thinking whether the model was asked to reason. With it switched off a block that
+   * never closes may hold the answer rather than a thought; see {@link answerOfSkippedThought}.
    */
   constructor(private readonly thinking = true) {}
 
@@ -36,13 +55,16 @@ export class ReasoningFilter {
     while (this.buffer.length > 0) {
       if (this.reasoning) {
         const end = this.buffer.indexOf(closeTag)
-        if (end < 0) {
-          // Held back rather than dropped: an unfinished block may turn out to be the answer.
-          this.reasoningText += this.hold(closeTag)
+        if (end >= 0) {
+          this.buffer = this.buffer.slice(end + closeTag.length)
+          this.reasoning = false
+          continue
+        }
+        const answer = this.answerOfSkippedThought(this.hold(closeTag))
+        if (answer === null) {
           break
         }
-        this.buffer = this.buffer.slice(end + closeTag.length)
-        this.reasoningText = ''
+        this.buffer = answer + this.buffer
         this.reasoning = false
         continue
       }
@@ -55,29 +77,47 @@ export class ReasoningFilter {
       visible += this.buffer.slice(0, start)
       this.buffer = this.buffer.slice(start + openTag.length)
       this.reasoning = true
+      this.thoughtLead = ''
+      this.thoughtSettled = false
       this.removedReasoning = true
     }
 
     return this.reveal(visible)
   }
 
-  /**
-   * A block that never closed means one of two things. With thinking switched off, the model
-   * opened `<think>`, left it empty and answered without closing it, so the block holds the
-   * answer. With thinking on there is no answer at all: the thought ran out of token budget.
-   */
+  /** A block still open at the end of the stream is a thought that ran out of token budget. */
   flush(): string {
     if (this.reasoning) {
-      const answer = this.thinking ? '' : this.reasoningText
-      this.reasoning = false
-      this.reasoningText = ''
       this.buffer = ''
-      return this.reveal(answer)
+      return ''
     }
     // Text held back in case it grew into an opening tag never did, so it is ordinary text.
     const remaining = this.buffer
     this.buffer = ''
     return this.reveal(remaining)
+  }
+
+  /**
+   * Decides, the first time a block produces something other than whitespace, whether the model
+   * skipped the thought and went straight to the answer. Returns that answer when it did, and
+   * null while the block holds a real thought — including for every later chunk of it, so a model
+   * that ignores `/no_think` never has its reasoning shown as the result.
+   */
+  private answerOfSkippedThought(content: string): string | null {
+    if (this.thinking || this.thoughtSettled) {
+      return null
+    }
+    this.thoughtLead += content
+    if (!this.thoughtLead.trim()) {
+      return null
+    }
+
+    const block = this.thoughtLead
+    const lead = block.slice(0, block.length - block.trimStart().length)
+    this.thoughtLead = ''
+    this.thoughtSettled = true
+    // Returned whole so that the usual gap handling keeps a joining space, dropping only newlines.
+    return skippedThought.test(lead) ? block : null
   }
 
   /** Keeps only the trailing characters that could still grow into `tag`, returning the rest. */
@@ -88,18 +128,13 @@ export class ReasoningFilter {
     return released
   }
 
-  /**
-   * Reasoning models leave a blank line between `</think>` and the answer, so that gap is dropped.
-   * Leading whitespace of a plain answer is kept, because an inline completion often has to start
-   * with a space to join the word being typed.
-   */
   private reveal(text: string): string {
     if (this.started || !this.removedReasoning) {
       this.started ||= text.trim().length > 0
       return text
     }
-    const visible = text.trimStart()
-    this.started = visible.length > 0
+    const visible = withoutBlockGap(text)
+    this.started = visible.trim().length > 0
     return visible
   }
 }
