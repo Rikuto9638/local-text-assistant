@@ -1,7 +1,0 @@
-{
-  "name": "com.localassistant.inline_completion",
-  "description": "Local inline completion native host",
-  "path": "C:\\Users\\monkey\\Documents\\LocalAssitant\\edge-inline-completion\\native-host\\host.bat",
-  "type": "stdio",
-  "allowed_origins": ["chrome-extension://kbjgapebhkmfciohneghbiebfedldndh/"]
-}
