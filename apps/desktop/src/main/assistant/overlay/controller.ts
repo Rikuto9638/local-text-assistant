@@ -111,10 +111,10 @@ export class OverlayController {
     return true
   }
 
-  async rendered(input: SurfaceRenderedInput): Promise<SurfacePlacement> {
+  async rendered(input: SurfaceRenderedInput): Promise<SurfacePlacement | null> {
     const current = this.current
     if (!current || current.state.surfaceId !== input.surfaceId) {
-      throw new Error(`Surface "${input.surfaceId}" is no longer active.`)
+      return null
     }
 
     clearTimeout(current.renderTimer)

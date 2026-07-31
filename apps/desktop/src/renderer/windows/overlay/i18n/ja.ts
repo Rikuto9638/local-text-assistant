@@ -37,6 +37,7 @@ export const ja = {
     },
     result: {
       before: '変更前',
+      after: '変更後',
       accept: '確定',
       reject: '破棄',
       copy: 'コピー',
@@ -68,6 +69,12 @@ export const ja = {
       captureCancelled: 'コンテキストの取得がキャンセルされました。',
       automationFailed: 'Windows から現在のアプリケーションコンテキストを取得できませんでした。',
       actionFailed: 'アシスタントはこの操作を完了できませんでした。',
+      modelNotLoaded: 'アシスタントを使用する前にモデルを読み込んでください。',
+      modelContextUnavailable: '読み込まれたモデルのコンテキスト上限を取得できません。',
+      promptBudgetExceeded: '必要なテキストが利用可能な入力トークン上限を超えています。',
+      outputLimitReached: '結果の生成が完了する前にモデルの出力上限に達しました。',
+      emptyResponse: 'モデルから空の結果が返されました。もう一度お試しください。',
+      generationFailed: 'モデルの応答が予期せず終了しました。もう一度お試しください。',
       editUnsupported:
         '現在のアプリケーションには、安全に自動書き込みできるテキスト編集インターフェースがありません。',
       contextInvalid: '取得したテキストコンテキストの有効期限が切れました。',

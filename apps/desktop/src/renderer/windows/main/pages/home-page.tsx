@@ -424,6 +424,7 @@ export function HomePage(): React.JSX.Element {
       ] ?? defaultInferenceParameters)
     : null
   const maxInferenceTokens = Math.min(4096, selectedVariant?.maxOutputTokens ?? 4096)
+  const maxInferenceInputTokens = Math.min(262144, selectedVariant?.contextLength ?? 262144)
   const thinkingCapability = selectedVariant?.thinkingCapability ?? null
   const thinkingValue =
     thinkingCapability && inferenceParameters
@@ -1104,9 +1105,20 @@ export function HomePage(): React.JSX.Element {
                         onCommit={(value) => saveInferenceParameter('topP', value)}
                       />
                       <InferenceNumberSetting
+                        key={`${draftTarget?.modelId}-${draftTarget?.variantId}-max-input-tokens`}
+                        id="inference-max-input-tokens"
+                        label={t('home.model.inference.maxInputTokens')}
+                        value={inferenceParameters.maxInputTokens}
+                        min={1}
+                        max={maxInferenceInputTokens}
+                        step={1}
+                        integer
+                        onCommit={(value) => saveInferenceParameter('maxInputTokens', value)}
+                      />
+                      <InferenceNumberSetting
                         key={`${draftTarget?.modelId}-${draftTarget?.variantId}-max-tokens`}
                         id="inference-max-tokens"
-                        label={t('home.model.inference.maxTokens')}
+                        label={t('home.model.inference.maxOutputTokens')}
                         value={inferenceParameters.maxTokens}
                         min={1}
                         max={maxInferenceTokens}

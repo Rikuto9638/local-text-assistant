@@ -1,10 +1,10 @@
 import type { AssistantActionParameters } from '@shared/contracts/assistant-actions'
 import type { AppLanguage, UserProfile } from '@shared/contracts/settings'
 import type { AssistantAction } from '@shared/contracts/surface'
-import type { CompletionExecution } from '../completion/executor'
 import type {
   ActionExecution,
   AssistantModelContext,
+  CompletionExecution,
   LanguagePolicy,
   ModelTextTarget,
 } from '../model'
@@ -20,6 +20,7 @@ import {
 export type PromptBudget = {
   contextWindowTokens: number
   outputTokens: number
+  maxInputTokens: number
 }
 
 const appLanguageNames: Record<AppLanguage, string> = {
@@ -261,13 +262,18 @@ function usableInputTokens(budget: PromptBudget): number {
   if (
     !Number.isInteger(budget.contextWindowTokens) ||
     !Number.isInteger(budget.outputTokens) ||
+    !Number.isInteger(budget.maxInputTokens) ||
     budget.contextWindowTokens <= 0 ||
     budget.outputTokens <= 0 ||
+    budget.maxInputTokens <= 0 ||
     budget.outputTokens >= budget.contextWindowTokens
   ) {
     throw new Error('Prompt budget values must be positive integers and leave room for input.')
   }
-  return Math.floor((budget.contextWindowTokens - budget.outputTokens) * 0.85)
+  return Math.min(
+    budget.maxInputTokens,
+    Math.floor((budget.contextWindowTokens - budget.outputTokens) * 0.85),
+  )
 }
 
 function assembleMessages(

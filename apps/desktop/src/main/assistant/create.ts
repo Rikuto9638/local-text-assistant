@@ -1,13 +1,12 @@
 import type { BrowserWindow } from 'electron'
 
 import type { PersistedSettings } from '@shared/contracts/settings'
-import type { ActionExecutor } from './actions/executor'
 import type { ActionContextPort, ContextInspectionPort } from './actions/ports'
 import { ActionService } from './actions/service'
 import { ActivationService } from './activation'
-import type { CompletionExecutor } from './completion/executor'
 import { InlineCompletionService } from './completion/service'
 import type { AssistantSettings, IntegrationHealthPort } from './dependencies'
+import type { AssistantExecutor } from './executor'
 import { OverlayController } from './overlay/controller'
 import type { OverlayInteractionPort } from './overlay/ports'
 import { SurfaceCoordinator } from './overlay/surface-coordinator'
@@ -35,14 +34,11 @@ export function createAssistant(
   provider: ProviderPorts,
   native: NativePorts,
   overlayWindow: BrowserWindow,
-  executors: {
-    actions: ActionExecutor
-    completion: CompletionExecutor
-  },
+  executor: AssistantExecutor,
 ): Assistant {
   const overlay = new OverlayController(overlayWindow, native)
   const surfaces = new SurfaceCoordinator(overlay)
-  const actions = new ActionService(provider, settings, surfaces, executors.actions)
+  const actions = new ActionService(provider, settings, surfaces, executor)
   const activation = new ActivationService(
     native,
     provider,
@@ -50,13 +46,7 @@ export function createAssistant(
     new GlobalShortcutService(),
     actions,
   )
-  const completion = new InlineCompletionService(
-    provider,
-    native,
-    settings,
-    surfaces,
-    executors.completion,
-  )
+  const completion = new InlineCompletionService(provider, native, settings, surfaces, executor)
 
   return {
     overlay,

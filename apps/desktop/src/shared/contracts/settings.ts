@@ -186,6 +186,7 @@ export type ModelSelection = {
 export type InferenceParameters = {
   temperature: number
   topP: number
+  maxInputTokens: number
   maxTokens: number
   topK: number
   frequencyPenalty: number
@@ -196,6 +197,7 @@ export type InferenceParameters = {
 export const defaultInferenceParameters: InferenceParameters = {
   temperature: 0.7,
   topP: 0.95,
+  maxInputTokens: 4096,
   maxTokens: 1024,
   topK: 50,
   frequencyPenalty: 0,

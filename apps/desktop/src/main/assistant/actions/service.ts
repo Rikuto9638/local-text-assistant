@@ -24,8 +24,9 @@ import type {
 import { projectBrowserContext, projectNativeContext } from '../context/projection'
 import type { SurfaceLease } from '../overlay/ports'
 import type { BrowserInteractionSession, InteractionSession } from '../interaction'
+import { AssistantExecutionError, type AssistantExecutor } from '../executor'
+import type { GenerationEvent, GenerationFinishReason } from '../inference/generation'
 import { hasRequiredActionContent, isSameContextTarget } from './context-capture'
-import type { ActionExecutor } from './executor'
 import type { ActionContextPort, ActionSurfacePort } from './ports'
 
 type ActiveActionSurface = {
@@ -312,7 +313,7 @@ export class ActionService {
     private readonly context: ActionContextPort,
     private readonly settings: AssistantSettings,
     private readonly surfaces: ActionSurfacePort,
-    private readonly executor: ActionExecutor,
+    private readonly executor: AssistantExecutor,
   ) {
     this.disposeNavigation = surfaces.onNavigationRequested((requested) => {
       this.handleNavigation(requested)
@@ -619,14 +620,20 @@ export class ActionService {
     ) {
       return
     }
-    if (current.state.isApplying) {
+    if (current.state.isApplying || (current.state.isGenerating && input.command !== 'reject')) {
       return
     }
     switch (input.command) {
       case 'copy':
+        if (session.result.length === 0) {
+          return
+        }
         clipboard.writeText(session.result)
         return
       case 'copyAndClose':
+        if (session.result.length === 0) {
+          return
+        }
         clipboard.writeText(session.result)
         await this.dismissFinal(current)
         return
@@ -655,7 +662,7 @@ export class ActionService {
           await this.dismissFinal(current)
           return
         }
-        if (!session.prepared.canApply) {
+        if (!current.state.canApply) {
           return
         }
         if (session.prepared.kind === 'browser-page') {
@@ -742,10 +749,10 @@ export class ActionService {
       return
     }
     const operation = this.startOperation(loading.state.operationId)
-    let result: string
+    let events: AsyncIterable<GenerationEvent>
     try {
       const snapshot = this.settings.getSnapshot()
-      result = await this.executor.execute(
+      events = this.executor.executeAction(
         {
           action: prepared.action,
           parameters: prepared.parameters,
@@ -764,18 +771,89 @@ export class ActionService {
         return
       }
       console.error('Could not execute the assistant action.', error)
-      await this.finishWithError(loading, 'actionFailed')
+      await this.finishWithError(
+        loading,
+        error instanceof AssistantExecutionError ? error.code : 'actionFailed',
+      )
       return
     }
 
     if (!this.isCurrent(operation, loading)) {
       return
     }
-    this.operation = null
     const preserveInteraction = prepared.kind === 'browser-page' && prepared.interaction !== null
     await this.dismissForTransition(loading, preserveInteraction)
-    this.resultSession = { prepared, result }
-    this.presentResult(prepared, result, prepared.applyErrorCode)
+    if (operation.abortController.signal.aborted) {
+      return
+    }
+    this.resultSession = { prepared, result: '' }
+    const resultSurface = this.presentResult(prepared, '', null, undefined, true, prepared.canApply)
+    if (!resultSurface) {
+      return
+    }
+
+    let finishReason: GenerationFinishReason | undefined
+    try {
+      for await (const event of events) {
+        if (!this.isCurrentGeneration(operation, resultSurface)) {
+          return
+        }
+        if (event.type === 'finish') {
+          finishReason = event.reason
+          continue
+        }
+        const session = this.resultSession
+        if (!session || session.prepared !== prepared) {
+          return
+        }
+        session.result += event.text
+        this.presentResult(prepared, session.result, null, resultSurface, true, prepared.canApply)
+      }
+    } catch (error) {
+      if (
+        operation.abortController.signal.aborted ||
+        !this.isCurrentGeneration(operation, resultSurface)
+      ) {
+        return
+      }
+      console.error('Could not stream the assistant action.', error)
+      this.operation = null
+      this.presentResult(
+        prepared,
+        this.resultSession?.result ?? '',
+        'actionFailed',
+        resultSurface,
+        false,
+        false,
+      )
+      return
+    }
+
+    if (!this.isCurrentGeneration(operation, resultSurface)) {
+      return
+    }
+    this.operation = null
+    if (finishReason === 'cancelled') {
+      await this.dismissFinal(resultSurface)
+      return
+    }
+    const result = this.resultSession?.result ?? ''
+    const generationError =
+      finishReason === 'length'
+        ? 'outputLimitReached'
+        : finishReason === undefined
+          ? 'generationFailed'
+          : result.length === 0
+            ? 'emptyResponse'
+            : null
+    this.presentResult(
+      prepared,
+      result,
+      generationError ?? prepared.applyErrorCode,
+      resultSurface,
+      false,
+      generationError === null && prepared.canApply,
+    )
   }
 
   private async applyResult(current: ActiveActionSurface, session: ResultSession): Promise<void> {
@@ -875,7 +953,9 @@ export class ActionService {
     result: string,
     errorCode: string | null,
     existing?: ActiveActionSurface,
-  ): void {
+    isGenerating = false,
+    canApply = prepared.canApply,
+  ): ActiveActionSurface | null {
     const settings = this.settings.getSnapshot()
     const warningLimit = settings.assistant.writing.longTextWarningLimit
     const state: ResultSurfaceViewState = {
@@ -886,20 +966,21 @@ export class ActionService {
       result,
       original: prepared.original,
       behavior: prepared.behavior,
-      canApply: prepared.canApply,
+      canApply,
       longTextWarning:
         prepared.behavior !== 'preview' &&
         warningLimit !== null &&
         textLength(result) > warningLimit,
+      isGenerating,
       isApplying: false,
       errorCode,
     }
     if (existing) {
       existing.state = state
       existing.lease.update(state)
-      return
+      return existing
     }
-    this.present(
+    return this.present(
       state,
       prepared.anchor,
       prepared.kind === 'native-application' ? prepared.inspection : null,
@@ -1038,6 +1119,15 @@ export class ActionService {
     )
   }
 
+  private isCurrentGeneration(operation: ActiveOperation, surface: ActiveActionSurface): boolean {
+    return (
+      this.operation === operation &&
+      this.active === surface &&
+      surface.state.kind === 'result' &&
+      surface.state.isGenerating
+    )
+  }
+
   private async finishWithError(loading: ActiveActionSurface, errorCode: string): Promise<void> {
     this.operation = null
     await this.dismissForTransition(loading)
@@ -1062,6 +1152,12 @@ export class ActionService {
       return
     }
     if (current.state.kind === 'result') {
+      if (current.state.isGenerating) {
+        return
+      }
+      if (current.state.result.length === 0) {
+        return
+      }
       if (requested.command === 'copyAndClose') {
         void this.handleResult({
           surfaceId: requested.surfaceId,

@@ -91,7 +91,7 @@ export interface RendererApi {
   }
   surface: {
     onStateChanged: (listener: (state: SurfaceViewState | null) => void) => () => void
-    rendered: (input: SurfaceRenderedInput) => Promise<SurfacePlacement>
+    rendered: (input: SurfaceRenderedInput) => Promise<SurfacePlacement | null>
     setRegions: (input: SurfaceRegionsInput) => Promise<void>
     runAction: (input: SurfaceActionInput) => Promise<void>
     submitActionParameters: (input: SurfaceParametersInput) => Promise<void>

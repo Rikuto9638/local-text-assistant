@@ -2,8 +2,7 @@ import { optimizer } from '@electron-toolkit/utils'
 import { app } from 'electron'
 
 import { createAssistant } from '@main/assistant/create'
-import { DummyActionExecutor } from '@main/assistant/actions/dummy-executor'
-import { DummyCompletionExecutor } from '@main/assistant/completion/dummy-executor'
+import { AssistantExecutor } from '@main/assistant/executor'
 import { ProviderRegistry } from '@main/assistant/providers/registry'
 import { ProviderRouter } from '@main/assistant/providers/router'
 import { createFoundry } from '@main/foundry/create'
@@ -41,10 +40,14 @@ export async function createApplication(runtimePaths: RuntimePaths): Promise<App
     providerRegistry,
   )
   const overlayWindow = createOverlayWindow()
-  const assistant = createAssistant(settings, providerRouter, nativeAdapter, overlayWindow.window, {
-    actions: new DummyActionExecutor(),
-    completion: new DummyCompletionExecutor(),
-  })
+  const executor = new AssistantExecutor(foundry, settings)
+  const assistant = createAssistant(
+    settings,
+    providerRouter,
+    nativeAdapter,
+    overlayWindow.window,
+    executor,
+  )
   const disposeSettings = settings.onCommitted((snapshot) => {
     assistant.applySettings(snapshot)
     void nativeHelper

@@ -1,8 +1,16 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 
-export function useRenderedSize(surfaceId: string): RefObject<HTMLDivElement | null> {
+export function useRenderedSize(
+  surfaceId: string,
+  onRendered?: () => void,
+): RefObject<HTMLDivElement | null> {
   const contentRef = useRef<HTMLDivElement>(null)
   const lastMeasurement = useRef<string | null>(null)
+  const onRenderedRef = useRef(onRendered)
+
+  useLayoutEffect(() => {
+    onRenderedRef.current = onRendered
+  }, [onRendered])
 
   useLayoutEffect(() => {
     const element = contentRef.current
@@ -23,9 +31,13 @@ export function useRenderedSize(surfaceId: string): RefObject<HTMLDivElement | n
       void renderer.surface
         .rendered({ surfaceId, width, height })
         .then((placement) => {
+          if (!placement) {
+            return
+          }
           element.style.left = `${placement.x}px`
           element.style.top = `${placement.y}px`
           element.style.visibility = 'visible'
+          onRenderedRef.current?.()
         })
         .catch((error: unknown) => {
           console.error(`Could not report the rendered size for surface ${surfaceId}.`, error)

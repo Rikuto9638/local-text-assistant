@@ -227,6 +227,7 @@ const shortcutsSchema = z
 const inferenceParametersShape = {
   temperature: z.number().min(0).max(2),
   topP: z.number().min(0).max(1),
+  maxInputTokens: z.number().int().min(1).max(262144),
   maxTokens: z.number().int().min(1).max(4096),
   topK: z.number().int().positive(),
   frequencyPenalty: z.number().min(-2).max(2),
@@ -247,6 +248,9 @@ export const inferenceParametersPatchSchema = inferenceParametersSchema
 const storedInferenceParametersSchema = z.object({
   temperature: inferenceParametersShape.temperature.default(defaultInferenceParameters.temperature),
   topP: inferenceParametersShape.topP.default(defaultInferenceParameters.topP),
+  maxInputTokens: inferenceParametersShape.maxInputTokens.default(
+    defaultInferenceParameters.maxInputTokens,
+  ),
   maxTokens: inferenceParametersShape.maxTokens.default(defaultInferenceParameters.maxTokens),
   topK: inferenceParametersShape.topK.default(defaultInferenceParameters.topK),
   frequencyPenalty: inferenceParametersShape.frequencyPenalty.default(

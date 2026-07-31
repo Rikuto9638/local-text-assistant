@@ -11,8 +11,8 @@ import type {
   NativeStatePort,
   SurfaceNavigationRequested,
 } from '../dependencies'
+import type { AssistantExecutor } from '../executor'
 import type { SurfaceCoordinatorPort, SurfaceLease } from '../overlay/ports'
-import type { CompletionExecutor } from './executor'
 import type {
   CompletionActivity,
   CompletionInputSessionRequest,
@@ -47,7 +47,7 @@ export class InlineCompletionService {
     private readonly nativeState: NativeStatePort,
     private readonly assistantSettings: AssistantSettings,
     private readonly surfaces: SurfaceCoordinatorPort,
-    private readonly executor: CompletionExecutor,
+    private readonly executor: AssistantExecutor,
   ) {
     this.disposers = [
       target.onInputActivity((activity) => this.handleInputActivity(activity)),

@@ -7,14 +7,16 @@ import { useRenderedSize } from '../hooks/use-rendered-size'
 type SurfaceFrameProps = PropsWithChildren<{
   surfaceId: string
   className: string
+  onRendered?: () => void
 }>
 
 export function SurfaceFrame({
   surfaceId,
   className,
+  onRendered,
   children,
 }: SurfaceFrameProps): React.JSX.Element {
-  const contentRef = useRenderedSize(surfaceId)
+  const contentRef = useRenderedSize(surfaceId, onRendered)
 
   return (
     <div ref={contentRef} className="surface-host">

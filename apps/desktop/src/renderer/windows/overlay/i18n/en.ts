@@ -37,6 +37,7 @@ export const en = {
     },
     result: {
       before: 'Before',
+      after: 'After',
       accept: 'Accept',
       reject: 'Reject',
       copy: 'Copy',
@@ -68,6 +69,12 @@ export const en = {
       captureCancelled: 'The context capture was cancelled.',
       automationFailed: 'Windows could not read the current application context.',
       actionFailed: 'The assistant could not complete this action.',
+      modelNotLoaded: 'Load a model before using the assistant.',
+      modelContextUnavailable: 'The loaded model does not report a usable context window.',
+      promptBudgetExceeded: 'The required text exceeds the available input token budget.',
+      outputLimitReached: 'The model reached its output limit before completing the result.',
+      emptyResponse: 'The model returned an empty result. Try again.',
+      generationFailed: 'The model response ended unexpectedly. Try again.',
       editUnsupported:
         'The current application does not expose a safe automatic text-edit interface.',
       contextInvalid: 'The captured text context has expired.',

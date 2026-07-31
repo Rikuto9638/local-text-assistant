@@ -59,6 +59,7 @@ export type ResultSurfaceViewState = SurfaceViewStateBase & {
   behavior: 'replaceSelection' | 'replaceInput' | 'insertAtCaret' | 'preview'
   canApply: boolean
   longTextWarning: boolean
+  isGenerating: boolean
   isApplying: boolean
   errorCode: string | null
 }

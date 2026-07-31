@@ -144,16 +144,35 @@ function applyRich(target: Target & { editor: RichTarget }, text: string): Brows
   if (!selection) return failure('failed', 'The browser editor selection is unavailable.')
   const range = target.editor.range.cloneRange()
   if (target.operation === 'replaceInput') range.selectNodeContents(target.editor.element)
+  const inputType = target.operation === 'insertAtCaret' ? 'insertText' : 'insertReplacementText'
   target.editor.element.focus({ preventScroll: true })
   selection.removeAllRanges()
   selection.addRange(range)
-  try {
-    if (!document.execCommand('insertText', false, text)) {
-      return failure('unsupported', 'The editor rejected browser text insertion.')
-    }
-  } catch {
-    return failure('failed', 'The browser could not edit the target.')
+  if (
+    !target.editor.element.dispatchEvent(
+      new InputEvent('beforeinput', {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        data: text,
+        inputType,
+      }),
+    )
+  ) {
+    return failure('rejected', 'The editor rejected browser text insertion.')
   }
+  const changed = validate(target)
+  if (changed) return changed
+  range.deleteContents()
+  const inserted = document.createTextNode(text)
+  range.insertNode(inserted)
+  range.setStartAfter(inserted)
+  range.collapse(true)
+  selection.removeAllRanges()
+  selection.addRange(range)
+  target.editor.element.dispatchEvent(
+    new InputEvent('input', { bubbles: true, composed: true, data: text, inputType }),
+  )
   const expected =
     target.operation === 'replaceInput'
       ? text

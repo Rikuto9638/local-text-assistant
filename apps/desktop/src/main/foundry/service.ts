@@ -230,8 +230,12 @@ export class FoundryService {
         parameters.maxTokens,
         positiveInteger(model.info.maxOutputTokens) ?? parameters.maxTokens,
       )
-      client.settings.frequencyPenalty = parameters.frequencyPenalty
-      client.settings.presencePenalty = parameters.presencePenalty
+      if (parameters.frequencyPenalty !== 0) {
+        client.settings.frequencyPenalty = parameters.frequencyPenalty
+      }
+      if (parameters.presencePenalty !== 0) {
+        client.settings.presencePenalty = parameters.presencePenalty
+      }
 
       stream = client.completeStreamingChat(messages)[Symbol.asyncIterator]()
       while (true) {

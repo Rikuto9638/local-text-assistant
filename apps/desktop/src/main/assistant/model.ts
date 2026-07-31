@@ -112,3 +112,10 @@ export type ActionExecution = {
   target: ModelTextTarget
   snapshotSource?: 'captured' | 'cache'
 }
+
+export type CompletionExecution = {
+  context: AssistantModelContext
+  profile: UserProfile
+  language: LanguagePolicy
+  target: ModelTextTarget
+}

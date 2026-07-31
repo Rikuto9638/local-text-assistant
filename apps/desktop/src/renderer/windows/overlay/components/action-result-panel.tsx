@@ -9,9 +9,9 @@ import { SurfaceFrame } from './surface-frame'
 
 export function ActionResultPanel({ state }: { state: ResultSurfaceViewState }): React.JSX.Element {
   const { t } = useTranslation()
-  const isProcessing = state.isApplying
+  const isProcessing = state.isGenerating || state.isApplying
   const command = (value: 'accept' | 'reject' | 'copy' | 'retry'): void => {
-    if (isProcessing) {
+    if (state.isApplying || (state.isGenerating && value !== 'reject')) {
       return
     }
     void renderer.surface
@@ -22,6 +22,7 @@ export function ActionResultPanel({ state }: { state: ResultSurfaceViewState }):
   }
   const writable = state.behavior !== 'preview' && state.canApply
   const copyFallback = state.behavior !== 'preview' && !state.canApply
+  const showComparison = state.behavior !== 'preview' && state.action !== 'draft'
 
   return (
     <SurfaceFrame surfaceId={state.surfaceId} className="result-surface">
@@ -34,7 +35,7 @@ export function ActionResultPanel({ state }: { state: ResultSurfaceViewState }):
             variant="ghost"
             size="icon-xs"
             aria-label={t('overlay.result.copy')}
-            disabled={isProcessing}
+            disabled={isProcessing || state.result.length === 0}
             onClick={() => command('copy')}
           >
             <Copy />
@@ -52,14 +53,14 @@ export function ActionResultPanel({ state }: { state: ResultSurfaceViewState }):
             variant="ghost"
             size="icon-xs"
             aria-label={t('overlay.close')}
-            disabled={isProcessing}
+            disabled={state.isApplying}
             onClick={() => command('reject')}
           >
             <X />
           </Button>
         </div>
       </div>
-      {state.behavior !== 'preview' && state.action !== 'draft' ? (
+      {showComparison ? (
         <section className="result-section">
           <span className="result-label">{t('overlay.result.before')}</span>
           <ScrollArea className="result-content" scrollbarKeepMounted={false}>
@@ -68,6 +69,7 @@ export function ActionResultPanel({ state }: { state: ResultSurfaceViewState }):
         </section>
       ) : null}
       <section className="result-section">
+        {showComparison ? <span className="result-label">{t('overlay.result.after')}</span> : null}
         <ScrollArea className="result-content" scrollbarKeepMounted={false}>
           <div className="result-content-text">{state.result}</div>
         </ScrollArea>
@@ -93,10 +95,12 @@ export function ActionResultPanel({ state }: { state: ResultSurfaceViewState }):
           {isProcessing ? (
             <LoaderCircle aria-hidden="true" className="result-operation-spinner" />
           ) : null}
-          <span>
-            <kbd>Tab</kbd>
-            {t(writable ? 'overlay.result.accept' : 'overlay.result.copy')}
-          </span>
+          {!state.isGenerating ? (
+            <span>
+              <kbd>Tab</kbd>
+              {t(writable ? 'overlay.result.accept' : 'overlay.result.copy')}
+            </span>
+          ) : null}
           <span>
             <kbd>Esc</kbd>
             {t('overlay.close')}
