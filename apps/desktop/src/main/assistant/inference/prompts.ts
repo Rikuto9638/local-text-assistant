@@ -88,6 +88,25 @@ const promptText: Record<AppLanguage, PromptText> = {
   },
 }
 
+/**
+ * Qwen3 and models with the same switch reply with an empty `<think></think>` block instead of
+ * reasoning when they read this at the very end of the latest user message. Anywhere else they
+ * ignore it and open a `<think>` block they never close, so the position matters. Models without
+ * the switch treat it as ordinary prompt text and are unaffected.
+ */
+const disableThinkingSwitch = '/no_think'
+
+export function withThinkingDisabled(messages: ChatMessage[]): ChatMessage[] {
+  const last = messages.at(-1)
+  if (last?.role !== 'user') {
+    return messages
+  }
+  return [
+    ...messages.slice(0, -1),
+    { ...last, content: `${last.content}\n${disableThinkingSwitch}` },
+  ]
+}
+
 // The task rule goes last: with the profile last, small models tend to write the guideline itself
 // into the answer (e.g. emitting "である調" as text).
 function buildSystemPrompt(profile: UserProfile, rule: string, text: PromptText): string {

@@ -1,7 +1,7 @@
 import type { AssistantSettings } from '../dependencies'
 import { generateVisibleText, loadedInferenceParameters } from '../inference/generation'
 import { ModelNotLoadedError, type TextGenerationPort } from '../inference/ports'
-import { buildActionMessages } from '../inference/prompts'
+import { buildActionMessages, withThinkingDisabled } from '../inference/prompts'
 import type { AssistantActionExecution, AssistantActionExecutor } from './executor'
 
 export class ModelAssistantActionExecutor implements AssistantActionExecutor {
@@ -21,6 +21,11 @@ export class ModelAssistantActionExecutor implements AssistantActionExecutor {
     }
 
     const messages = buildActionMessages(action, content, appContext, settings.profile, language)
-    return generateVisibleText(this.generation, messages, parameters, signal)
+    return generateVisibleText(
+      this.generation,
+      parameters.thinking ? messages : withThinkingDisabled(messages),
+      parameters,
+      signal,
+    )
   }
 }

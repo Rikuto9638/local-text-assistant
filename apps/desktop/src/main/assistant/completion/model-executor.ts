@@ -1,7 +1,7 @@
 import type { AssistantSettings } from '../dependencies'
 import { generateVisibleText, loadedInferenceParameters } from '../inference/generation'
 import type { TextGenerationPort } from '../inference/ports'
-import { buildCompletionMessages } from '../inference/prompts'
+import { buildCompletionMessages, withThinkingDisabled } from '../inference/prompts'
 import type { CompletionExecution, CompletionExecutor } from './executor'
 
 // Inline suggestions are a sentence or two, so they never need the budget an action gets.
@@ -43,7 +43,7 @@ export class ModelCompletionExecutor implements CompletionExecutor {
     let text = ''
     for await (const delta of generateVisibleText(
       this.generation,
-      messages,
+      parameters.thinking ? messages : withThinkingDisabled(messages),
       { ...parameters, maxTokens: Math.min(parameters.maxTokens, maxCompletionTokens) },
       signal,
     )) {

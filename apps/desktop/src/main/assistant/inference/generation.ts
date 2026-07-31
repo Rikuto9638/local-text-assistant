@@ -28,7 +28,7 @@ export async function* generateVisibleText(
   parameters: InferenceParameters,
   signal: AbortSignal,
 ): AsyncGenerator<string> {
-  const filter = new ReasoningFilter()
+  const filter = new ReasoningFilter(parameters.thinking)
   for await (const delta of generation.generateText(messages, parameters, signal)) {
     const visible = filter.push(delta)
     if (visible) {

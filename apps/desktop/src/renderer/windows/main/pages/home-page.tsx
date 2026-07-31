@@ -884,6 +884,23 @@ export function HomePage(): React.JSX.Element {
                         onCommit={(value) => saveInferenceParameter('presencePenalty', value)}
                       />
                     </div>
+                    <div className="flex items-start justify-between gap-4 rounded-lg border bg-muted/40 p-3">
+                      <div className="space-y-0.5">
+                        <Label htmlFor="inference-thinking" className="text-xs">
+                          {t('home.model.inference.thinking')}
+                        </Label>
+                        <p className="text-xs leading-5 text-muted-foreground">
+                          {t('home.model.inference.thinkingDescription')}
+                        </p>
+                      </div>
+                      <Switch
+                        id="inference-thinking"
+                        checked={inferenceParameters.thinking}
+                        onCheckedChange={(checked) => {
+                          void saveInferenceParameter('thinking', checked).catch(() => undefined)
+                        }}
+                      />
+                    </div>
                   </div>
                 </>
               )}

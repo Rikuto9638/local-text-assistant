@@ -94,6 +94,9 @@ export const en = {
         maxTokens: 'Max Tokens',
         topK: 'Top K',
         repetitionPenalty: 'Repetition Penalty',
+        thinking: 'Thinking',
+        thinkingDescription:
+          'Let the model reason before answering. Answers improve but take longer, and inline completions may not appear at all. Models without a switch always think.',
         presencePenalty: 'Presence Penalty',
       },
       status: {

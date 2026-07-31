@@ -94,6 +94,9 @@ export const ja = {
         maxTokens: '最大トークン数',
         topK: 'Top K',
         repetitionPenalty: '繰り返しペナルティ',
+        thinking: '思考',
+        thinkingDescription:
+          '回答前にモデルに考えさせます。品質は上がりますが時間がかかり、テキスト補完は候補が出ないことがあります。切り替えに対応していないモデルでは常に有効です。',
         presencePenalty: '存在ペナルティ',
       },
       status: {

@@ -158,6 +158,7 @@ const inferenceParametersShape = {
   // Zero and negative values make Foundry Local emit a single repeated token.
   repetitionPenalty: z.number().min(0.1).max(2),
   presencePenalty: z.number().min(-2).max(2),
+  thinking: z.boolean(),
 } satisfies z.ZodRawShape
 
 export const inferenceParametersSchema = z.strictObject(
@@ -183,6 +184,7 @@ const storedInferenceParametersSchema = z.object({
   presencePenalty: inferenceParametersShape.presencePenalty.default(
     defaultInferenceParameters.presencePenalty,
   ),
+  thinking: inferenceParametersShape.thinking.default(defaultInferenceParameters.thinking),
 }) satisfies z.ZodType<InferenceParameters>
 
 export const persistedSettingsSchema = z.strictObject({

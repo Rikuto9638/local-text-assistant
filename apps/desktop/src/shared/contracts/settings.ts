@@ -190,6 +190,8 @@ export type InferenceParameters = {
   /** Foundry Local applies this as a repetition penalty: 1 is neutral and 0 breaks sampling. */
   repetitionPenalty: number
   presencePenalty: number
+  /** Let a reasoning model think before answering. Models without a switch always think. */
+  thinking: boolean
 }
 
 export const defaultInferenceParameters: InferenceParameters = {
@@ -200,6 +202,7 @@ export const defaultInferenceParameters: InferenceParameters = {
   topK: 50,
   repetitionPenalty: 1,
   presencePenalty: 0,
+  thinking: true,
 }
 
 export type UserProfile = {
