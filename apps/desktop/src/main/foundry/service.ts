@@ -64,6 +64,10 @@ function targetsMatch(left: ModelTarget | null, right: ModelTarget): boolean {
   return left?.modelId === right.modelId && left.variantId === right.variantId
 }
 
+type ChatCompletionChunk = {
+  choices?: Array<{ delta?: { content?: unknown } }>
+}
+
 /** Reads a cancelled generation to the end so the model becomes free again. */
 async function drainStream(stream: AsyncIterator<unknown>): Promise<void> {
   try {
@@ -178,32 +182,34 @@ export class FoundryService {
     signal: AbortSignal,
   ): AsyncGenerator<string> {
     const release = await this.reserveModel()
-    const model = this.loadedModel
-    if (!model || signal.aborted) {
-      release()
-      return
-    }
-
-    const client = model.createChatClient()
-    client.settings.temperature = parameters.temperature
-    client.settings.topP = parameters.topP
-    client.settings.topK = parameters.topK
-    client.settings.maxTokens = parameters.maxTokens
-    // Despite the OpenAI name, Foundry Local treats this as a repetition penalty where 1 is
-    // neutral. Sending the OpenAI-neutral 0 makes every model emit one repeated token.
-    client.settings.frequencyPenalty = parameters.repetitionPenalty
-    client.settings.presencePenalty = parameters.presencePenalty
-
-    // Iterated by hand rather than with `for await` so that abandoning the generator does not
-    // close the stream: the caller has to be able to walk away while the model finishes.
-    const stream = client.completeStreamingChat(messages)[Symbol.asyncIterator]()
+    // Everything past the reservation runs inside the try, so a throw on the way to the stream
+    // still releases the model. Leaking it would stall every later generation, load and unload.
+    let stream: AsyncIterator<ChatCompletionChunk> | null = null
     try {
+      const model = this.loadedModel
+      if (!model || signal.aborted) {
+        return
+      }
+
+      const client = model.createChatClient()
+      client.settings.temperature = parameters.temperature
+      client.settings.topP = parameters.topP
+      client.settings.topK = parameters.topK
+      client.settings.maxTokens = parameters.maxTokens
+      // Despite the OpenAI name, Foundry Local treats this as a repetition penalty where 1 is
+      // neutral. Sending the OpenAI-neutral 0 makes every model emit one repeated token.
+      client.settings.frequencyPenalty = parameters.repetitionPenalty
+      client.settings.presencePenalty = parameters.presencePenalty
+
+      // Iterated by hand rather than with `for await` so that abandoning the generator does not
+      // close the stream: the caller has to be able to walk away while the model finishes.
+      stream = client.completeStreamingChat(messages)[Symbol.asyncIterator]()
       while (true) {
         const chunk = await stream.next()
         if (chunk.done || signal.aborted) {
           break
         }
-        const delta: unknown = chunk.value?.choices?.[0]?.delta?.content
+        const delta = chunk.value?.choices?.[0]?.delta?.content
         if (typeof delta === 'string' && delta.length > 0) {
           yield delta
         }
@@ -211,7 +217,11 @@ export class FoundryService {
     } finally {
       // Foundry Local has no way to stop a running generation, so the model stays reserved until
       // the native stream ends on its own. Releasing here would let the next request overlap it.
-      void drainStream(stream).finally(release)
+      if (stream) {
+        void drainStream(stream).finally(release)
+      } else {
+        release()
+      }
     }
   }
 
