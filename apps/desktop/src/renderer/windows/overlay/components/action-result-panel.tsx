@@ -59,7 +59,7 @@ export function ActionResultPanel({ state }: { state: ResultSurfaceViewState }):
           </Button>
         </div>
       </div>
-      {state.behavior !== 'preview' ? (
+      {state.behavior !== 'preview' && state.action !== 'draft' ? (
         <section className="result-section">
           <span className="result-label">{t('overlay.result.before')}</span>
           <ScrollArea className="result-content" scrollbarKeepMounted={false}>
@@ -68,7 +68,6 @@ export function ActionResultPanel({ state }: { state: ResultSurfaceViewState }):
         </section>
       ) : null}
       <section className="result-section">
-        <span className="result-label">{t('overlay.result.after')}</span>
         <ScrollArea className="result-content" scrollbarKeepMounted={false}>
           <div className="result-content-text">{state.result}</div>
         </ScrollArea>

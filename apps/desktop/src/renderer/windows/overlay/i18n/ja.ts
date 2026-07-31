@@ -37,7 +37,6 @@ export const ja = {
     },
     result: {
       before: '変更前',
-      after: '変更後',
       accept: '確定',
       reject: '破棄',
       copy: 'コピー',

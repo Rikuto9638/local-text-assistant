@@ -37,7 +37,6 @@ export const en = {
     },
     result: {
       before: 'Before',
-      after: 'After',
       accept: 'Accept',
       reject: 'Reject',
       copy: 'Copy',
