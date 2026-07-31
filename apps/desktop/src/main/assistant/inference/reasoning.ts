@@ -19,13 +19,13 @@ function heldTagLength(text: string, tag: string): number {
 export class ReasoningFilter {
   private buffer = ''
   private reasoning = false
+  private reasoningText = ''
   private started = false
   private removedReasoning = false
 
   /**
-   * @param thinking whether the model was asked to reason. With thinking switched off, a model
-   * that opens `<think>` may answer without ever closing it, so the block is ended at the first
-   * real character instead of swallowing the answer.
+   * @param thinking whether the model was asked to reason. It decides what an unfinished block
+   * meant once the stream ends; see {@link flush}.
    */
   constructor(private readonly thinking = true) {}
 
@@ -36,19 +36,15 @@ export class ReasoningFilter {
     while (this.buffer.length > 0) {
       if (this.reasoning) {
         const end = this.buffer.indexOf(closeTag)
-        if (end >= 0) {
-          this.buffer = this.buffer.slice(end + closeTag.length)
-          this.reasoning = false
-          continue
+        if (end < 0) {
+          // Held back rather than dropped: an unfinished block may turn out to be the answer.
+          this.reasoningText += this.hold(closeTag)
+          break
         }
-        const pending = this.hold(closeTag)
-        if (!this.thinking && pending.trim().length > 0) {
-          // The block held nothing but whitespace, so this is the answer, not reasoning.
-          this.buffer = pending + this.buffer
-          this.reasoning = false
-          continue
-        }
-        break
+        this.buffer = this.buffer.slice(end + closeTag.length)
+        this.reasoningText = ''
+        this.reasoning = false
+        continue
       }
 
       const start = this.buffer.indexOf(openTag)
@@ -65,10 +61,23 @@ export class ReasoningFilter {
     return this.reveal(visible)
   }
 
-  /** Whatever is still buffered is an unfinished tag, so it is dropped rather than shown. */
+  /**
+   * A block that never closed means one of two things. With thinking switched off, the model
+   * opened `<think>`, left it empty and answered without closing it, so the block holds the
+   * answer. With thinking on there is no answer at all: the thought ran out of token budget.
+   */
   flush(): string {
+    if (this.reasoning) {
+      const answer = this.thinking ? '' : this.reasoningText
+      this.reasoning = false
+      this.reasoningText = ''
+      this.buffer = ''
+      return this.reveal(answer)
+    }
+    // Text held back in case it grew into an opening tag never did, so it is ordinary text.
+    const remaining = this.buffer
     this.buffer = ''
-    return ''
+    return this.reveal(remaining)
   }
 
   /** Keeps only the trailing characters that could still grow into `tag`, returning the rest. */
