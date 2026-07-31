@@ -10,7 +10,7 @@ namespace LocalTextAssistant.NativeHelper.Windows.Runtime;
 internal sealed class NativeHelperRuntime : IAsyncDisposable
 {
   private readonly JsonRpc _rpc;
-  private readonly ContextCaptureCoordinator _contextCapture;
+  private readonly CaptureCoordinator _capture;
   private readonly SharedHookHost _hookHost;
   private readonly Win32Dispatcher _dispatcher;
   private readonly TaskCompletionSource _fatalExit =
@@ -22,15 +22,15 @@ internal sealed class NativeHelperRuntime : IAsyncDisposable
 
   internal NativeHelperRuntime(
       JsonRpc rpc,
-      ContextCaptureCoordinator contextCapture,
+      CaptureCoordinator capture,
       SharedHookHost hookHost,
       Win32Dispatcher dispatcher)
   {
     _rpc = rpc;
-    _contextCapture = contextCapture;
+    _capture = capture;
     _hookHost = hookHost;
     _dispatcher = dispatcher;
-    _contextCapture.Fatal += OnFatal;
+    _capture.Fatal += OnFatal;
   }
 
   internal Task FatalExit => _fatalExit.Task;
@@ -46,7 +46,7 @@ internal sealed class NativeHelperRuntime : IAsyncDisposable
       throw new InvalidOperationException("Client and context capture options are required.");
     }
 
-    _contextCapture.Configure(request.Features.ContextCapture);
+    _capture.Configure(request.Features.ContextCapture);
     return Task.FromResult(new InitializeResult(
         typeof(NativeHelperRuntime).Assembly.GetName().Version?.ToString() ?? "0.0.0",
         [
@@ -69,7 +69,7 @@ internal sealed class NativeHelperRuntime : IAsyncDisposable
       return new ShutdownResult(true);
     }
     _shuttingDown = true;
-    _contextCapture.Stop();
+    _capture.Stop();
     await StopPlatformAsync().ConfigureAwait(false);
     return new ShutdownResult(true);
   }
@@ -98,7 +98,7 @@ internal sealed class NativeHelperRuntime : IAsyncDisposable
       return;
     }
     _shuttingDown = true;
-    _contextCapture.Stop();
+    _capture.Stop();
     try
     {
       await _rpc.NotifyAsync("lifecycle.fatal", error).ConfigureAwait(false);
@@ -112,8 +112,8 @@ internal sealed class NativeHelperRuntime : IAsyncDisposable
 
   public async ValueTask DisposeAsync()
   {
-    _contextCapture.Fatal -= OnFatal;
-    _contextCapture.Stop();
+    _capture.Fatal -= OnFatal;
+    _capture.Stop();
     try
     {
       await StopPlatformAsync().ConfigureAwait(false);

@@ -20,10 +20,7 @@ import {
   type BrowserFamily,
   type BrowserProviderEnvelope,
 } from '@local-text-assistant/protocols/providers/browser'
-import type {
-  BrowserExtensionDiagnosticCommand,
-  BrowserExtensionDiagnosticSnapshot,
-} from '@/diagnostics'
+import type { DiagnosticCommand, DiagnosticSnapshot } from '@/diagnostics'
 import { probeActivePage } from '@/background/page-probe'
 import { inspectContext } from '@/background/context-inspect'
 import { captureContext } from '@/background/page-capture'
@@ -61,7 +58,7 @@ export class DesktopConnection {
   private pendingPingId: string | null = null
   private generation = 0
   private started = false
-  private snapshot!: BrowserExtensionDiagnosticSnapshot
+  private snapshot!: DiagnosticSnapshot
   private readonly pageTransfers = new ContextTransferStore()
 
   async start(): Promise<void> {
@@ -78,8 +75,8 @@ export class DesktopConnection {
       if (this.snapshot) {
         port.postMessage(this.snapshot)
       }
-      port.onMessage.addListener((message: BrowserExtensionDiagnosticCommand) => {
-        void this.handleDiagnosticCommand(message)
+      port.onMessage.addListener((message: DiagnosticCommand) => {
+        void this.handleCommand(message)
       })
       port.onDisconnect.addListener(() => this.diagnosticPorts.delete(port))
     })
@@ -470,7 +467,7 @@ export class DesktopConnection {
     this.reconnectTimeout = setTimeout(() => this.connect(), delay)
   }
 
-  private async handleDiagnosticCommand(command: BrowserExtensionDiagnosticCommand): Promise<void> {
+  private async handleCommand(command: DiagnosticCommand): Promise<void> {
     if (!this.snapshot) {
       return
     }
@@ -512,7 +509,7 @@ export class DesktopConnection {
     }
   }
 
-  private updateSnapshot(patch: Partial<BrowserExtensionDiagnosticSnapshot>): void {
+  private updateSnapshot(patch: Partial<DiagnosticSnapshot>): void {
     this.snapshot = { ...this.snapshot, ...patch }
     for (const port of this.diagnosticPorts) {
       port.postMessage(this.snapshot)

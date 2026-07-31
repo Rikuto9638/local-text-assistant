@@ -1,29 +1,29 @@
 import type { BrowserWindow } from 'electron'
 
 import type { PersistedSettings } from '@shared/contracts/settings'
-import type { AssistantActionExecutor } from './actions/executor'
+import type { ActionExecutor } from './actions/executor'
 import type { ActionContextPort, ContextInspectionPort } from './actions/ports'
-import { AssistantActionService } from './actions/service'
-import { AssistantActivationService } from './activation'
+import { ActionService } from './actions/service'
+import { ActivationService } from './activation'
 import type { CompletionExecutor } from './completion/executor'
 import { InlineCompletionService } from './completion/service'
 import type { AssistantSettings, IntegrationHealthPort } from './dependencies'
-import { AssistantOverlayController } from './overlay/controller'
+import { OverlayController } from './overlay/controller'
 import type { OverlayInteractionPort } from './overlay/ports'
-import { AssistantSurfaceCoordinator } from './overlay/surface-coordinator'
+import { SurfaceCoordinator } from './overlay/surface-coordinator'
 import { GlobalShortcutService } from './shortcuts'
 import type { CompletionTargetProvider } from './completion/ports'
 import type { InteractionInspectionPort } from './interaction'
 
-type AssistantProviderPorts = ActionContextPort &
+type ProviderPorts = ActionContextPort &
   ContextInspectionPort &
   CompletionTargetProvider &
   InteractionInspectionPort
-type AssistantNativePorts = IntegrationHealthPort & OverlayInteractionPort
+type NativePorts = IntegrationHealthPort & OverlayInteractionPort
 
 export type Assistant = {
-  overlay: AssistantOverlayController
-  actions: AssistantActionService
+  overlay: OverlayController
+  actions: ActionService
   applySettings(settings: PersistedSettings): void
   setShortcutCaptureActive(active: boolean): void
   dispose(): void
@@ -31,19 +31,19 @@ export type Assistant = {
 
 export function createAssistant(
   settings: AssistantSettings,
-  provider: AssistantProviderPorts,
-  nativeHelper: AssistantNativePorts,
+  provider: ProviderPorts,
+  native: NativePorts,
   overlayWindow: BrowserWindow,
   executors: {
-    actions: AssistantActionExecutor
+    actions: ActionExecutor
     completion: CompletionExecutor
   },
 ): Assistant {
-  const overlay = new AssistantOverlayController(overlayWindow, nativeHelper)
-  const surfaces = new AssistantSurfaceCoordinator(overlay)
-  const actions = new AssistantActionService(provider, settings, surfaces, executors.actions)
-  const activation = new AssistantActivationService(
-    nativeHelper,
+  const overlay = new OverlayController(overlayWindow, native)
+  const surfaces = new SurfaceCoordinator(overlay)
+  const actions = new ActionService(provider, settings, surfaces, executors.actions)
+  const activation = new ActivationService(
+    native,
     provider,
     settings,
     new GlobalShortcutService(),
@@ -51,7 +51,7 @@ export function createAssistant(
   )
   const completion = new InlineCompletionService(
     provider,
-    nativeHelper,
+    native,
     settings,
     surfaces,
     executors.completion,

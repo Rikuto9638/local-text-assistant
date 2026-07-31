@@ -19,7 +19,7 @@ import { projectAssistantContext } from '../context/projection'
 import type { SurfaceLease } from '../overlay/ports'
 import type { InteractionSession } from '../interaction'
 import { hasRequiredActionContent, isSameContextTarget } from './context-capture'
-import type { AssistantActionExecutor } from './executor'
+import type { ActionExecutor } from './executor'
 import type { ActionContextPort, ActionSurfacePort } from './ports'
 
 type ActiveActionSurface = {
@@ -115,7 +115,7 @@ function languagePolicy(
   return { mode: 'source', appLanguage }
 }
 
-export class AssistantActionService {
+export class ActionService {
   private active: ActiveActionSurface | null = null
   private operation: ActiveOperation | null = null
   private prepared: PreparedAction | null = null
@@ -126,7 +126,7 @@ export class AssistantActionService {
     private readonly context: ActionContextPort,
     private readonly settings: AssistantSettings,
     private readonly surfaces: ActionSurfacePort,
-    private readonly executor: AssistantActionExecutor,
+    private readonly executor: ActionExecutor,
   ) {
     this.disposeNavigation = surfaces.onNavigationRequested((requested) => {
       this.handleNavigation(requested)

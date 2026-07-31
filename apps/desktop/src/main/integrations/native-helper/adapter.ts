@@ -20,7 +20,7 @@ function operationResult(
   }
 }
 
-export class NativeHelperAssistantAdapter
+export class NativeHelperAdapter
   implements
     ActionContextPort,
     ContextInspectionPort,

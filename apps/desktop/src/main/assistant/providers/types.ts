@@ -32,7 +32,7 @@ export interface AssistantProvider {
   readonly capabilities: ReadonlySet<ProviderCapability>
 }
 
-export interface NativeApplicationProviderContract
+export interface NativeProviderContract
   extends AssistantProvider, ContextInspectionPort, ActionContextPort, CompletionTargetProvider {
   readonly kind: 'native-application'
   inspectForeground(
@@ -41,7 +41,7 @@ export interface NativeApplicationProviderContract
   ): Promise<ForegroundEvidenceResult>
 }
 
-export interface BrowserPageProviderContract extends AssistantProvider {
+export interface BrowserProviderContract extends AssistantProvider {
   readonly kind: 'browser-page'
   readonly identity: BrowserProviderIdentity
   probePage(params: BrowserPageProbeParams): Promise<BrowserPageProbeResult>

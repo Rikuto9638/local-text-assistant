@@ -2,7 +2,7 @@ import type { PhysicalRect } from '@shared/contracts/context'
 import type { SurfaceViewState } from '@shared/contracts/surface'
 import type { SurfaceNavigationRequested } from '../dependencies'
 import type { SurfaceCoordinatorPort, SurfaceKind, SurfaceLease } from './ports'
-import type { AssistantOverlayController } from './controller'
+import type { OverlayController } from './controller'
 
 type ActiveLease = {
   kind: SurfaceKind
@@ -10,12 +10,12 @@ type ActiveLease = {
   onRevoked: () => void
 }
 
-export class AssistantSurfaceCoordinator implements SurfaceCoordinatorPort {
+export class SurfaceCoordinator implements SurfaceCoordinatorPort {
   private active: ActiveLease | null = null
   private readonly disposeClosed: () => void
   private readonly availabilityListeners = new Set<() => void>()
 
-  constructor(private readonly overlay: AssistantOverlayController) {
+  constructor(private readonly overlay: OverlayController) {
     this.disposeClosed = overlay.onSurfaceClosed((surfaceId) => {
       if (this.active?.surfaceId !== surfaceId) {
         return

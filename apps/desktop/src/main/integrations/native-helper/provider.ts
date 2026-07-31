@@ -1,13 +1,10 @@
-import {
-  providerCapabilities,
-  type NativeApplicationProviderContract,
-} from '@main/assistant/providers/types'
-import type { NativeHelperAssistantAdapter } from './assistant-adapter'
+import { providerCapabilities, type NativeProviderContract } from '@main/assistant/providers/types'
+import type { NativeHelperAdapter } from './adapter'
 
-export const nativeApplicationProviderId = 'native-application'
+export const nativeProviderId = 'native-application'
 
-export class NativeApplicationProvider implements NativeApplicationProviderContract {
-  readonly id = nativeApplicationProviderId
+export class NativeProvider implements NativeProviderContract {
+  readonly id = nativeProviderId
   readonly kind = 'native-application' as const
   readonly capabilities = new Set([
     providerCapabilities.inspectForeground,
@@ -20,38 +17,34 @@ export class NativeApplicationProvider implements NativeApplicationProviderContr
     providerCapabilities.interceptInput,
   ])
 
-  constructor(private readonly adapter: NativeHelperAssistantAdapter) {}
+  constructor(private readonly adapter: NativeHelperAdapter) {}
 
-  inspectContext: NativeApplicationProviderContract['inspectContext'] = (activationId) =>
+  inspectContext: NativeProviderContract['inspectContext'] = (activationId) =>
     this.adapter.inspectContext(activationId)
-  inspectForeground: NativeApplicationProviderContract['inspectForeground'] = (
+  inspectForeground: NativeProviderContract['inspectForeground'] = (
     activationId,
     includeFocusedDocumentBounds,
   ) => this.adapter.inspectForeground(activationId, includeFocusedDocumentBounds)
-  captureRich: NativeApplicationProviderContract['captureRich'] = (activationId) =>
+  captureRich: NativeProviderContract['captureRich'] = (activationId) =>
     this.adapter.captureRich(activationId)
-  restoreContext: NativeApplicationProviderContract['restoreContext'] = (contextToken) =>
+  restoreContext: NativeProviderContract['restoreContext'] = (contextToken) =>
     this.adapter.restoreContext(contextToken)
-  releaseContext: NativeApplicationProviderContract['releaseContext'] = (contextToken) =>
+  releaseContext: NativeProviderContract['releaseContext'] = (contextToken) =>
     this.adapter.releaseContext(contextToken)
-  applyTextEdit: NativeApplicationProviderContract['applyTextEdit'] = (
-    contextToken,
-    operation,
-    text,
-  ) => this.adapter.applyTextEdit(contextToken, operation, text)
+  applyTextEdit: NativeProviderContract['applyTextEdit'] = (contextToken, operation, text) =>
+    this.adapter.applyTextEdit(contextToken, operation, text)
 
-  captureTarget: NativeApplicationProviderContract['captureTarget'] = (activationId) =>
+  captureTarget: NativeProviderContract['captureTarget'] = (activationId) =>
     this.adapter.captureTarget(activationId)
-  startInputObservation: NativeApplicationProviderContract['startInputObservation'] = (
-    observerId,
-  ) => this.adapter.startInputObservation(observerId)
-  stopInputObservation: NativeApplicationProviderContract['stopInputObservation'] = (observerId) =>
+  startInputObservation: NativeProviderContract['startInputObservation'] = (observerId) =>
+    this.adapter.startInputObservation(observerId)
+  stopInputObservation: NativeProviderContract['stopInputObservation'] = (observerId) =>
     this.adapter.stopInputObservation(observerId)
-  onInputActivity: NativeApplicationProviderContract['onInputActivity'] = (listener) =>
+  onInputActivity: NativeProviderContract['onInputActivity'] = (listener) =>
     this.adapter.onInputActivity(listener)
-  onInputCommandRequested: NativeApplicationProviderContract['onInputCommandRequested'] = (
+  onInputCommandRequested: NativeProviderContract['onInputCommandRequested'] = (listener) =>
+    this.adapter.onInputCommandRequested(listener)
+  onInputInterceptionDismissed: NativeProviderContract['onInputInterceptionDismissed'] = (
     listener,
-  ) => this.adapter.onInputCommandRequested(listener)
-  onInputInterceptionDismissed: NativeApplicationProviderContract['onInputInterceptionDismissed'] =
-    (listener) => this.adapter.onInputInterceptionDismissed(listener)
+  ) => this.adapter.onInputInterceptionDismissed(listener)
 }

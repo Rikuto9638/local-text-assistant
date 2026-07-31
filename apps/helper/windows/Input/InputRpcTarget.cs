@@ -11,15 +11,15 @@ namespace LocalTextAssistant.NativeHelper.Windows.Input;
 internal sealed class InputRpcTarget : IDisposable
 {
   private readonly SharedHookHost _hookHost;
-  private readonly ContextCaptureCoordinator _coordinator;
-  private readonly ContextCaptureReader _reader;
+  private readonly CaptureCoordinator _coordinator;
+  private readonly CaptureReader _reader;
   private readonly EditableContextRegistry _editableContexts;
   private readonly JsonRpc _rpc;
 
   internal InputRpcTarget(
       SharedHookHost hookHost,
-      ContextCaptureCoordinator coordinator,
-      ContextCaptureReader reader,
+      CaptureCoordinator coordinator,
+      CaptureReader reader,
       EditableContextRegistry editableContexts,
       JsonRpc rpc)
   {

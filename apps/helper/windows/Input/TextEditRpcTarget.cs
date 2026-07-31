@@ -6,8 +6,8 @@ using StreamJsonRpc;
 namespace LocalTextAssistant.NativeHelper.Windows.Input;
 
 internal sealed class TextEditRpcTarget(
-    ContextCaptureCoordinator coordinator,
-    ContextCaptureReader reader,
+    CaptureCoordinator coordinator,
+    CaptureReader reader,
     EditableContextRegistry contexts)
 {
   [JsonRpcMethod("context.restoreTarget", UseSingleObjectParameterDeserialization = true)]

@@ -2,17 +2,14 @@ import { optimizer } from '@electron-toolkit/utils'
 import { app } from 'electron'
 
 import { createAssistant } from '@main/assistant/create'
-import { DummyAssistantActionExecutor } from '@main/assistant/actions/dummy-executor'
+import { DummyActionExecutor } from '@main/assistant/actions/dummy-executor'
 import { DummyCompletionExecutor } from '@main/assistant/completion/dummy-executor'
 import { ProviderRegistry } from '@main/assistant/providers/registry'
 import { ProviderRouter } from '@main/assistant/providers/router'
 import { createFoundry } from '@main/foundry/create'
 import { NativeHelperClient } from '@main/integrations/native-helper/client'
-import { NativeHelperAssistantAdapter } from '@main/integrations/native-helper/assistant-adapter'
-import {
-  NativeApplicationProvider,
-  nativeApplicationProviderId,
-} from '@main/integrations/native-helper/provider'
+import { NativeHelperAdapter } from '@main/integrations/native-helper/adapter'
+import { NativeProvider, nativeProviderId } from '@main/integrations/native-helper/provider'
 import { BrowserExtensionServer } from '@main/integrations/browser-extension/server'
 import { createSettings } from '@main/settings/create'
 import { registerApplicationIpc } from './ipc'
@@ -34,27 +31,21 @@ export async function createApplication(runtimePaths: RuntimePaths): Promise<App
   const settings = await createSettings(runtimePaths.userData)
   const foundry = createFoundry(runtimePaths.appData, settings.getSnapshot().models.cacheDirectory)
   const nativeHelper = new NativeHelperClient()
-  const assistantNativeIntegration = new NativeHelperAssistantAdapter(nativeHelper)
+  const nativeAdapter = new NativeHelperAdapter(nativeHelper)
   const providerRegistry = new ProviderRegistry()
-  providerRegistry.register(new NativeApplicationProvider(assistantNativeIntegration))
-  const providerRouter = new ProviderRouter(providerRegistry, nativeApplicationProviderId)
+  providerRegistry.register(new NativeProvider(nativeAdapter))
+  const providerRouter = new ProviderRouter(providerRegistry, nativeProviderId)
   const browserExtensionServer = new BrowserExtensionServer(
     settings,
     !app.isPackaged,
     providerRegistry,
   )
   const overlayWindow = createOverlayWindow()
-  const assistant = createAssistant(
-    settings,
-    providerRouter,
-    assistantNativeIntegration,
-    overlayWindow.window,
-    {
-      actions: new DummyAssistantActionExecutor(),
-      completion: new DummyCompletionExecutor(),
-    },
-  )
-  const disposeSettingsSubscription = settings.onCommitted((snapshot) => {
+  const assistant = createAssistant(settings, providerRouter, nativeAdapter, overlayWindow.window, {
+    actions: new DummyActionExecutor(),
+    completion: new DummyCompletionExecutor(),
+  })
+  const disposeSettings = settings.onCommitted((snapshot) => {
     assistant.applySettings(snapshot)
     void nativeHelper
       .configureContextCapture(snapshot.assistant.contextCapture)
@@ -64,7 +55,7 @@ export async function createApplication(runtimePaths: RuntimePaths): Promise<App
     assistant,
     nativeHelper,
     browserExtensionServer,
-    disposeSettingsSubscription,
+    disposeSettings,
     () => {
       providerRouter.dispose()
       providerRegistry.dispose()

@@ -3,7 +3,7 @@ using LocalTextAssistant.NativeHelper.Windows.Win32;
 
 namespace LocalTextAssistant.NativeHelper.Windows.ContextCapture;
 
-internal sealed class ContextCaptureCoordinator
+internal sealed class CaptureCoordinator
 {
   private readonly ActiveContextReader _activeContextReader;
   private readonly UiAutomationWorker _worker;
@@ -12,7 +12,7 @@ internal sealed class ContextCaptureCoordinator
   private int _captureInProgress;
   private bool _stopped;
 
-  internal ContextCaptureCoordinator(
+  internal CaptureCoordinator(
       ActiveContextReader activeContextReader,
       UiAutomationWorker worker)
   {

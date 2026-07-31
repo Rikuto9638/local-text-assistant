@@ -23,7 +23,7 @@ type ActiveSurface = {
 const renderTimeoutMs = 2000
 const surfaceGap = 8
 
-export class AssistantOverlayController {
+export class OverlayController {
   private current: ActiveSurface | null = null
   private readonly disposers: Array<() => void>
   private readonly navigationListeners = new Set<(requested: SurfaceNavigationRequested) => void>()

@@ -3,9 +3,9 @@ using StreamJsonRpc;
 
 namespace LocalTextAssistant.NativeHelper.Windows.ContextCapture;
 
-internal sealed class ContextCaptureRpcTarget(
-    ContextCaptureCoordinator coordinator,
-    ContextCaptureReader reader,
+internal sealed class ContextRpcTarget(
+    CaptureCoordinator coordinator,
+    CaptureReader reader,
     EditableContextRegistry editableContexts)
 {
   [JsonRpcMethod("context.configure", UseSingleObjectParameterDeserialization = true)]

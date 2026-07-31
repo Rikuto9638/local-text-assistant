@@ -73,7 +73,7 @@ function createActionGroups(
   return groups
 }
 
-export class AssistantActivationService {
+export class ActivationService {
   private generation = 0
   private disposed = false
   private appliedSettingsKey: string | null = null

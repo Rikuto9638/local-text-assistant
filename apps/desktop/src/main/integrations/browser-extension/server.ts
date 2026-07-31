@@ -21,7 +21,7 @@ import type { ProviderRegistry } from '@main/assistant/providers/registry'
 import type { SettingsService } from '@main/settings/service'
 import type { PersistedSettings } from '@shared/contracts/settings'
 import { WebSocket, WebSocketServer, type RawData } from 'ws'
-import { BrowserPageProvider } from './provider'
+import { BrowserProvider } from './provider'
 
 const handshakeTimeoutMs = 5_000
 const requestTimeoutMs = 5_000
@@ -274,7 +274,7 @@ export class BrowserExtensionServer {
         return
       }
       connection.unregisterProvider = this.providerRegistry.register(
-        new BrowserPageProvider(
+        new BrowserProvider(
           connection.endpointId,
           connection.connectionId,
           connection.identity,

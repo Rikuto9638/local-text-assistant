@@ -6,7 +6,7 @@ using LocalTextAssistant.NativeHelper.Windows.Win32.Interop;
 
 namespace LocalTextAssistant.NativeHelper.Windows.ContextCapture;
 
-internal sealed class ContextCaptureReader
+internal sealed class CaptureReader
 {
   private static readonly AutomationProperty? AriaPropertiesProperty =
       AutomationProperty.LookupById(30102);

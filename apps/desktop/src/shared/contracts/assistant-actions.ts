@@ -81,7 +81,7 @@ export type AssistantModelContext = {
   caretPosition: 'start' | 'middle' | 'end' | 'unknown'
 }
 
-export type AssistantActionExecution = {
+export type ActionExecution = {
   action: AssistantAction
   parameters: AssistantActionParameters
   context: AssistantModelContext

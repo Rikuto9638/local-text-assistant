@@ -24,15 +24,15 @@ import type { ProviderRegistry } from './registry'
 import {
   providerCapabilities,
   type ActivationSnapshot,
-  type BrowserPageProviderContract,
-  type NativeApplicationProviderContract,
+  type BrowserProviderContract,
+  type NativeProviderContract,
   type ProviderCapability,
   type ProviderRegistration,
   type ProviderTarget,
 } from './types'
 
-type NativeProviderLease = ProviderLease<NativeApplicationProviderContract>
-type BrowserProviderLease = ProviderLease<BrowserPageProviderContract>
+type NativeProviderLease = ProviderLease<NativeProviderContract>
+type BrowserProviderLease = ProviderLease<BrowserProviderContract>
 
 export type ProviderRoute =
   | {
@@ -84,7 +84,7 @@ function titlesMatch(windowTitle: string, tabTitle: string): boolean {
 function proofMatches(
   proof: BrowserPageProbeResult,
   activation: ActivationSnapshot,
-  provider: BrowserPageProviderContract,
+  provider: BrowserProviderContract,
   family: BrowserFamily,
   nonce: string,
 ): proof is Extract<BrowserPageProbeResult, { owned: true }> {
@@ -130,7 +130,7 @@ export class ProviderRouter
     const nonce = randomUUID()
     const candidates = this.registry
       .list('browser-page')
-      .map((provider) => provider as BrowserPageProviderContract)
+      .map((provider) => provider as BrowserProviderContract)
       .filter((provider) => provider.identity.browser.family === family)
       .filter(
         (provider) =>
@@ -200,7 +200,7 @@ export class ProviderRouter
     }
     const lease = new ProviderLease(
       this.registry,
-      registration as ProviderRegistration<BrowserPageProviderContract>,
+      registration as ProviderRegistration<BrowserProviderContract>,
       target,
     )
     lease.useAll(activation.operation.requiredCapabilities)
@@ -471,7 +471,7 @@ export class ProviderRouter
     }
     return new ProviderLease(
       this.registry,
-      registration as ProviderRegistration<NativeApplicationProviderContract>,
+      registration as ProviderRegistration<NativeProviderContract>,
       target,
     )
   }
@@ -546,7 +546,7 @@ export class ProviderRouter
   private contextProvider(
     contextToken: string,
     requiredCapability: ProviderCapability,
-  ): NativeApplicationProviderContract {
+  ): NativeProviderContract {
     const lease = this.contextLeases.get(contextToken)
     if (!lease) {
       throw new Error(`Context token "${contextToken}" does not have an active provider lease.`)
@@ -596,7 +596,7 @@ export class ProviderRouter
 
   private subscribe(
     capability: ProviderCapability,
-    subscribe: (provider: NativeApplicationProviderContract) => () => void,
+    subscribe: (provider: NativeProviderContract) => () => void,
   ): () => void {
     const lease = this.acquire()
     let disposeProviderSubscription: () => void

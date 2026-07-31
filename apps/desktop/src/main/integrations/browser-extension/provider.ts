@@ -16,12 +16,9 @@ import {
   type BrowserPageContext,
 } from '@local-text-assistant/protocols/providers/browser'
 import { createHash } from 'node:crypto'
-import type {
-  BrowserPageProviderContract,
-  ProviderCapability,
-} from '@main/assistant/providers/types'
+import type { BrowserProviderContract, ProviderCapability } from '@main/assistant/providers/types'
 
-export class BrowserPageProvider implements BrowserPageProviderContract {
+export class BrowserProvider implements BrowserProviderContract {
   readonly id: string
   readonly kind = 'browser-page' as const
   readonly capabilities: ReadonlySet<ProviderCapability>

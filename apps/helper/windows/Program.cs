@@ -27,36 +27,36 @@ using var handler = new HeaderDelimitedMessageHandler(
 using var rpc = new JsonRpc(handler);
 using var dispatcher = new Win32Dispatcher();
 var activeContextReader = new ActiveContextReader(dispatcher);
-using var uiAutomationWorker = new UiAutomationWorker();
-var contextCaptureCoordinator =
-    new ContextCaptureCoordinator(activeContextReader, uiAutomationWorker);
-var contextCaptureReader = new ContextCaptureReader();
+using var automationWorker = new UiAutomationWorker();
+var captureCoordinator =
+    new CaptureCoordinator(activeContextReader, automationWorker);
+var captureReader = new CaptureReader();
 var editableContexts = new EditableContextRegistry();
-var contextCaptureRpc =
-    new ContextCaptureRpcTarget(
-        contextCaptureCoordinator,
-        contextCaptureReader,
+var contextRpc =
+    new ContextRpcTarget(
+        captureCoordinator,
+        captureReader,
         editableContexts);
 using var hookHost = new SharedHookHost(dispatcher);
 using var surfaceRpc = new SurfaceRpcTarget(hookHost, rpc);
 using var inputRpc = new InputRpcTarget(
     hookHost,
-    contextCaptureCoordinator,
-    contextCaptureReader,
+    captureCoordinator,
+    captureReader,
     editableContexts,
     rpc);
 var textEditRpc = new TextEditRpcTarget(
-    contextCaptureCoordinator,
-    contextCaptureReader,
+    captureCoordinator,
+    captureReader,
     editableContexts);
 await using var runtime = new NativeHelperRuntime(
     rpc,
-    contextCaptureCoordinator,
+    captureCoordinator,
     hookHost,
     dispatcher);
 
 rpc.AddLocalRpcTarget(runtime);
-rpc.AddLocalRpcTarget(contextCaptureRpc);
+rpc.AddLocalRpcTarget(contextRpc);
 rpc.AddLocalRpcTarget(surfaceRpc);
 rpc.AddLocalRpcTarget(inputRpc);
 rpc.AddLocalRpcTarget(textEditRpc);

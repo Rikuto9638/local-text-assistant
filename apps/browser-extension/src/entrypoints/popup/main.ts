@@ -1,7 +1,4 @@
-import type {
-  BrowserExtensionDiagnosticCommand,
-  BrowserExtensionDiagnosticSnapshot,
-} from '@/diagnostics'
+import type { DiagnosticCommand, DiagnosticSnapshot } from '@/diagnostics'
 
 const connection = browser.runtime.connect({ name: 'browser-extension-diagnostics' })
 
@@ -13,7 +10,7 @@ function element<T extends HTMLElement>(id: string): T {
   return value as T
 }
 
-const statusLabels: Record<BrowserExtensionDiagnosticSnapshot['state'], string> = {
+const statusLabels: Record<DiagnosticSnapshot['state'], string> = {
   connecting: 'Connecting',
   handshaking: 'Checking compatibility',
   connected: 'Connected',
@@ -29,7 +26,7 @@ const lastError = element('last-error')
 const portForm = element<HTMLFormElement>('port-form')
 const resetPort = element<HTMLButtonElement>('reset-port')
 
-connection.onMessage.addListener((snapshot: BrowserExtensionDiagnosticSnapshot) => {
+connection.onMessage.addListener((snapshot: DiagnosticSnapshot) => {
   status.textContent = statusLabels[snapshot.state]
   statusIndicator.dataset.state = snapshot.state
   portInput.value = String(snapshot.port)
@@ -44,10 +41,10 @@ portForm.addEventListener('submit', (event) => {
     return
   }
   portError.textContent = ''
-  connection.postMessage({ type: 'set-port', port } satisfies BrowserExtensionDiagnosticCommand)
+  connection.postMessage({ type: 'set-port', port } satisfies DiagnosticCommand)
 })
 
 resetPort.addEventListener('click', () => {
   portError.textContent = ''
-  connection.postMessage({ type: 'reset-port' } satisfies BrowserExtensionDiagnosticCommand)
+  connection.postMessage({ type: 'reset-port' } satisfies DiagnosticCommand)
 })

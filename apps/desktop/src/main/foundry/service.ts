@@ -77,7 +77,7 @@ function uniqueVariants(model: IModel): IModel[] {
 export class FoundryService {
   private manager: FoundryLocalManager | null = null
   private managerPromise: Promise<FoundryLocalManager> | null = null
-  private executionProvidersPromise: Promise<void> | null = null
+  private executionProviderSetup: Promise<void> | null = null
   private loadedModel: IModel | null = null
   private operationQueue: Promise<void> = Promise.resolve()
   private refreshPromise: Promise<ModelCatalogSnapshot> | null = null
@@ -463,8 +463,8 @@ export class FoundryService {
   }
 
   private ensureExecutionProviders(manager: FoundryLocalManager): Promise<void> {
-    if (this.executionProvidersPromise) {
-      return this.executionProvidersPromise
+    if (this.executionProviderSetup) {
+      return this.executionProviderSetup
     }
 
     const executionProviderTotal = manager.discoverEps().length
@@ -481,7 +481,7 @@ export class FoundryService {
       executionProviderError: null,
     })
 
-    const executionProvidersPromise = manager
+    const operation = manager
       .downloadAndRegisterEps((epName, percent) => {
         if (
           epName !== currentExecutionProvider ||
@@ -513,7 +513,7 @@ export class FoundryService {
         })
       })
       .catch((error) => {
-        this.executionProvidersPromise = null
+        this.executionProviderSetup = null
         this.patchRuntime({
           executionProviderStatus: 'error',
           executionProviderName: null,
@@ -524,8 +524,8 @@ export class FoundryService {
         })
         throw error
       })
-    this.executionProvidersPromise = executionProvidersPromise
-    return executionProvidersPromise
+    this.executionProviderSetup = operation
+    return operation
   }
 
   private async forceCatalogRefresh(manager: FoundryLocalManager): Promise<void> {

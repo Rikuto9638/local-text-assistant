@@ -3,11 +3,10 @@ import type {
   BrowserFamily,
 } from '@local-text-assistant/protocols/providers/browser'
 
-export type DesktopConnectionState =
-  'connecting' | 'handshaking' | 'connected' | 'disconnected' | 'error'
+export type ConnectionState = 'connecting' | 'handshaking' | 'connected' | 'disconnected' | 'error'
 
-export type BrowserExtensionDiagnosticSnapshot = {
-  state: DesktopConnectionState
+export type DiagnosticSnapshot = {
+  state: ConnectionState
   browserFamily: BrowserFamily
   context: BrowserContext
   instanceId: string
@@ -22,5 +21,4 @@ export type BrowserExtensionDiagnosticSnapshot = {
   lastError: string | null
 }
 
-export type BrowserExtensionDiagnosticCommand =
-  { type: 'set-port'; port: number } | { type: 'reset-port' }
+export type DiagnosticCommand = { type: 'set-port'; port: number } | { type: 'reset-port' }

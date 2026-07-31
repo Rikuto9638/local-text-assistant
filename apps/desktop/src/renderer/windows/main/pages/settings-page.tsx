@@ -81,11 +81,11 @@ function resolveDefaultModelCacheDraft(
   return `${baseDirectory}${suffix}`
 }
 
-type ContextCaptureNumberField = {
+type CaptureLimitField = {
   [K in keyof ContextCaptureLimits]: ContextCaptureLimits[K] extends number ? K : never
 }[keyof ContextCaptureLimits]
 
-const contextCaptureFields = [
+const captureLimitFields = [
   ['selectedTextLimit', 1, 262144],
   ['inputTextLimit', 1, 262144],
   ['surroundingTextLimit', 0, 65536],
@@ -95,14 +95,12 @@ const contextCaptureFields = [
   ['accessibilityTreeTextLimit', 0, 262144],
   ['browserPageSizeLimitMiB', 1, 512],
   ['browserPageNodeLimit', 1000, 1_000_000],
-] as const satisfies ReadonlyArray<readonly [ContextCaptureNumberField, number, number]>
+] as const satisfies ReadonlyArray<readonly [CaptureLimitField, number, number]>
 
-function contextCaptureDrafts(
-  limits: ContextCaptureLimits,
-): Record<ContextCaptureNumberField, string> {
+function createCaptureDrafts(limits: ContextCaptureLimits): Record<CaptureLimitField, string> {
   return Object.fromEntries(
-    contextCaptureFields.map(([field]) => [field, String(limits[field])]),
-  ) as Record<ContextCaptureNumberField, string>
+    captureLimitFields.map(([field]) => [field, String(limits[field])]),
+  ) as Record<CaptureLimitField, string>
 }
 
 export function SettingsPage(): React.JSX.Element {
@@ -117,14 +115,10 @@ export function SettingsPage(): React.JSX.Element {
   const [isSavingModelCache, setIsSavingModelCache] = useState(false)
   const [moveExistingModelCache, setMoveExistingModelCache] = useState(false)
   const [autocompleteDelayDraft, setAutocompleteDelayDraft] = useState('500')
-  const [defaultBrowserExtensionPort, setDefaultBrowserExtensionPort] = useState<number | null>(
-    null,
-  )
-  const [browserExtensionPortDraft, setBrowserExtensionPortDraft] = useState('')
-  const [isSavingBrowserExtensionPort, setIsSavingBrowserExtensionPort] = useState(false)
-  const [contextCaptureDraft, setContextCaptureDraft] = useState<
-    Record<ContextCaptureNumberField, string>
-  >({
+  const [defaultExtensionPort, setDefaultExtensionPort] = useState<number | null>(null)
+  const [extensionPortDraft, setExtensionPortDraft] = useState('')
+  const [isSavingExtensionPort, setIsSavingExtensionPort] = useState(false)
+  const [captureDrafts, setCaptureDrafts] = useState<Record<CaptureLimitField, string>>({
     selectedTextLimit: '32768',
     inputTextLimit: '32768',
     surroundingTextLimit: '8192',
@@ -174,19 +168,19 @@ export function SettingsPage(): React.JSX.Element {
   useEffect(() => {
     if (committedSettings) {
       setAutocompleteDelayDraft(String(committedSettings.assistant.autocomplete.delayMs))
-      setContextCaptureDraft(contextCaptureDrafts(committedSettings.assistant.contextCapture))
-      if (defaultBrowserExtensionPort !== null) {
-        setBrowserExtensionPortDraft(
-          String(committedSettings.browserExtension.port ?? defaultBrowserExtensionPort),
+      setCaptureDrafts(createCaptureDrafts(committedSettings.assistant.contextCapture))
+      if (defaultExtensionPort !== null) {
+        setExtensionPortDraft(
+          String(committedSettings.browserExtension.port ?? defaultExtensionPort),
         )
       }
     }
-  }, [committedSettings, defaultBrowserExtensionPort])
+  }, [committedSettings, defaultExtensionPort])
 
   useEffect(() => {
     void renderer.browserExtension
       .getDefaultPort()
-      .then(setDefaultBrowserExtensionPort)
+      .then(setDefaultExtensionPort)
       .catch((error: unknown) => {
         toast.error(formatError(error, 'Could not read the browser extension default port.'))
       })
@@ -220,69 +214,59 @@ export function SettingsPage(): React.JSX.Element {
     }
   }
 
-  const commitContextCaptureLimits = async (): Promise<void> => {
+  const commitCaptureLimits = async (): Promise<void> => {
     if (!committedSettings) {
       return
     }
     const current = committedSettings.assistant.contextCapture
     const next = { ...current }
-    for (const [field, minimum, maximum] of contextCaptureFields) {
-      const parsed = Number(contextCaptureDraft[field].trim())
+    for (const [field, minimum, maximum] of captureLimitFields) {
+      const parsed = Number(captureDrafts[field].trim())
       if (!Number.isInteger(parsed) || parsed < minimum || parsed > maximum) {
-        setContextCaptureDraft(contextCaptureDrafts(current))
+        setCaptureDrafts(createCaptureDrafts(current))
         return
       }
       next[field] = parsed
     }
-    if (contextCaptureFields.every(([field]) => next[field] === current[field])) {
+    if (captureLimitFields.every(([field]) => next[field] === current[field])) {
       return
     }
     try {
       await saveContextCaptureLimits(next)
     } catch {
-      setContextCaptureDraft(contextCaptureDrafts(current))
+      setCaptureDrafts(createCaptureDrafts(current))
     }
   }
 
-  const saveBrowserExtensionPort = async (port: number | null): Promise<void> => {
-    if (
-      !committedSettings ||
-      defaultBrowserExtensionPort === null ||
-      isSavingBrowserExtensionPort
-    ) {
+  const saveExtensionPort = async (port: number | null): Promise<void> => {
+    if (!committedSettings || defaultExtensionPort === null || isSavingExtensionPort) {
       return
     }
-    setIsSavingBrowserExtensionPort(true)
+    setIsSavingExtensionPort(true)
     try {
       const settings = await renderer.browserExtension.setPort(port)
-      setBrowserExtensionPortDraft(
-        String(settings.browserExtension.port ?? defaultBrowserExtensionPort),
-      )
+      setExtensionPortDraft(String(settings.browserExtension.port ?? defaultExtensionPort))
     } catch (error) {
-      setBrowserExtensionPortDraft(
-        String(committedSettings.browserExtension.port ?? defaultBrowserExtensionPort),
-      )
+      setExtensionPortDraft(String(committedSettings.browserExtension.port ?? defaultExtensionPort))
       toast.error(formatError(error, 'Could not change the browser extension connection port.'))
     } finally {
-      setIsSavingBrowserExtensionPort(false)
+      setIsSavingExtensionPort(false)
     }
   }
 
-  const commitBrowserExtensionPort = async (): Promise<void> => {
-    if (!committedSettings || defaultBrowserExtensionPort === null) {
+  const commitExtensionPort = async (): Promise<void> => {
+    if (!committedSettings || defaultExtensionPort === null) {
       return
     }
-    const port = Number(browserExtensionPortDraft.trim())
+    const port = Number(extensionPortDraft.trim())
     if (!Number.isInteger(port) || port < 1024 || port > 65535) {
-      setBrowserExtensionPortDraft(
-        String(committedSettings.browserExtension.port ?? defaultBrowserExtensionPort),
-      )
+      setExtensionPortDraft(String(committedSettings.browserExtension.port ?? defaultExtensionPort))
       return
     }
-    if (port === (committedSettings.browserExtension.port ?? defaultBrowserExtensionPort)) {
+    if (port === (committedSettings.browserExtension.port ?? defaultExtensionPort)) {
       return
     }
-    await saveBrowserExtensionPort(port)
+    await saveExtensionPort(port)
   }
 
   const requestAppDataChange = async (directory: string): Promise<void> => {
@@ -501,9 +485,9 @@ export function SettingsPage(): React.JSX.Element {
                       type="button"
                       variant="ghost"
                       size="sm"
-                      disabled={isSavingBrowserExtensionPort}
+                      disabled={isSavingExtensionPort}
                       onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => void saveBrowserExtensionPort(null)}
+                      onClick={() => void saveExtensionPort(null)}
                     >
                       <RotateCcw aria-hidden="true" />
                       {t('settings.browserExtension.useDefault')}
@@ -516,10 +500,10 @@ export function SettingsPage(): React.JSX.Element {
                   min={1024}
                   max={65535}
                   step={1}
-                  value={browserExtensionPortDraft}
-                  disabled={defaultBrowserExtensionPort === null || isSavingBrowserExtensionPort}
-                  onChange={(event) => setBrowserExtensionPortDraft(event.currentTarget.value)}
-                  onBlur={() => void commitBrowserExtensionPort()}
+                  value={extensionPortDraft}
+                  disabled={defaultExtensionPort === null || isSavingExtensionPort}
+                  onChange={(event) => setExtensionPortDraft(event.currentTarget.value)}
+                  onBlur={() => void commitExtensionPort()}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') {
                       event.currentTarget.blur()
@@ -528,7 +512,7 @@ export function SettingsPage(): React.JSX.Element {
                 />
                 <p className="text-xs leading-5 text-muted-foreground">
                   {t('settings.browserExtension.portDescription', {
-                    port: defaultBrowserExtensionPort ?? '—',
+                    port: defaultExtensionPort ?? '—',
                   })}
                 </p>
               </div>
@@ -572,7 +556,7 @@ export function SettingsPage(): React.JSX.Element {
                 />
               </div>
               <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
-                {contextCaptureFields.map(([field, minimum, maximum]) => (
+                {captureLimitFields.map(([field, minimum, maximum]) => (
                   <div key={field} className="space-y-2">
                     <Label htmlFor={`context-capture-${field}`}>
                       {t(`settings.contextCapture.fields.${field}`)}
@@ -583,18 +567,18 @@ export function SettingsPage(): React.JSX.Element {
                       min={minimum}
                       max={maximum}
                       step={1}
-                      value={contextCaptureDraft[field]}
+                      value={captureDrafts[field]}
                       disabled={
                         contextCaptureOperation.status === 'saving' ||
                         committedSettings.assistant.contextCapture.unlimited
                       }
                       onChange={(event) =>
-                        setContextCaptureDraft((current) => ({
+                        setCaptureDrafts((current) => ({
                           ...current,
                           [field]: event.currentTarget.value,
                         }))
                       }
-                      onBlur={() => void commitContextCaptureLimits()}
+                      onBlur={() => void commitCaptureLimits()}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter') {
                           event.currentTarget.blur()

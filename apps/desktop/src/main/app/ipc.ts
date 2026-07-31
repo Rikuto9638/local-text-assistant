@@ -16,7 +16,7 @@ import {
   type RuntimePaths,
 } from './runtime-paths'
 
-export type ApplicationIpcDependencies = {
+export type IpcDependencies = {
   assistant: Assistant
   foundry: FoundryService
   nativeHelper: NativeHelperClient
@@ -36,7 +36,7 @@ export function registerApplicationIpc({
   settings,
   runtimePaths,
   lifecycle,
-}: ApplicationIpcDependencies): void {
+}: IpcDependencies): void {
   if (registered) {
     return
   }

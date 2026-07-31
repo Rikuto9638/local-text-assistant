@@ -1,7 +1,7 @@
-import type { AssistantActionExecution } from '@shared/contracts/assistant-actions'
+import type { ActionExecution } from '@shared/contracts/assistant-actions'
 
-export type { AssistantActionExecution }
+export type { ActionExecution }
 
-export interface AssistantActionExecutor {
-  execute(execution: AssistantActionExecution, signal: AbortSignal): Promise<string>
+export interface ActionExecutor {
+  execute(execution: ActionExecution, signal: AbortSignal): Promise<string>
 }

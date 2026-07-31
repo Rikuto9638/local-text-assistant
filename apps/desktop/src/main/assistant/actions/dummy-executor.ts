@@ -1,4 +1,4 @@
-import type { AssistantActionExecution, AssistantActionExecutor } from './executor'
+import type { ActionExecution, ActionExecutor } from './executor'
 import { formatModelRequestPreview } from '../context/request-preview'
 
 const executionDelayMs = 1000
@@ -24,8 +24,8 @@ function waitForExecution(signal: AbortSignal): Promise<void> {
   })
 }
 
-export class DummyAssistantActionExecutor implements AssistantActionExecutor {
-  async execute(execution: AssistantActionExecution, signal: AbortSignal): Promise<string> {
+export class DummyActionExecutor implements ActionExecutor {
+  async execute(execution: ActionExecution, signal: AbortSignal): Promise<string> {
     await waitForExecution(signal)
     return formatModelRequestPreview(execution)
   }
