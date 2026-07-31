@@ -42,7 +42,9 @@ const promptText: Record<AppLanguage, PromptText> = {
     instructions: {
       polish:
         '次のテキストを、意味を変えずに誤字や不自然な表現を直して読みやすく整えてください。日本語で書いてください。',
-      translate: '次のテキストを英語に翻訳してください。',
+      // Both directions are spelled out so a misjudged language cannot reverse the translation.
+      translate:
+        '次のテキストを翻訳してください。日本語なら英語へ、英語なら日本語へ訳してください。',
       shorten: '次のテキストを、要点を保ったまま日本語で短くしてください。',
       expand: '次のテキストに情報を補って、より詳しい文章を日本語で書いてください。',
       explain: '次のテキストの内容を、日本語でわかりやすく説明してください。',
@@ -70,7 +72,9 @@ const promptText: Record<AppLanguage, PromptText> = {
     instructions: {
       polish:
         'Fix typos and awkward phrasing in the following text and make it easier to read without changing its meaning. Write in English.',
-      translate: 'Translate the following text into Japanese.',
+      // Both directions are spelled out so a misjudged language cannot reverse the translation.
+      translate:
+        'Translate the following text: Japanese into English, and anything else into Japanese.',
       shorten: 'Make the following text shorter in English while keeping its key points.',
       expand: 'Expand the following text with more detail, in English.',
       explain: 'Explain the following text clearly in English.',
@@ -84,8 +88,8 @@ const promptText: Record<AppLanguage, PromptText> = {
 }
 
 const hiraganaCharacter = /\p{Script=Hiragana}/u
-const japaneseCharacter = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u
-const latinWord = /\p{Script=Latin}+/u
+const japaneseCharacters = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/gu
+const latinWords = /\p{Script=Latin}+/gu
 
 /**
  * Picks the language to write the prompt in, which also names the language each instruction asks
@@ -94,22 +98,26 @@ const latinWord = /\p{Script=Latin}+/u
  * language: a Japanese form must not be answered in English just because the UI is English. The
  * application language only decides it when there is no text to go by.
  *
- * Hiragana settles it on its own, because Japanese prose cannot be written without the particles
- * and inflections carried by it, while English quoting Japanese quotes nouns, which are kanji or
- * katakana. Counting characters instead got this wrong in both directions: identifiers and URLs
- * outvoted a Japanese sentence, and a Japanese name outvoted the English one around it. Without
- * hiragana the text is Japanese only when nothing Latin competes with it, so a label like 氏名
- * stays Japanese while "I visited 東京大学 yesterday" does not; a heading such as "AWS S3 構成"
- * has no grammar to go by either way and is read as English.
+ * Hiragana carries the particles and inflections Japanese prose cannot do without, so its
+ * presence decides. Failing that, Japanese characters are weighed against Latin *words*, since
+ * each carries about one unit of meaning: that keeps "API接続失敗" Japanese without letting a
+ * kanji name outvote the English sentence around it.
+ *
+ * Text mixing both scripts has no reliable answer without parsing it, and this deliberately does
+ * not go further than the two rules above. An English sentence quoting hiragana reads as
+ * Japanese, and a heading like "AWS S3 構成" reads as English. Both only change the language an
+ * answer comes back in; translate names both directions itself so it cannot be reversed by this.
  */
 function promptLanguage(content: string, appLanguage: AppLanguage): AppLanguage {
   if (hiraganaCharacter.test(content)) {
     return 'ja'
   }
-  if (latinWord.test(content)) {
-    return 'en'
+  const japanese = content.match(japaneseCharacters)?.length ?? 0
+  const latin = content.match(latinWords)?.length ?? 0
+  if (japanese === 0 && latin === 0) {
+    return appLanguage
   }
-  return japaneseCharacter.test(content) ? 'ja' : appLanguage
+  return japanese > latin ? 'ja' : 'en'
 }
 
 /**
