@@ -6,15 +6,13 @@ import {
   type BrowserInputDismissReason,
 } from '@local-text-assistant/protocols/providers/browser'
 
-import { editableContent, editableTextControl, isEditTargetCurrent } from './edit'
+import { isEditTargetCurrent } from './edit'
+import { activeEditor as currentEditor, editorStateKey, type EditorInfo } from './editors'
 import { documentRevisionNumber } from './revision'
 
-type Editor = HTMLInputElement | HTMLTextAreaElement | HTMLElement
-
 type EditorState = {
-  element: Editor
-  value: string
-  selection: string
+  element: HTMLElement
+  key: string
 }
 
 type Interception = {
@@ -27,38 +25,18 @@ let composing = false
 let compositionTimer: ReturnType<typeof setTimeout> | null = null
 let lastState: EditorState | null = null
 
-function activeEditor(): Editor | null {
-  const control = editableTextControl(document.activeElement)
-  if (control && !control.disabled && !control.readOnly) {
-    return control
-  }
-  return editableContent(document.activeElement)
+function activeEditor(): EditorInfo | null {
+  const editor = currentEditor()
+  return editor &&
+    !editor.readOnly &&
+    ['input', 'textarea', 'contenteditable'].includes(editor.kind)
+    ? editor
+    : null
 }
 
 function state(): EditorState | null {
-  const element = activeEditor()
-  if (!element) {
-    return null
-  }
-  if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
-    return {
-      element,
-      value: element.value,
-      selection: `${element.selectionStart ?? -1}:${element.selectionEnd ?? -1}`,
-    }
-  }
-  const selection = getSelection()
-  const range =
-    selection?.rangeCount === 1 && element.contains(selection.anchorNode)
-      ? selection.getRangeAt(0)
-      : null
-  return {
-    element,
-    value: element.innerText,
-    selection: range
-      ? `${range.startOffset}:${range.endOffset}:${range.collapsed ? 'collapsed' : 'range'}`
-      : 'unavailable',
-  }
+  const editor = activeEditor()
+  return editor ? { element: editor.element, key: editorStateKey(editor) } : null
 }
 
 function post(message: unknown): void {
@@ -204,10 +182,7 @@ addEventListener('selectionchange', () => {
     lastState = null
     return
   }
-  const changed =
-    lastState?.element === current.element &&
-    lastState.value === current.value &&
-    lastState.selection !== current.selection
+  const changed = lastState?.element === current.element && lastState.key !== current.key
   lastState = current
   if (changed) {
     activity('selectionChanged')

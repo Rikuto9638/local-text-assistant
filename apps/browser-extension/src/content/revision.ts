@@ -4,6 +4,8 @@ const advance = (): void => {
   revision += 1
 }
 
+export const documentChanged = advance
+
 new MutationObserver((records) => {
   if (
     records.some((record) => {

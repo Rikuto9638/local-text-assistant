@@ -1,4 +1,5 @@
 import { access } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 
 async function firstInstalled(paths) {
@@ -51,5 +52,7 @@ if (process.platform === 'win32') {
     console.info(`Google Chrome was not found. Starting Microsoft Edge: ${edge}`)
   }
 }
+
+await mkdir(path.join(import.meta.dirname, '..', '.dev-profile', 'chromium'), { recursive: true })
 
 await import('../node_modules/wxt/bin/wxt.mjs')

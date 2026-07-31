@@ -1,6 +1,8 @@
 import {
   browserCaptureChunkPayloadBytes,
   browserCaptureTransferTtlMs,
+  browserPageContextSchemaName,
+  browserPageContextSchemaVersion,
   type BrowserCaptureChunkResult,
   type BrowserCaptureManifest,
   type BrowserPageContext,
@@ -48,8 +50,8 @@ export class ContextTransferStore {
     })
     return {
       transferId,
-      schema: 'browser-page-context',
-      schemaVersion: 1,
+      schema: browserPageContextSchemaName,
+      schemaVersion: browserPageContextSchemaVersion,
       encoding: 'base64',
       byteLength: bytes.length,
       chunkCount: chunks.length,

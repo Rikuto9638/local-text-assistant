@@ -7,6 +7,7 @@ import {
   type BrowserInteractionTarget,
   type BrowserViewport,
 } from '@local-text-assistant/protocols/providers/browser'
+import { editorForElement } from './editors'
 
 function rect(value: DOMRect): BrowserCssRect {
   return {
@@ -217,32 +218,29 @@ function interaction(): BrowserInteractionTarget {
   const isTextArea = element instanceof HTMLTextAreaElement
   const isPassword = isInput && element.type.toLowerCase() === 'password'
   const isContentEditable = element instanceof HTMLElement && element.isContentEditable
-  const editorKind = isInput
-    ? 'input'
-    : isTextArea
-      ? 'textarea'
-      : isContentEditable
-        ? 'contenteditable'
-        : 'none'
+  const editor = isPassword ? null : editorForElement(element)
+  const editorKind = editor?.kind ?? 'none'
   const isReadOnly =
     isPassword ||
-    (isInput || isTextArea ? element.readOnly || element.disabled : !isContentEditable)
+    (editor?.readOnly ??
+      (isInput || isTextArea ? element.readOnly || element.disabled : !isContentEditable))
   const isEditable = editorKind !== 'none' && !isReadOnly && !isPassword
-  const textGeometry = !isPassword && (isInput || isTextArea) ? textControlGeometry(element) : null
+  const textGeometry =
+    !isPassword && (editorKind === 'input' || editorKind === 'textarea')
+      ? textControlGeometry(element as HTMLInputElement | HTMLTextAreaElement)
+      : null
 
   let selectionStatus: BrowserInteractionTarget['selection']['status'] = 'empty'
   let hasMeaningfulText = false
   let rectangles: BrowserCssRect[] = []
   if (isPassword) {
     selectionStatus = 'unavailable'
-  } else if (isInput || isTextArea) {
-    if (element.selectionStart === null || element.selectionEnd === null) {
-      selectionStatus = 'unavailable'
-    } else if (element.selectionStart !== element.selectionEnd) {
+  } else if (editor) {
+    if (editor.selectionStart !== editor.selectionEnd) {
       selectionStatus = 'present'
       hasMeaningfulText =
-        element.value.slice(element.selectionStart, element.selectionEnd).trim().length > 0
-      rectangles = textGeometry?.selectionRects ?? []
+        editor.value.slice(editor.selectionStart, editor.selectionEnd).trim().length > 0
+      rectangles = textGeometry?.selectionRects ?? editor.selectionRects
     }
   } else if (selection && selection.rangeCount > 0 && !selection.isCollapsed) {
     selectionStatus = 'present'
@@ -256,13 +254,21 @@ function interaction(): BrowserInteractionTarget {
       .slice(0, browserGeometryRectLimit)
   }
 
-  const bounds = element.getBoundingClientRect()
+  const bounds = editor?.element.getBoundingClientRect() ?? element.getBoundingClientRect()
   const contentStatus =
     isPassword || editorKind === 'none'
       ? 'unknown'
-      : (isInput || isTextArea ? element.value : (element.textContent ?? '')).length === 0
+      : (editor?.value ?? '').length === 0
         ? 'empty'
         : 'nonEmpty'
+  const caret =
+    editor && editor.selectionStart === editor.selectionEnd
+      ? editor.selectionEnd === 0
+        ? 'start'
+        : editor.selectionEnd === editor.value.length
+          ? 'end'
+          : 'middle'
+      : caretPosition(element, selection)
 
   return {
     selection: {
@@ -278,8 +284,11 @@ function interaction(): BrowserInteractionTarget {
       isReadOnly,
       isPassword,
       contentStatus,
-      caretPosition: caretPosition(element, selection),
-      caretRect: textGeometry?.caretRect ?? contentEditableCaretRect(element, selection),
+      caretPosition: caret,
+      caretRect:
+        textGeometry?.caretRect ??
+        editor?.caretRect ??
+        contentEditableCaretRect(element, selection),
     },
   }
 }

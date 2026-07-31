@@ -121,13 +121,20 @@ function browserResultBehavior(
   action: AssistantAction,
   context: BrowserModelContext,
 ): ResultSurfaceViewState['behavior'] {
+  const editorKind = context.interaction.editor?.kind
+  if (editorKind && !['input', 'textarea', 'contenteditable'].includes(editorKind)) {
+    return 'preview'
+  }
   if (action === 'explain' || action === 'summarize' || action === 'ask') {
     return 'preview'
   }
   if (context.interaction.selection.status === 'present') {
     return context.interaction.geometry.focusedElement.isEditable ? 'replaceSelection' : 'preview'
   }
-  return action === 'draft' || action === 'continue' ? 'insertAtCaret' : 'replaceInput'
+  if (action === 'draft' || action === 'continue') {
+    return 'insertAtCaret'
+  }
+  return 'replaceInput'
 }
 
 function browserOriginalText(context: BrowserModelContext): string {

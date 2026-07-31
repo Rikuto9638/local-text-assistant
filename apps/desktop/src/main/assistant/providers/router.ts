@@ -68,6 +68,7 @@ const browserExecutables: Readonly<Record<string, BrowserFamily>> = {
   'vivaldi.exe': 'chromium',
 }
 const windowBoundsTolerance = 16
+const writableBrowserEditorKinds = new Set(['input', 'textarea', 'contenteditable'])
 
 function browserFamily(executableName: string | null): BrowserFamily | null {
   return executableName ? (browserExecutables[executableName.toLowerCase()] ?? null) : null
@@ -309,7 +310,10 @@ export class ProviderRouter
           target,
           ...mapBrowserInteraction(inspection, verified.evidence),
         }
-        if (!provider.capabilities.has(providerCapabilities.editContext)) {
+        if (
+          !provider.capabilities.has(providerCapabilities.editContext) ||
+          !writableBrowserEditorKinds.has(inspection.interaction.focusedElement.editorKind)
+        ) {
           context.editor.isEditable = false
         }
         let currentTarget = target
@@ -456,8 +460,15 @@ export class ProviderRouter
       } catch (error) {
         console.warn('Could not inspect the browser interaction target.', error)
         route.lease.release()
-        await this.verifyForegroundWindow(activation)
-        nativeLease = this.nativeRoute(activation, 'no-browser-proof').lease
+        return {
+          ok: false,
+          error: {
+            code: 'browserExtensionCaptureFailed',
+            debugMessage: error instanceof Error ? error.message : String(error),
+            capturedAt: activation.foreground.capturedAt,
+            triggerPoint: activation.foreground.triggerPoint,
+          },
+        }
       }
     } else {
       nativeLease = route.lease
@@ -560,18 +571,35 @@ export class ProviderRouter
     let lease: NativeProviderLease
     if (route.kind === 'browser-page') {
       try {
+        const session = await this.captureBrowserCompletion(activation, route.lease)
+        if (!session) {
+          route.lease.release()
+          return {
+            ok: false,
+            error: {
+              code: 'completionUnsupported',
+              debugMessage: 'The focused browser editor supports read-only actions only.',
+              capturedAt: activation.foreground.capturedAt,
+              triggerPoint: activation.foreground.triggerPoint,
+            },
+          }
+        }
         return {
           ok: true,
-          session: this.wrapCompletionSession(
-            route.lease,
-            await this.captureBrowserCompletion(activation, route.lease),
-          ),
+          session: this.wrapCompletionSession(route.lease, session),
         }
       } catch (error) {
         console.warn('Could not capture the browser completion target.', error)
         route.lease.release()
-        await this.verifyForegroundWindow(activation)
-        lease = this.nativeRoute(activation, 'no-browser-proof').lease
+        return {
+          ok: false,
+          error: {
+            code: 'browserExtensionCaptureFailed',
+            debugMessage: error instanceof Error ? error.message : String(error),
+            capturedAt: activation.foreground.capturedAt,
+            triggerPoint: activation.foreground.triggerPoint,
+          },
+        }
       }
     } else {
       lease = route.lease
@@ -597,7 +625,7 @@ export class ProviderRouter
   private async captureBrowserCompletion(
     activation: ActivationSnapshot,
     lease: BrowserProviderLease,
-  ): Promise<CompletionTargetSession> {
+  ): Promise<CompletionTargetSession | null> {
     const provider = lease.useAll(activation.operation.requiredCapabilities)
     const target = lease.target
     if (!target || target.kind !== 'browser-page') {
@@ -621,6 +649,9 @@ export class ProviderRouter
       inspection.target.frameId !== target.frameId
     ) {
       throw new Error('The browser completion target changed during inspection.')
+    }
+    if (!writableBrowserEditorKinds.has(inspection.interaction.focusedElement.editorKind)) {
+      return null
     }
     const verified = await this.inspectForeground(activation.activationId, true)
     if (
@@ -662,12 +693,11 @@ export class ProviderRouter
     ) {
       throw new Error('The browser completion context changed during capture.')
     }
-    const textControlAtEnd =
-      editor.kind === 'contenteditable' ||
-      (editor.selectionStart !== null &&
-        editor.selectionStart === editor.selectionEnd &&
-        editor.selectionEnd === editor.value.length)
-    if (!textControlAtEnd) {
+    const editorAtEnd =
+      editor.selectionStart !== null &&
+      editor.selectionStart === editor.selectionEnd &&
+      editor.selectionEnd === editor.value.length
+    if (!editorAtEnd) {
       throw new Error('The browser completion caret is no longer at the end.')
     }
     const prepared = await provider.prepareEdit({

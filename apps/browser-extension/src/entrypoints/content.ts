@@ -16,6 +16,9 @@ import { captureDocument, createDocumentTransfer, readDocumentChunk } from '@/co
 import { documentRevision } from '@/content/revision'
 import { applyEdit, prepareEdit, releaseEdit } from '@/content/edit'
 import { activateInputInterception, deactivateInputInterception } from '@/content/input'
+import '@/content/codemirror'
+import '@/content/monaco'
+import { refreshAdvancedEditors } from '@/content/editors'
 
 export default defineContentScript({
   matches: ['<all_urls>'],
@@ -86,6 +89,7 @@ export default defineContentScript({
         return
       }
 
+      refreshAdvancedEditors()
       sendResponse({
         type: 'browser-page-probe',
         activationId: request.data.activationId,

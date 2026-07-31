@@ -2,4 +2,5 @@
 stats.html
 stats-*.json
 .wxt/
+.dev-profile/
 web-ext.config.ts

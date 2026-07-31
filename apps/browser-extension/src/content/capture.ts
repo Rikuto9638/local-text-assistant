@@ -2,6 +2,8 @@ import {
   browserCaptureChunkPayloadBytes,
   browserCaptureTransferTtlMs,
   browserDocumentCapturePayloadSchema,
+  browserPageContextSchemaName,
+  browserPageContextSchemaVersion,
   type BrowserCaptureChunkResult,
   type BrowserCaptureManifest,
   type BrowserDocumentCapturePayload,
@@ -10,6 +12,7 @@ import {
   type BrowserSemanticNode,
 } from '@local-text-assistant/protocols/providers/browser'
 import { inspectInteraction } from './interaction'
+import { activeEditor, capturedEditor, refreshAdvancedEditors } from './editors'
 import { documentRevision } from './revision'
 
 type CaptureRequest = {
@@ -135,6 +138,7 @@ function directText(element: Element): string | null {
 }
 
 export function captureDocument(request: CaptureRequest): BrowserDocumentCapturePayload {
+  refreshAdvancedEditors()
   const before = documentRevision(request.documentId)
   if (request.expectedRevision && request.expectedRevision !== before)
     throw new Error('The browser document revision changed.')
@@ -142,6 +146,7 @@ export function captureDocument(request: CaptureRequest): BrowserDocumentCapture
   let nodeLimitReached = false
   const excluded = { password: 0, hidden: 0, nonContent: 0 }
   const elementIds = new WeakMap<Element, string>()
+  const focusedEditor = request.includeInteraction ? activeEditor() : null
 
   const visit = (element: Element): BrowserSemanticNode[] => {
     const tag = element.tagName.toLowerCase()
@@ -161,7 +166,13 @@ export function captureDocument(request: CaptureRequest): BrowserDocumentCapture
       return []
     }
     const role = element.getAttribute('role')
-    const type = nodeTags[tag] ?? (role ? (roleTypes[role] ?? 'control') : null)
+    const captured = capturedEditor(element)
+    const editorNode = captured !== null
+    const type = editorNode
+      ? ['codemirror', 'monaco'].includes(captured.kind)
+        ? 'code'
+        : 'control'
+      : (nodeTags[tag] ?? (role ? (roleTypes[role] ?? 'control') : null))
     if (!type) {
       const ownText = directText(element)
       if (!ownText) return [...element.children].flatMap(visit)
@@ -213,16 +224,20 @@ export function captureDocument(request: CaptureRequest): BrowserDocumentCapture
       element instanceof HTMLInputElement ||
       element instanceof HTMLTextAreaElement ||
       element instanceof HTMLSelectElement
-    const editable = control
-      ? !element.disabled && !(element instanceof HTMLSelectElement) && !element.readOnly
-      : element instanceof HTMLElement && element.isContentEditable
-    const value = control
-      ? element instanceof HTMLSelectElement
-        ? element.value
-        : element.value
-      : element instanceof HTMLElement && element.isContentEditable
-        ? text(element.innerText)
-        : null
+    const editable = editorNode
+      ? !captured.readOnly
+      : control
+        ? !element.disabled && !(element instanceof HTMLSelectElement) && !element.readOnly
+        : element instanceof HTMLElement && element.isContentEditable
+    const value = editorNode
+      ? captured.value
+      : control
+        ? element instanceof HTMLSelectElement
+          ? element.value
+          : element.value
+        : element instanceof HTMLElement && element.isContentEditable
+          ? text(element.innerText)
+          : null
     return [
       {
         id,
@@ -280,29 +295,27 @@ export function captureDocument(request: CaptureRequest): BrowserDocumentCapture
     return null
   }
   const active = document.activeElement
-  const focusedNodeId = closestId(active)
+  const focusedNodeId =
+    (focusedEditor ? elementIds.get(focusedEditor.element) : null) ?? closestId(active)
   const selection = getSelection()
   let selectionValue: BrowserPageInteraction['selection'] = { status: 'empty' }
   if (
-    (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) &&
-    active.type !== 'password' &&
-    active.selectionStart !== null &&
-    active.selectionEnd !== null &&
-    active.selectionStart !== active.selectionEnd &&
+    focusedEditor &&
+    focusedEditor.selectionStart !== focusedEditor.selectionEnd &&
     focusedNodeId
   ) {
     selectionValue = {
       status: 'present',
-      text: active.value.slice(active.selectionStart, active.selectionEnd),
+      text: focusedEditor.value.slice(focusedEditor.selectionStart, focusedEditor.selectionEnd),
       start: {
         documentId: request.documentId,
         nodeId: focusedNodeId,
-        offset: active.selectionStart,
+        offset: focusedEditor.selectionStart,
       },
       end: {
         documentId: request.documentId,
         nodeId: focusedNodeId,
-        offset: active.selectionEnd,
+        offset: focusedEditor.selectionEnd,
       },
     }
   } else if (selection && !selection.isCollapsed && selection.rangeCount) {
@@ -318,32 +331,14 @@ export function captureDocument(request: CaptureRequest): BrowserDocumentCapture
       }
     } else selectionValue = { status: 'unavailable' }
   }
-  const isEditor =
-    active instanceof HTMLInputElement ||
-    active instanceof HTMLTextAreaElement ||
-    (active instanceof HTMLElement && active.isContentEditable)
   const editor =
-    isEditor && focusedNodeId
+    focusedEditor && focusedNodeId
       ? {
           nodeId: focusedNodeId,
-          kind:
-            active instanceof HTMLInputElement
-              ? ('input' as const)
-              : active instanceof HTMLTextAreaElement
-                ? ('textarea' as const)
-                : ('contenteditable' as const),
-          value:
-            active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement
-              ? active.value
-              : active.innerText,
-          selectionStart:
-            active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement
-              ? active.selectionStart
-              : null,
-          selectionEnd:
-            active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement
-              ? active.selectionEnd
-              : null,
+          kind: focusedEditor.kind,
+          value: focusedEditor.value,
+          selectionStart: focusedEditor.selectionStart,
+          selectionEnd: focusedEditor.selectionEnd,
         }
       : null
   const geometry = inspectInteraction({
@@ -449,8 +444,8 @@ export async function createDocumentTransfer(
   })
   return {
     transferId,
-    schema: 'browser-page-context',
-    schemaVersion: 1,
+    schema: browserPageContextSchemaName,
+    schemaVersion: browserPageContextSchemaVersion,
     encoding: 'base64',
     byteLength: bytes.length,
     chunkCount: chunks.length,

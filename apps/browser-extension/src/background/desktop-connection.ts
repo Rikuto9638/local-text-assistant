@@ -12,6 +12,8 @@ import {
   browserProviderTransportSchemaVersion,
   browserProviderWelcomeMessageSchema,
   browserPageCaptureParamsSchema,
+  browserPageContextSchemaName,
+  browserPageContextSchemaVersion,
   browserCaptureChunkParamsSchema,
   browserEditApplyParamsSchema,
   browserEditPrepareParamsSchema,
@@ -182,7 +184,9 @@ export class DesktopConnection {
               version: detectBrowserVersion(this.snapshot.browserFamily),
             },
             context: this.snapshot.context,
-            schemas: [{ name: 'browser-page-context', version: 1 }],
+            schemas: [
+              { name: browserPageContextSchemaName, version: browserPageContextSchemaVersion },
+            ],
             capabilities: [
               browserProviderCapabilities.health,
               browserProviderCapabilities.probePage,

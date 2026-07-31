@@ -1,7 +1,12 @@
 import { defineConfig } from 'wxt'
+import { fileURLToPath } from 'node:url'
 
 export default defineConfig({
   srcDir: 'src',
+  webExt: {
+    chromiumProfile: fileURLToPath(new URL('.dev-profile/chromium', import.meta.url)),
+    keepProfileChanges: true,
+  },
   manifest: ({ browser }) => ({
     name: 'Local Text Assistant',
     description: 'Browser extension for Local Text Assistant',

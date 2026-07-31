@@ -12,6 +12,8 @@ import {
   browserProviderPortSchema,
   browserProviderProtocolVersion,
   browserProviderTransportSchemaVersion,
+  browserPageContextSchemaName,
+  browserPageContextSchemaVersion,
   getDefaultBrowserProviderPort,
   parseBrowserProviderEnvelope,
   type BrowserProviderIdentity,
@@ -266,7 +268,9 @@ export class BrowserExtensionServer {
       if (
         connection.identity.capabilities.includes(browserProviderCapabilities.captureContext) &&
         !connection.identity.schemas.some(
-          (schema) => schema.name === 'browser-page-context' && schema.version === 1,
+          (schema) =>
+            schema.name === browserPageContextSchemaName &&
+            schema.version === browserPageContextSchemaVersion,
         )
       ) {
         throw new Error('The browser extension page context schema is incompatible.')

@@ -1,13 +1,14 @@
 import { z } from 'zod'
 import {
   browserCssRectSchema,
+  browserEditorKindSchema,
   browserInteractionTargetSchema,
   browserViewportSchema,
 } from './inspect.ts'
 import { browserDocumentIdSchema, browserDocumentRevisionSchema } from './probe.ts'
 
 export const browserPageContextSchemaName = 'browser-page-context'
-export const browserPageContextSchemaVersion = 1
+export const browserPageContextSchemaVersion = 2
 
 export const browserSemanticNodeTypeSchema = z.enum([
   'region',
@@ -107,7 +108,7 @@ export const browserPageInteractionSchema = z.strictObject({
   editor: z
     .strictObject({
       nodeId: z.string().min(1).max(128),
-      kind: z.enum(['input', 'textarea', 'contenteditable']),
+      kind: browserEditorKindSchema.exclude(['none']),
       value: z.string(),
       selectionStart: z.number().int().nonnegative().nullable(),
       selectionEnd: z.number().int().nonnegative().nullable(),

@@ -3,6 +3,8 @@ import {
   browserCaptureManifestSchema,
   browserDocumentCapturePayloadSchema,
   browserPageContextSchema,
+  browserPageContextSchemaName,
+  browserPageContextSchemaVersion,
   browserCaptureMessageType,
   browserCaptureChunkMessageType,
   type BrowserDocumentCapturePayload,
@@ -215,8 +217,8 @@ export async function captureContext(
     { password: 0, hidden: 0, nonContent: 0 },
   )
   const context: BrowserPageContext = {
-    schema: 'browser-page-context',
-    schemaVersion: 1,
+    schema: browserPageContextSchemaName,
+    schemaVersion: browserPageContextSchemaVersion,
     page: {
       title: topPayload.pageMetadata.title,
       url: topPayload.document.url,

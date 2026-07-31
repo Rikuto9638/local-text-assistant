@@ -4,6 +4,17 @@ import { browserDocumentIdSchema, browserDocumentRevisionSchema } from './probe.
 export const browserContextInspectMessageType = 'browser-context-inspect'
 export const browserGeometryRectLimit = 256
 export const browserGeometryFrameLimit = 32
+export const browserEditorKindSchema = z.enum([
+  'none',
+  'input',
+  'textarea',
+  'contenteditable',
+  'prosemirror',
+  'codemirror',
+  'monaco',
+  'lexical',
+  'slate',
+])
 
 export const browserCssRectSchema = z.strictObject({
   x: z.number().finite(),
@@ -34,7 +45,7 @@ export const browserInteractionTargetSchema = z.strictObject({
   focusedElement: z.strictObject({
     tagName: z.string().min(1).max(64),
     bounds: browserCssRectSchema.nullable(),
-    editorKind: z.enum(['none', 'input', 'textarea', 'contenteditable']),
+    editorKind: browserEditorKindSchema,
     isEditable: z.boolean(),
     isReadOnly: z.boolean(),
     isPassword: z.boolean(),
@@ -102,6 +113,7 @@ export const browserContextInspectContentResultSchema = z.strictObject({
 
 export type BrowserCssRect = z.infer<typeof browserCssRectSchema>
 export type BrowserViewport = z.infer<typeof browserViewportSchema>
+export type BrowserEditorKind = z.infer<typeof browserEditorKindSchema>
 export type BrowserInteractionTarget = z.infer<typeof browserInteractionTargetSchema>
 export type BrowserFrameGeometry = z.infer<typeof browserFrameGeometrySchema>
 export type BrowserContextInspectParams = z.infer<typeof browserContextInspectParamsSchema>
