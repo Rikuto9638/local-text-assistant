@@ -83,8 +83,8 @@ const promptText: Record<AppLanguage, PromptText> = {
   },
 }
 
-const japaneseScript = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/gu
-const latinScript = /\p{Script=Latin}/gu
+const japaneseCharacters = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/gu
+const latinWords = /\p{Script=Latin}+/gu
 
 /**
  * Picks the language to write the prompt in, which also names the language each instruction asks
@@ -93,16 +93,13 @@ const latinScript = /\p{Script=Latin}/gu
  * language: a Japanese form must not be answered in English just because the UI is English. The
  * application language only decides it when there is no text to go by.
  *
- * Whichever script covers more of the text wins, so an English sentence quoting a Japanese name
- * stays English. Text in neither script counts as English, which is what sends it to Japanese
- * when translated.
+ * Japanese characters are counted against Latin *words*, not letters, because each carries about
+ * one unit of meaning. Counting letters let a couple of identifiers outvote a Japanese sentence,
+ * turning "TypeScript で readonly を定義する" into English.
  */
 function promptLanguage(content: string, appLanguage: AppLanguage): AppLanguage {
-  if (!content.trim()) {
-    return appLanguage
-  }
-  const japanese = content.match(japaneseScript)?.length ?? 0
-  const latin = content.match(latinScript)?.length ?? 0
+  const japanese = content.match(japaneseCharacters)?.length ?? 0
+  const latin = content.match(latinWords)?.length ?? 0
   if (japanese === 0 && latin === 0) {
     return appLanguage
   }
