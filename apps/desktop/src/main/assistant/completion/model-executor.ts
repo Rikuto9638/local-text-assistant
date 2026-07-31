@@ -7,8 +7,8 @@ import type { CompletionExecution, CompletionExecutor } from './executor'
 // Inline suggestions are a sentence or two, so they never need the budget an action gets.
 const maxCompletionTokens = 64
 
-/** Below this an overlap reads as a real repetition, as in "ha" continued by "ha!". */
-const shortestEcho = 8
+/** Shorter than a word, an overlap is as likely a real repetition: "ha" continued by "ha!". */
+const shortestEcho = 4
 
 /**
  * Models often restate what the user already typed before continuing it. Inserting that would
