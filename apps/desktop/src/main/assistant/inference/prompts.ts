@@ -83,21 +83,30 @@ const promptText: Record<AppLanguage, PromptText> = {
   },
 }
 
-const japaneseScript = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u
+const japaneseScript = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/gu
+const latinScript = /\p{Script=Latin}/gu
 
 /**
  * Picks the language to write the prompt in, which also names the language each instruction asks
  * for. Models answer in the language they are addressed in far more reliably than they follow an
  * instruction to switch, so this follows the text being worked on rather than the application
  * language: a Japanese form must not be answered in English just because the UI is English. The
- * application language only decides it when there is no text to go by. Text in neither script
- * counts as English, so `translate` sends it to Japanese.
+ * application language only decides it when there is no text to go by.
+ *
+ * Whichever script covers more of the text wins, so an English sentence quoting a Japanese name
+ * stays English. Text in neither script counts as English, which is what sends it to Japanese
+ * when translated.
  */
 function promptLanguage(content: string, appLanguage: AppLanguage): AppLanguage {
   if (!content.trim()) {
     return appLanguage
   }
-  return japaneseScript.test(content) ? 'ja' : 'en'
+  const japanese = content.match(japaneseScript)?.length ?? 0
+  const latin = content.match(latinScript)?.length ?? 0
+  if (japanese === 0 && latin === 0) {
+    return appLanguage
+  }
+  return japanese > latin ? 'ja' : 'en'
 }
 
 /**
@@ -133,7 +142,7 @@ function buildSystemPrompt(profile: UserProfile, rule: string, text: PromptText)
   return sections.join('\n\n')
 }
 
-/** The text an action works on, used both to pick the prompt language and to fill the prompt. */
+/** The text whose language the answer should follow. */
 function actionSubject(content: ActionContentCapture, appContext: ActionAppContext): string {
   if (content.kind === 'selection') {
     return content.selection.selectedText
@@ -141,8 +150,9 @@ function actionSubject(content: ActionContentCapture, appContext: ActionAppConte
   if (content.kind === 'input') {
     return content.input.text
   }
-  // A draft has no text yet, so the field it is going into is the only hint.
-  return `${appContext.fieldName} ${appContext.appName}`
+  // A draft has no text yet, so its label is the only hint. The application name is left out:
+  // "Google Chrome" says nothing about the language of a form written in Japanese.
+  return appContext.fieldName
 }
 
 function actionContentSections(
