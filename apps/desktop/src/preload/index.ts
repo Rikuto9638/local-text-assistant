@@ -83,6 +83,7 @@ const rendererApi: RendererApi = {
     onStateChanged: (listener) =>
       subscribe<SurfaceViewState | null>(ipcChannels.surface.stateChanged, listener),
     rendered: (input) => ipcRenderer.invoke(ipcChannels.surface.rendered, input),
+    setRegions: (input) => ipcRenderer.invoke(ipcChannels.surface.setRegions, input),
     runAction: (input) => ipcRenderer.invoke(ipcChannels.surface.runAction, input),
     submitActionParameters: (input) =>
       ipcRenderer.invoke(ipcChannels.surface.submitActionParameters, input),

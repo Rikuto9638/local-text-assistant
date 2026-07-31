@@ -11,6 +11,9 @@ export const ja = {
       draft: '下書き',
       continue: '続きを書く',
     },
+    context: {
+      browserExtensionActive: 'ブラウザー拡張機能が有効です',
+    },
     loading: {
       title: '処理中…',
       description: 'リクエストを処理しています',
@@ -55,6 +58,7 @@ export const ja = {
       contextUnavailable: '現在のテキストコンテキストを判定できませんでした。',
       noAvailableContext: 'テキストを選択するか、編集可能な欄にカーソルを置いてください。',
       featureDisabled: 'この操作に必要なアシスタント機能は無効です。',
+      browserExtensionActionUnavailable: 'ブラウザー拡張機能からの操作はまだ利用できません。',
       captureBusy: '現在のアプリケーションコンテキストを取得中です。',
       captureTimedOut: 'コンテキストの取得がタイムアウトしました。',
       foregroundChanged: '取得中にアクティブなアプリが変わりました。もう一度お試しください。',

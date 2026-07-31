@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Windows.Automation;
 using LocalTextAssistant.NativeHelper.Windows.Protocol;
+using LocalTextAssistant.NativeHelper.Windows.Win32;
 using LocalTextAssistant.NativeHelper.Windows.Win32.Interop;
 
 namespace LocalTextAssistant.NativeHelper.Windows.ContextCapture;
@@ -42,17 +43,7 @@ internal static class MetadataReader
       // Process metadata is best-effort.
     }
 
-    PhysicalRect? bounds = null;
-    if (NativeMethods.GetWindowRect(window, out var rect) &&
-        rect.Right > rect.Left &&
-        rect.Bottom > rect.Top)
-    {
-      bounds = new PhysicalRect(
-          rect.Left,
-          rect.Top,
-          rect.Right - rect.Left,
-          rect.Bottom - rect.Top);
-    }
+    var bounds = ReadWindowBounds(window);
 
     PhysicalRect? clientBounds = null;
     if (NativeMethods.GetClientRect(window, out var clientRect) &&
@@ -88,6 +79,43 @@ internal static class MetadataReader
         executableName,
         bounds,
         clientBounds);
+  }
+
+  internal static PhysicalRect? ReadWindowBounds(nint window)
+  {
+    if (!NativeMethods.GetWindowRect(window, out var rect) ||
+        rect.Right <= rect.Left ||
+        rect.Bottom <= rect.Top)
+    {
+      return null;
+    }
+    return new PhysicalRect(
+        rect.Left,
+        rect.Top,
+        rect.Right - rect.Left,
+        rect.Bottom - rect.Top);
+  }
+
+  internal static PhysicalRect? ReadFocusedDocumentBounds(ActiveContext activeContext)
+  {
+    var current = FocusedElementResolver.Resolve(activeContext);
+    PhysicalRect? documentBounds = null;
+    while (current is not null)
+    {
+      try
+      {
+        if (current.Current.ControlType == ControlType.Document)
+        {
+          documentBounds = ToPhysicalRect(current.Current.BoundingRectangle);
+        }
+        current = TreeWalker.ControlViewWalker.GetParent(current);
+      }
+      catch (ElementNotAvailableException)
+      {
+        return null;
+      }
+    }
+    return documentBounds;
   }
 
   internal static FocusedControlSnapshot ReadFocusedControl(

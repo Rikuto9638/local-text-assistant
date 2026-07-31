@@ -79,6 +79,19 @@ export type ContextInspection = {
   }
 }
 
+export type ForegroundEvidence = {
+  activationId: string
+  capturedAt: string
+  triggerPoint: PhysicalPoint
+  window: ContextInspection['window']
+  focusWindow: {
+    hwnd: string
+    bounds: PhysicalRect
+  } | null
+  focusedDocumentBounds: PhysicalRect | null
+  display: ContextInspection['display']
+}
+
 export type AccessibilityElementReference = {
   name: string
   controlType: string
@@ -192,6 +205,9 @@ export type ActionContentCapture =
 
 export type ContextInspectionResult =
   { ok: true; inspection: ContextInspection } | { ok: false; error: ContextCaptureError }
+
+export type ForegroundEvidenceResult =
+  { ok: true; evidence: ForegroundEvidence } | { ok: false; error: ContextCaptureError }
 
 export type SelectionCaptureResult =
   { ok: true; capture: SelectionContentCapture } | { ok: false; error: ContextCaptureError }

@@ -45,7 +45,29 @@ internal sealed record ContextCaptureError(
     string CapturedAt,
     PhysicalPoint TriggerPoint);
 
-internal sealed record ContextRequest(string ActivationId);
+internal sealed record ContextRequest(
+    string ActivationId,
+    bool IncludeFocusedDocumentBounds = false);
+
+internal sealed record FocusWindowSnapshot(
+    string Hwnd,
+    PhysicalRect Bounds);
+
+internal sealed record ForegroundEvidence(
+    string ActivationId,
+    string CapturedAt,
+    PhysicalPoint TriggerPoint,
+    WindowSnapshot Window,
+    FocusWindowSnapshot? FocusWindow,
+    PhysicalRect? FocusedDocumentBounds,
+    DisplaySnapshot Display);
+
+internal sealed record ForegroundEvidenceResult(
+    bool Ok,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ForegroundEvidence? Evidence,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ContextCaptureError? Error);
 
 internal sealed record ContextTargetSnapshot(
     WindowTargetSnapshot Window,

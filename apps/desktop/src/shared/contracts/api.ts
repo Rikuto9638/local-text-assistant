@@ -19,6 +19,8 @@ import type {
   SurfaceBackInput,
   SurfaceDismissInput,
   SurfaceParametersInput,
+  SurfacePlacement,
+  SurfaceRegionsInput,
   SurfaceRenderedInput,
   SurfaceResultCommandInput,
   SurfaceViewState,
@@ -89,7 +91,8 @@ export interface RendererApi {
   }
   surface: {
     onStateChanged: (listener: (state: SurfaceViewState | null) => void) => () => void
-    rendered: (input: SurfaceRenderedInput) => Promise<void>
+    rendered: (input: SurfaceRenderedInput) => Promise<SurfacePlacement>
+    setRegions: (input: SurfaceRegionsInput) => Promise<void>
     runAction: (input: SurfaceActionInput) => Promise<void>
     submitActionParameters: (input: SurfaceParametersInput) => Promise<void>
     handleResult: (input: SurfaceResultCommandInput) => Promise<void>

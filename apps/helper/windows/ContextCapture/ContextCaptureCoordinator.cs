@@ -53,6 +53,56 @@ internal sealed class ContextCaptureCoordinator
     return CaptureCoreAsync(request, capture);
   }
 
+  internal async Task<CaptureResult<ForegroundEvidence>> InspectForegroundAsync(
+      ContextRequest request)
+  {
+    if (_stopped)
+    {
+      throw new InvalidOperationException("Context capture is stopped.");
+    }
+    if (string.IsNullOrWhiteSpace(request.ActivationId))
+    {
+      throw new ArgumentException("An activation id is required.");
+    }
+
+    ActiveContext activeContext;
+    try
+    {
+      activeContext = await _activeContextReader.ReadAsync().ConfigureAwait(false);
+      var window = MetadataReader.ReadWindow(activeContext.ForegroundWindow);
+      var focusBounds = activeContext.FocusWindow == 0
+          ? null
+          : MetadataReader.ReadWindowBounds(activeContext.FocusWindow);
+      var focusWindow = focusBounds is null
+          ? null
+          : new FocusWindowSnapshot(
+              $"0x{activeContext.FocusWindow.ToInt64():X}",
+              focusBounds);
+      var focusedDocumentBounds = request.IncludeFocusedDocumentBounds
+          ? await _worker
+              .InvokeAsync(() => MetadataReader.ReadFocusedDocumentBounds(activeContext))
+              .ConfigureAwait(false)
+          : null;
+      return new CaptureResult<ForegroundEvidence>(
+          new ForegroundEvidence(
+              request.ActivationId,
+              DateTimeOffset.UtcNow.ToString("O"),
+              activeContext.Cursor,
+              window,
+              focusWindow,
+              focusedDocumentBounds,
+              activeContext.Display),
+          null);
+    }
+    catch (Exception exception)
+    {
+      return Failed<ForegroundEvidence>(
+          "foregroundInspectionFailed",
+          exception.Message,
+          new PhysicalPoint(0, 0));
+    }
+  }
+
   internal void Stop()
   {
     _stopped = true;

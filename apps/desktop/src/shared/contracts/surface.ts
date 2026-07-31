@@ -33,6 +33,7 @@ type SurfaceViewStateBase = {
 export type MenuSurfaceViewState = SurfaceViewStateBase & {
   kind: 'menu'
   appName: string
+  contextHint: 'browser-extension' | null
   groups: ActionGroup[]
   selectedAction: AssistantAction
   actionShortcuts: Partial<Record<AssistantAction, KeyboardShortcut>>
@@ -88,6 +89,23 @@ export type SurfaceRenderedInput = {
   surfaceId: string
   width: number
   height: number
+}
+
+export type SurfacePlacement = {
+  x: number
+  y: number
+}
+
+export type SurfaceRegion = {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export type SurfaceRegionsInput = {
+  surfaceId: string
+  regions: SurfaceRegion[]
 }
 
 export type SurfaceActionInput = {

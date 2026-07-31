@@ -1,14 +1,18 @@
 import type { ActionContextPort, ContextInspectionPort } from '../actions/ports'
 import type { CompletionTargetProvider } from '../completion/ports'
 import type {
+  BrowserContextInspectParams,
+  BrowserContextInspectResult,
   BrowserPageProbeParams,
   BrowserPageProbeResult,
   BrowserProviderIdentity,
 } from '@local-text-assistant/protocols/providers/browser'
-import type { ContextInspection } from '@shared/contracts/context'
+import type { ForegroundEvidence, ForegroundEvidenceResult } from '@shared/contracts/context'
 
 export const providerCapabilities = {
+  inspectForeground: 'foreground.inspect',
   inspectContext: 'context.inspect',
+  provideGeometry: 'context.geometry',
   captureContext: 'context.capture',
   editContext: 'context.edit',
   captureCompletion: 'completion.capture',
@@ -29,12 +33,17 @@ export interface AssistantProvider {
 export interface NativeApplicationProviderContract
   extends AssistantProvider, ContextInspectionPort, ActionContextPort, CompletionTargetProvider {
   readonly kind: 'native-application'
+  inspectForeground(
+    activationId: string,
+    includeFocusedDocumentBounds?: boolean,
+  ): Promise<ForegroundEvidenceResult>
 }
 
 export interface BrowserPageProviderContract extends AssistantProvider {
   readonly kind: 'browser-page'
   readonly identity: BrowserProviderIdentity
   probePage(params: BrowserPageProbeParams): Promise<BrowserPageProbeResult>
+  inspectBrowserContext(params: BrowserContextInspectParams): Promise<BrowserContextInspectResult>
 }
 
 export type ProviderOperation = {
@@ -44,8 +53,7 @@ export type ProviderOperation = {
 
 export type ActivationSnapshot = {
   activationId: string
-  foregroundWindow: ContextInspection['window']
-  displayScaleFactor: number
+  foreground: ForegroundEvidence
   operation: ProviderOperation
 }
 

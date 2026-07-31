@@ -11,6 +11,18 @@ const renderedSchema = z.strictObject({
   height: z.number().positive(),
 })
 
+const regionSchema = z.strictObject({
+  x: z.number().int().nonnegative(),
+  y: z.number().int().nonnegative(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+})
+
+const regionsSchema = z.strictObject({
+  surfaceId: z.string().uuid(),
+  regions: z.array(regionSchema).max(4),
+})
+
 const actionSchema = z.strictObject({
   surfaceId: z.string().uuid(),
   action: z.enum(assistantActionIds),
@@ -66,6 +78,10 @@ export function registerAssistantIpc(assistant: Assistant): void {
   ipcMain.handle(ipcChannels.surface.rendered, (_event, input: unknown) =>
     overlay.rendered(renderedSchema.parse(input)),
   )
+  ipcMain.handle(ipcChannels.surface.setRegions, (_event, input: unknown) => {
+    const parsed = regionsSchema.parse(input)
+    overlay.setRegions(parsed.surfaceId, parsed.regions)
+  })
   ipcMain.handle(ipcChannels.surface.runAction, (_event, input: unknown) =>
     actions.runAction(actionSchema.parse(input)),
   )

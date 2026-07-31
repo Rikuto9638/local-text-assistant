@@ -2,9 +2,11 @@ import {
   browserProviderCapabilities,
   browserProviderHealthParamsSchema,
   browserPageProbeParamsSchema,
+  browserContextInspectParamsSchema,
   browserProviderIdentitySchema,
   browserProviderHeartbeatIntervalMs,
   browserProviderMaxMessageBytes,
+  browserProviderMethods,
   browserProviderPortSchema,
   browserProviderProtocolVersion,
   browserProviderTransportSchemaVersion,
@@ -21,6 +23,7 @@ import type {
   BrowserExtensionDiagnosticSnapshot,
 } from '@/diagnostics'
 import { probeActivePage } from '@/background/page-probe'
+import { inspectBrowserContext } from '@/background/context-inspect'
 
 const portStorageKey = 'browserExtensionPort'
 const instanceIdStorageKeys = {
@@ -107,6 +110,8 @@ export class DesktopConnection {
       supportedFeatures: [
         browserProviderCapabilities.health,
         browserProviderCapabilities.probePage,
+        browserProviderCapabilities.inspectContext,
+        browserProviderCapabilities.provideGeometry,
       ],
       port,
       address: `127.0.0.1:${port}`,
@@ -156,6 +161,8 @@ export class DesktopConnection {
             capabilities: [
               browserProviderCapabilities.health,
               browserProviderCapabilities.probePage,
+              browserProviderCapabilities.inspectContext,
+              browserProviderCapabilities.provideGeometry,
             ],
           },
         })
@@ -303,6 +310,42 @@ export class DesktopConnection {
             this.snapshot.sessionId,
             this.snapshot.browserFamily,
           )
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: true,
+            result,
+          })
+        } catch (error) {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: false,
+            error: {
+              code: 'request-failed',
+              message: errorMessage(error),
+            },
+          })
+        }
+        return
+      }
+
+      if (message.method === browserProviderMethods.inspectContext) {
+        const params = browserContextInspectParamsSchema.safeParse(message.params)
+        if (!params.success) {
+          this.send({
+            type: 'response',
+            requestId: message.requestId,
+            ok: false,
+            error: {
+              code: 'invalid-params',
+              message: 'The browser context inspection parameters are invalid.',
+            },
+          })
+          return
+        }
+        try {
+          const result = await inspectBrowserContext(params.data, this.snapshot.sessionId)
           this.send({
             type: 'response',
             requestId: message.requestId,

@@ -10,7 +10,9 @@ export class NativeApplicationProvider implements NativeApplicationProviderContr
   readonly id = nativeApplicationProviderId
   readonly kind = 'native-application' as const
   readonly capabilities = new Set([
+    providerCapabilities.inspectForeground,
     providerCapabilities.inspectContext,
+    providerCapabilities.provideGeometry,
     providerCapabilities.captureContext,
     providerCapabilities.editContext,
     providerCapabilities.captureCompletion,
@@ -22,6 +24,10 @@ export class NativeApplicationProvider implements NativeApplicationProviderContr
 
   inspectContext: NativeApplicationProviderContract['inspectContext'] = (activationId) =>
     this.adapter.inspectContext(activationId)
+  inspectForeground: NativeApplicationProviderContract['inspectForeground'] = (
+    activationId,
+    includeFocusedDocumentBounds,
+  ) => this.adapter.inspectForeground(activationId, includeFocusedDocumentBounds)
   captureRich: NativeApplicationProviderContract['captureRich'] = (activationId) =>
     this.adapter.captureRich(activationId)
   restoreContext: NativeApplicationProviderContract['restoreContext'] = (contextToken) =>

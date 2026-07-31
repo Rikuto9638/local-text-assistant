@@ -2,6 +2,7 @@ import type { AssistantProvider, ProviderKind, ProviderRegistration } from './ty
 
 export class ProviderRegistry {
   private readonly registrations = new Map<string, ProviderRegistration>()
+  private readonly listeners = new Set<() => void>()
   private nextGeneration = 1
   private disposed = false
 
@@ -18,10 +19,12 @@ export class ProviderRegistry {
       generation: this.nextGeneration++,
     }
     this.registrations.set(provider.id, registration)
+    this.notifyChanged()
 
     return () => {
       if (this.registrations.get(provider.id) === registration) {
         this.registrations.delete(provider.id)
+        this.notifyChanged()
       }
     }
   }
@@ -39,8 +42,21 @@ export class ProviderRegistry {
     return this.registrations.get(providerId)?.generation === generation
   }
 
+  onChanged(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
   dispose(): void {
     this.disposed = true
     this.registrations.clear()
+    this.notifyChanged()
+    this.listeners.clear()
+  }
+
+  private notifyChanged(): void {
+    for (const listener of this.listeners) {
+      listener()
+    }
   }
 }

@@ -40,6 +40,8 @@ export class NativeHelperAssistantAdapter
 
   inspectContext: ContextInspectionPort['inspectContext'] = (activationId) =>
     this.client.inspectContext(activationId)
+  inspectForeground = (activationId: string, includeFocusedDocumentBounds = false) =>
+    this.client.inspectForeground(activationId, includeFocusedDocumentBounds)
   captureRich: ActionContextPort['captureRich'] = (activationId) =>
     this.client.captureRich(activationId)
   restoreContext: ActionContextPort['restoreContext'] = async (contextToken) => {

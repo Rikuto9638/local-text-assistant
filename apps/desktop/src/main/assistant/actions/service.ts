@@ -16,8 +16,8 @@ import type {
 } from '@shared/contracts/surface'
 import type { AssistantSettings, SurfaceNavigationRequested } from '../dependencies'
 import { projectAssistantContext } from '../context/projection'
-import { chooseContextAnchor } from '../overlay/positioning'
 import type { SurfaceLease } from '../overlay/ports'
+import type { InteractionSession } from '../interaction'
 import { hasRequiredActionContent, isSameContextTarget } from './context-capture'
 import type { AssistantActionExecutor } from './executor'
 import type { ActionContextPort, ActionSurfacePort } from './ports'
@@ -27,6 +27,7 @@ type ActiveActionSurface = {
   state: Exclude<SurfaceViewState, { kind: 'completion' }>
   anchor: PhysicalRect
   inspection: ContextInspection | null
+  interaction: InteractionSession | null
 }
 
 type ActiveOperation = {
@@ -132,11 +133,13 @@ export class AssistantActionService {
     })
   }
 
-  showMenu(inspection: ContextInspection, groups: ActionGroup[]): void {
+  showMenu(interaction: InteractionSession, groups: ActionGroup[]): void {
     this.clearSession()
+    const context = interaction.context
     const settings = this.settings.getSnapshot()
     const selectedAction = groups[0]?.actions[0]
     if (!selectedAction) {
+      interaction.release()
       throw new Error('Cannot show an action menu without actions.')
     }
     this.present(
@@ -144,7 +147,8 @@ export class AssistantActionService {
         surfaceId: randomUUID(),
         kind: 'menu',
         language: settings.language,
-        appName: inspection.window.appName || inspection.window.title,
+        appName: context.appName,
+        contextHint: context.kind === 'browser-page' ? 'browser-extension' : null,
         groups,
         selectedAction,
         actionShortcuts: Object.fromEntries(
@@ -153,8 +157,9 @@ export class AssistantActionService {
             .map((action) => [action, settings.shortcuts[actionShortcutIdByAction[action]]]),
         ),
       },
-      chooseContextAnchor(inspection),
-      inspection,
+      context.anchor,
+      context.kind === 'native-application' ? context.inspection : null,
+      interaction,
     )
   }
 
@@ -183,14 +188,21 @@ export class AssistantActionService {
       !current ||
       current.state.surfaceId !== input.surfaceId ||
       current.state.kind !== 'menu' ||
-      !current.inspection ||
+      !current.interaction ||
       !current.state.groups.some((group) => group.actions.includes(input.action))
     ) {
       return
     }
 
     const menu = current.state
-    const inspection = current.inspection
+    const interaction = current.interaction
+    if (interaction.context.kind === 'browser-page') {
+      const anchor = current.anchor
+      await this.dismissForTransition(current)
+      this.showError('browserExtensionActionUnavailable', anchor)
+      return
+    }
+    const inspection = interaction.context.inspection
     const anchor = current.anchor
     await this.dismissForTransition(current)
     const loading = this.presentLoading(input.action, anchor, inspection)
@@ -390,6 +402,7 @@ export class AssistantActionService {
   dispose(): void {
     this.disposeNavigation()
     this.clearSession()
+    this.active?.interaction?.release()
     this.active = null
   }
 
@@ -529,24 +542,36 @@ export class AssistantActionService {
     state: ActiveActionSurface['state'],
     anchor: PhysicalRect,
     inspection: ContextInspection | null,
+    interaction: InteractionSession | null = null,
   ): ActiveActionSurface | null {
+    let disposeInvalidated: (() => void) | undefined
     const lease = this.surfaces.acquire('action', state.surfaceId, () => {
       if (this.active?.state.surfaceId === state.surfaceId) {
         this.active = null
+        disposeInvalidated?.()
+        interaction?.release()
         this.clearSession()
       }
     })
     if (!lease) {
+      interaction?.release()
       this.clearSession()
       return null
     }
-    const active = { lease, state, anchor, inspection }
+    const active = { lease, state, anchor, inspection, interaction }
     this.active = active
+    disposeInvalidated = interaction?.onInvalidated(() => {
+      if (this.active === active) {
+        void this.dismissCurrent()
+      }
+    })
     void lease
-      .present(state, anchor, inspection ?? undefined)
+      .present(state, anchor, interaction?.context.workArea ?? inspection?.display.workArea)
       .then((presented) => {
         if (!presented && this.active === active) {
           this.active = null
+          disposeInvalidated?.()
+          interaction?.release()
           this.clearSession()
         }
       })
@@ -554,6 +579,8 @@ export class AssistantActionService {
         console.error('Could not present the assistant action surface.', error)
         if (this.active === active) {
           this.active = null
+          disposeInvalidated?.()
+          interaction?.release()
           this.clearSession()
         }
       })
@@ -565,6 +592,7 @@ export class AssistantActionService {
       this.active = null
     }
     await surface.lease.dismiss()
+    surface.interaction?.release()
   }
 
   private async dismissFinal(surface: ActiveActionSurface): Promise<void> {
@@ -572,6 +600,7 @@ export class AssistantActionService {
       this.active = null
     }
     await surface.lease.dismiss()
+    surface.interaction?.release()
     this.clearSession()
   }
 

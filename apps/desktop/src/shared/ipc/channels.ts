@@ -33,6 +33,7 @@ export const ipcChannels = {
   surface: {
     stateChanged: 'surface:state-changed',
     rendered: 'surface:rendered',
+    setRegions: 'surface:set-regions',
     runAction: 'surface:run-action',
     submitActionParameters: 'surface:submit-action-parameters',
     handleResult: 'surface:handle-result',

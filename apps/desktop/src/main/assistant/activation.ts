@@ -3,11 +3,12 @@ import { randomUUID } from 'node:crypto'
 
 import type { GlobalShortcutService } from './shortcuts'
 import { pointAnchor } from './overlay/positioning'
-import type { ContextInspection, PhysicalRect } from '@shared/contracts/context'
+import type { PhysicalRect } from '@shared/contracts/context'
 import type { PersistedSettings, ShortcutId } from '@shared/contracts/settings'
 import type { ActionGroup } from '@shared/contracts/surface'
 import type { AssistantSettings, IntegrationHealthPort } from './dependencies'
-import type { ActivationSurfacePort, ContextInspectionPort } from './actions/ports'
+import type { ActivationSurfacePort } from './actions/ports'
+import type { InteractionContext, InteractionInspectionPort } from './interaction'
 
 const activationShortcutId = 'assistant.activate' satisfies ShortcutId
 
@@ -17,7 +18,7 @@ function currentPointerRect(): PhysicalRect {
 }
 
 function createActionGroups(
-  inspection: ContextInspection,
+  inspection: InteractionContext,
   settings: PersistedSettings,
 ): ActionGroup[] {
   if (inspection.selection.status === 'unavailable') {
@@ -28,7 +29,7 @@ function createActionGroups(
     inspection.selection.status === 'present' && inspection.selection.hasMeaningfulText
   const groups: ActionGroup[] = []
 
-  if (hasSelection && inspection.focusedControl.isEditable) {
+  if (hasSelection && inspection.editor.isEditable) {
     if (settings.assistant.features.writingAssistance) {
       groups.push({
         kind: 'writing',
@@ -54,18 +55,18 @@ function createActionGroups(
     return groups
   }
 
-  if (inspection.focusedControl.isEditable && settings.assistant.features.writingAssistance) {
+  if (inspection.editor.isEditable && settings.assistant.features.writingAssistance) {
     groups.push({
       kind: 'writing',
       actions:
-        inspection.input.contentStatus === 'empty'
+        inspection.editor.contentStatus === 'empty'
           ? ['draft']
           : [
               'polish',
               'translate',
               'expand',
               'shorten',
-              ...(inspection.input.caretPosition === 'end' ? (['continue'] as const) : []),
+              ...(inspection.editor.caretPosition === 'end' ? (['continue'] as const) : []),
             ],
     })
   }
@@ -81,7 +82,7 @@ export class AssistantActivationService {
 
   constructor(
     private readonly integrationHealth: IntegrationHealthPort,
-    private readonly context: ContextInspectionPort,
+    private readonly context: InteractionInspectionPort,
     private readonly settings: AssistantSettings,
     private readonly shortcuts: GlobalShortcutService,
     private readonly surfaces: ActivationSurfacePort,
@@ -172,8 +173,11 @@ export class AssistantActivationService {
     const generation = this.generation
     const activationId = randomUUID()
     try {
-      const result = await this.context.inspectContext(activationId)
+      const result = await this.context.inspectInteraction(activationId)
       if (this.disposed || generation !== this.generation) {
+        if (result.ok) {
+          result.session.release()
+        }
         return
       }
       if (!result.ok) {
@@ -182,33 +186,35 @@ export class AssistantActivationService {
         return
       }
 
-      const inspection = result.inspection
+      const session = result.session
+      const inspection = session.context
       if (inspection.selection.status === 'unavailable') {
-        this.surfaces.showError('contextUnavailable', pointAnchor(inspection.triggerPoint))
+        session.release()
+        this.surfaces.showError('contextUnavailable', inspection.anchor)
         return
       }
       if (
         inspection.selection.status === 'empty' &&
-        inspection.focusedControl.isEditable &&
-        inspection.input.contentStatus === 'unknown'
+        inspection.editor.isEditable &&
+        inspection.editor.contentStatus === 'unknown'
       ) {
-        this.surfaces.showError('contextUnavailable', pointAnchor(inspection.triggerPoint))
+        session.release()
+        this.surfaces.showError('contextUnavailable', inspection.anchor)
         return
       }
 
       const settings = this.settings.getSnapshot()
       const groups = createActionGroups(inspection, settings)
       if (groups.length > 0) {
-        this.surfaces.showMenu(inspection, groups)
+        this.surfaces.showMenu(session, groups)
         return
       }
 
       const hasSelection = inspection.selection.hasMeaningfulText
+      session.release()
       this.surfaces.showError(
-        !hasSelection && !inspection.focusedControl.isEditable
-          ? 'noAvailableContext'
-          : 'featureDisabled',
-        pointAnchor(inspection.triggerPoint),
+        !hasSelection && !inspection.editor.isEditable ? 'noAvailableContext' : 'featureDisabled',
+        inspection.anchor,
       )
     } catch (error) {
       console.error('Could not activate the assistant.', error)

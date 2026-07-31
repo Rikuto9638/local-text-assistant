@@ -114,6 +114,26 @@ export const contextInspectionResultSchema = z.discriminatedUnion('ok', [
   z.strictObject({ ok: z.literal(false), error: captureErrorSchema }),
 ])
 
+export const foregroundEvidenceSchema = z.strictObject({
+  activationId: z.string().uuid(),
+  capturedAt: z.string(),
+  triggerPoint: pointSchema,
+  window: contextInspectionSchema.shape.window,
+  focusWindow: z
+    .strictObject({
+      hwnd: z.string().regex(/^0x[0-9A-F]+$/),
+      bounds: rectSchema,
+    })
+    .nullable(),
+  focusedDocumentBounds: rectSchema.nullable(),
+  display: contextInspectionSchema.shape.display,
+})
+
+export const foregroundEvidenceResultSchema = z.discriminatedUnion('ok', [
+  z.strictObject({ ok: z.literal(true), evidence: foregroundEvidenceSchema }),
+  z.strictObject({ ok: z.literal(false), error: captureErrorSchema }),
+])
+
 const selectionCaptureSchema = z.strictObject({
   kind: z.literal('selection'),
   captureId: z.string().uuid(),

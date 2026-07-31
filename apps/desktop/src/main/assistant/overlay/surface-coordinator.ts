@@ -1,4 +1,4 @@
-import type { ContextInspection, PhysicalRect } from '@shared/contracts/context'
+import type { PhysicalRect } from '@shared/contracts/context'
 import type { SurfaceViewState } from '@shared/contracts/surface'
 import type { SurfaceNavigationRequested } from '../dependencies'
 import type { SurfaceCoordinatorPort, SurfaceKind, SurfaceLease } from './ports'
@@ -49,7 +49,7 @@ export class AssistantSurfaceCoordinator implements SurfaceCoordinatorPort {
     this.notifyAvailabilityChanged()
     return {
       surfaceId,
-      present: (state, anchor, inspection) => this.present(lease, state, anchor, inspection),
+      present: (state, anchor, workArea) => this.present(lease, state, anchor, workArea),
       update: (state) => this.isActive(lease) && this.overlay.update(state),
       reveal: () => this.isActive(lease) && this.overlay.reveal(surfaceId),
       dismiss: () => this.dismiss(lease),
@@ -90,13 +90,13 @@ export class AssistantSurfaceCoordinator implements SurfaceCoordinatorPort {
     lease: ActiveLease,
     state: SurfaceViewState,
     anchor: PhysicalRect,
-    inspection?: ContextInspection,
+    workArea?: PhysicalRect,
   ): Promise<boolean> {
     if (!this.isActive(lease) || state.surfaceId !== lease.surfaceId) {
       return false
     }
     try {
-      const prepared = await this.overlay.present(state, anchor, inspection)
+      const prepared = await this.overlay.present(state, anchor, workArea)
       return prepared && this.isActive(lease)
     } catch (error) {
       await this.dismiss(lease)

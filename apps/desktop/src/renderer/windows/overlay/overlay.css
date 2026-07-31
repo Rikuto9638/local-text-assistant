@@ -14,7 +14,9 @@ body {
 }
 
 .surface-host {
+  position: absolute;
   display: inline-block;
+  visibility: hidden;
   box-sizing: border-box;
   padding: 16px;
 }
@@ -144,6 +146,52 @@ body {
 .surface-context span {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.surface-context-browser {
+  position: relative;
+  align-items: flex-start;
+}
+
+.surface-context-app {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 6px;
+  padding-right: 24px;
+}
+
+.surface-context-app svg {
+  margin-top: 1px;
+}
+
+.surface-context-name {
+  min-width: 0;
+  overflow: visible;
+  line-height: 15px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.surface-context-source {
+  position: absolute;
+  top: 0;
+  right: 8px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  color: color-mix(in oklab, var(--muted-foreground) 90%, var(--foreground));
+  cursor: default;
+}
+
+.surface-context-source svg {
+  width: 11px;
+  height: 11px;
 }
 
 .action-list {

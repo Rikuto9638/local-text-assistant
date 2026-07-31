@@ -12,6 +12,7 @@ import {
 
 import type {
   ContextInspectionResult,
+  ForegroundEvidenceResult,
   EditableContextCaptureResult,
   InputCaptureResult,
   InsertionCaptureResult,
@@ -25,6 +26,7 @@ import type { ContextCaptureLimits } from '@shared/contracts/settings'
 import type { SurfaceActionShortcut } from '@shared/contracts/surface'
 import {
   contextInspectionResultSchema,
+  foregroundEvidenceResultSchema,
   contextConfigureResultSchema,
   contextReleaseResultSchema,
   contextRestoreResultSchema,
@@ -231,6 +233,7 @@ export class NativeHelperClient {
       )
       const requiredCapabilities = [
         'contextCapture',
+        'foregroundInspection',
         'surface',
         'inputObservation',
         'inputInterception',
@@ -271,6 +274,17 @@ export class NativeHelperClient {
   async inspectContext(activationId: string): Promise<ContextInspectionResult> {
     const result = await this.sendRequest<unknown>('context.inspect', { activationId })
     return contextInspectionResultSchema.parse(result) as ContextInspectionResult
+  }
+
+  async inspectForeground(
+    activationId: string,
+    includeFocusedDocumentBounds = false,
+  ): Promise<ForegroundEvidenceResult> {
+    const result = await this.sendRequest<unknown>('context.inspectForeground', {
+      activationId,
+      includeFocusedDocumentBounds,
+    })
+    return foregroundEvidenceResultSchema.parse(result) as ForegroundEvidenceResult
   }
 
   async captureSelection(activationId: string): Promise<SelectionCaptureResult> {

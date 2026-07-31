@@ -7,6 +7,13 @@ import {
 } from '@local-text-assistant/protocols/providers/browser'
 import type { PhysicalRect } from '@shared/contracts/context'
 import type { ActionContextPort, ContextInspectionPort } from '../actions/ports'
+import {
+  mapBrowserInteraction,
+  nativeInteraction,
+  type InteractionInspectionPort,
+  type InteractionInspectionResult,
+  type InteractionSession,
+} from '../interaction'
 import type {
   CompletionTargetCaptureResult,
   CompletionTargetProvider,
@@ -54,13 +61,17 @@ function browserFamily(executableName: string | null): BrowserFamily | null {
   return executableName ? (browserExecutables[executableName.toLowerCase()] ?? null) : null
 }
 
-function rectsMatch(left: PhysicalRect | null, right: BrowserScreenRect): boolean {
+function rectsMatch(
+  left: PhysicalRect | null,
+  right: BrowserScreenRect,
+  displayScaleFactor: number,
+): boolean {
   return (
     left !== null &&
-    Math.abs(left.x - right.x) <= windowBoundsTolerance &&
-    Math.abs(left.y - right.y) <= windowBoundsTolerance &&
-    Math.abs(left.width - right.width) <= windowBoundsTolerance &&
-    Math.abs(left.height - right.height) <= windowBoundsTolerance
+    Math.abs(left.x - right.x * displayScaleFactor) <= windowBoundsTolerance &&
+    Math.abs(left.y - right.y * displayScaleFactor) <= windowBoundsTolerance &&
+    Math.abs(left.width - right.width * displayScaleFactor) <= windowBoundsTolerance &&
+    Math.abs(left.height - right.height * displayScaleFactor) <= windowBoundsTolerance
   )
 }
 
@@ -84,13 +95,21 @@ function proofMatches(
     proof.sessionId === provider.identity.sessionId &&
     proof.browser.family === family &&
     proof.browser.windowId === proof.tab.windowId &&
-    rectsMatch(activation.foregroundWindow.bounds, proof.browser.bounds) &&
-    titlesMatch(activation.foregroundWindow.title, proof.tab.title)
+    rectsMatch(
+      activation.foreground.window.bounds,
+      proof.browser.bounds,
+      activation.foreground.display.scaleFactor,
+    ) &&
+    titlesMatch(activation.foreground.window.title, proof.tab.title)
   )
 }
 
 export class ProviderRouter
-  implements ContextInspectionPort, ActionContextPort, CompletionTargetProvider
+  implements
+    ContextInspectionPort,
+    ActionContextPort,
+    CompletionTargetProvider,
+    InteractionInspectionPort
 {
   private readonly contextLeases = new Map<string, NativeProviderLease>()
   private readonly observerLeases = new Map<string, NativeProviderLease>()
@@ -103,7 +122,7 @@ export class ProviderRouter
   ) {}
 
   async routeActivation(activation: ActivationSnapshot): Promise<ProviderRoute> {
-    const family = browserFamily(activation.foregroundWindow.executableName)
+    const family = browserFamily(activation.foreground.window.executableName)
     if (!family) {
       return this.nativeRoute(activation, 'not-browser')
     }
@@ -128,10 +147,10 @@ export class ProviderRouter
             nonce,
             browserFamily: family,
             foregroundWindow: {
-              title: activation.foregroundWindow.title,
-              bounds: activation.foregroundWindow.bounds,
-              clientBounds: activation.foregroundWindow.clientBounds,
-              displayScaleFactor: activation.displayScaleFactor,
+              title: activation.foreground.window.title,
+              bounds: activation.foreground.window.bounds,
+              clientBounds: activation.foreground.window.clientBounds,
+              displayScaleFactor: activation.foreground.display.scaleFactor,
             },
             requiredCapabilities: [...activation.operation.requiredCapabilities],
           })
@@ -198,6 +217,99 @@ export class ProviderRouter
       return await lease.use(providerCapabilities.inspectContext).inspectContext(activationId)
     } finally {
       lease.release()
+    }
+  }
+
+  async inspectInteraction(activationId: string): Promise<InteractionInspectionResult> {
+    const foregroundResult = await this.inspectForeground(activationId)
+    if (!foregroundResult.ok) {
+      return foregroundResult
+    }
+    const activation: ActivationSnapshot = {
+      activationId,
+      foreground: foregroundResult.evidence,
+      operation: {
+        kind: 'interaction.inspect',
+        requiredCapabilities: [
+          providerCapabilities.inspectContext,
+          providerCapabilities.provideGeometry,
+        ],
+      },
+    }
+    const route = await this.routeActivation(activation)
+    let nativeLease: NativeProviderLease
+    if (route.kind === 'browser-page') {
+      try {
+        const provider = route.lease.useAll(activation.operation.requiredCapabilities)
+        const target = route.lease.target
+        if (!target || target.kind !== 'browser-page') {
+          throw new Error('The browser interaction target is unavailable.')
+        }
+        const inspection = await provider.inspectBrowserContext({
+          activationId,
+          target: {
+            tabId: target.tabId,
+            documentId: target.documentId,
+            revision: target.documentRevision,
+            frameId: target.frameId,
+          },
+        })
+        if (
+          inspection.sessionId !== target.sessionId ||
+          inspection.target.tabId !== target.tabId ||
+          inspection.target.documentId !== target.documentId ||
+          inspection.target.revision !== target.documentRevision ||
+          inspection.target.frameId !== target.frameId
+        ) {
+          throw new Error('The browser interaction target changed during inspection.')
+        }
+        const verified = await this.inspectForeground(activationId, true)
+        if (
+          !verified.ok ||
+          verified.evidence.window.hwnd !== activation.foreground.window.hwnd ||
+          verified.evidence.window.processId !== activation.foreground.window.processId ||
+          verified.evidence.focusWindow?.hwnd !== activation.foreground.focusWindow?.hwnd
+        ) {
+          throw new Error('The foreground browser target changed during inspection.')
+        }
+        const context = {
+          kind: 'browser-page' as const,
+          activationId,
+          target,
+          ...mapBrowserInteraction(inspection, verified.evidence),
+        }
+        return { ok: true, session: this.interactionSession(route.lease, context) }
+      } catch (error) {
+        console.warn('Could not inspect the browser interaction target.', error)
+        route.lease.release()
+        await this.verifyForegroundWindow(activation)
+        nativeLease = this.nativeRoute(activation, 'no-browser-proof').lease
+      }
+    } else {
+      nativeLease = route.lease
+    }
+
+    try {
+      const result = await nativeLease
+        .use(providerCapabilities.inspectContext)
+        .inspectContext(activationId)
+      if (!result.ok) {
+        nativeLease.release()
+        return result
+      }
+      if (
+        result.inspection.window.hwnd !== activation.foreground.window.hwnd ||
+        result.inspection.window.processId !== activation.foreground.window.processId
+      ) {
+        throw new Error('The foreground window changed during interaction inspection.')
+      }
+      return {
+        ok: true,
+        session: this.interactionSession(nativeLease, nativeInteraction(result.inspection)),
+      }
+    } catch (error) {
+      nativeLease.release()
+      throw error
     }
   }
 
@@ -370,29 +482,64 @@ export class ProviderRouter
   ): Extract<ProviderRoute, { kind: 'native-application' }> {
     const lease = this.acquire({
       kind: 'native-application',
-      windowHandle: activation.foregroundWindow.hwnd,
-      processId: activation.foregroundWindow.processId,
-      executableName: activation.foregroundWindow.executableName,
+      windowHandle: activation.foreground.window.hwnd,
+      processId: activation.foreground.window.processId,
+      executableName: activation.foreground.window.executableName,
     })
     lease.useAll(activation.operation.requiredCapabilities)
     return { kind: 'native-application', reason, lease }
   }
 
   private async verifyForegroundWindow(activation: ActivationSnapshot): Promise<void> {
+    const result = await this.inspectForeground(activation.activationId)
+    if (
+      !result.ok ||
+      result.evidence.window.hwnd !== activation.foreground.window.hwnd ||
+      result.evidence.window.processId !== activation.foreground.window.processId
+    ) {
+      throw new Error('The foreground window changed while selecting a provider.')
+    }
+  }
+
+  private async inspectForeground(activationId: string, includeFocusedDocumentBounds = false) {
     const lease = this.acquire()
     try {
-      const result = await lease
-        .use(providerCapabilities.inspectContext)
-        .inspectContext(activation.activationId)
-      if (
-        !result.ok ||
-        result.inspection.window.hwnd !== activation.foregroundWindow.hwnd ||
-        result.inspection.window.processId !== activation.foregroundWindow.processId
-      ) {
-        throw new Error('The foreground window changed while selecting a provider.')
-      }
+      return await lease
+        .use(providerCapabilities.inspectForeground)
+        .inspectForeground(activationId, includeFocusedDocumentBounds)
     } finally {
       lease.release()
+    }
+  }
+
+  private interactionSession(
+    lease: ProviderLease,
+    context: InteractionSession['context'],
+  ): InteractionSession {
+    let released = false
+    const listeners = new Set<() => void>()
+    const disposeRegistry = this.registry.onChanged(() => {
+      if (!lease.isValid()) {
+        for (const listener of listeners) {
+          listener()
+        }
+      }
+    })
+    return {
+      context,
+      onInvalidated: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      release: () => {
+        if (released) {
+          return
+        }
+        released = true
+        listeners.clear()
+        disposeRegistry()
+        lease.release()
+      },
     }
   }
 

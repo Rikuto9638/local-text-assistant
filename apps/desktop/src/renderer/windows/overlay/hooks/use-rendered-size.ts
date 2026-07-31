@@ -20,9 +20,16 @@ export function useRenderedSize(surfaceId: string): RefObject<HTMLDivElement | n
       }
 
       lastMeasurement.current = measurement
-      void renderer.surface.rendered({ surfaceId, width, height }).catch((error: unknown) => {
-        console.error(`Could not report the rendered size for surface ${surfaceId}.`, error)
-      })
+      void renderer.surface
+        .rendered({ surfaceId, width, height })
+        .then((placement) => {
+          element.style.left = `${placement.x}px`
+          element.style.top = `${placement.y}px`
+          element.style.visibility = 'visible'
+        })
+        .catch((error: unknown) => {
+          console.error(`Could not report the rendered size for surface ${surfaceId}.`, error)
+        })
     }
 
     reportSize()

@@ -51,6 +51,7 @@ internal sealed class NativeHelperRuntime : IAsyncDisposable
         typeof(NativeHelperRuntime).Assembly.GetName().Version?.ToString() ?? "0.0.0",
         [
           "contextCapture",
+          "foregroundInspection",
           "surface",
           "inputObservation",
           "inputInterception",

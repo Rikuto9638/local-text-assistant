@@ -1,4 +1,4 @@
-import type { ContextInspection, PhysicalRect } from '@shared/contracts/context'
+import type { PhysicalRect } from '@shared/contracts/context'
 import type { SurfaceActionShortcut, SurfaceViewState } from '@shared/contracts/surface'
 import type {
   NativeOperationResult,
@@ -26,11 +26,7 @@ export type SurfaceKind = 'action' | 'completion'
 
 export interface SurfaceLease {
   readonly surfaceId: string
-  present(
-    state: SurfaceViewState,
-    anchor: PhysicalRect,
-    inspection?: ContextInspection,
-  ): Promise<boolean>
+  present(state: SurfaceViewState, anchor: PhysicalRect, workArea?: PhysicalRect): Promise<boolean>
   update(state: SurfaceViewState): boolean
   reveal(): boolean
   dismiss(): Promise<void>

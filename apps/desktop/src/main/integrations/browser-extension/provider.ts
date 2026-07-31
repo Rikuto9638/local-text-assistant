@@ -1,6 +1,10 @@
 import {
+  browserContextInspectResultSchema,
   browserPageProbeResultSchema,
   browserProviderCapabilities,
+  browserProviderMethods,
+  type BrowserContextInspectParams,
+  type BrowserContextInspectResult,
   type BrowserPageProbeParams,
   type BrowserPageProbeResult,
   type BrowserProviderIdentity,
@@ -28,6 +32,14 @@ export class BrowserPageProvider implements BrowserPageProviderContract {
   async probePage(params: BrowserPageProbeParams): Promise<BrowserPageProbeResult> {
     return browserPageProbeResultSchema.parse(
       await this.request(browserProviderCapabilities.probePage, params),
+    )
+  }
+
+  async inspectBrowserContext(
+    params: BrowserContextInspectParams,
+  ): Promise<BrowserContextInspectResult> {
+    return browserContextInspectResultSchema.parse(
+      await this.request(browserProviderMethods.inspectContext, params),
     )
   }
 }

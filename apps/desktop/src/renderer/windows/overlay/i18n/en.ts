@@ -11,6 +11,9 @@ export const en = {
       draft: 'Draft',
       continue: 'Continue',
     },
+    context: {
+      browserExtensionActive: 'Browser extension active',
+    },
     loading: {
       title: 'Processing…',
       description: 'Working on your request',
@@ -55,6 +58,7 @@ export const en = {
       contextUnavailable: 'Windows could not determine the current text context.',
       noAvailableContext: 'Select text or place the cursor in an editable field, then try again.',
       featureDisabled: 'The relevant assistant feature is currently disabled.',
+      browserExtensionActionUnavailable: 'Browser extension actions are not available yet.',
       captureBusy: 'The current application context is already being captured.',
       captureTimedOut: 'The application took too long to provide its current context.',
       foregroundChanged: 'The active application changed during capture. Please try again.',

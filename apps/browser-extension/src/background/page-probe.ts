@@ -11,6 +11,8 @@ import {
 type Frame = {
   frameId: number
   parentFrameId: number
+  documentId: string
+  documentLifecycle: string
 }
 
 function windowBounds(window: Browser.windows.Window): BrowserScreenRect | null {
@@ -53,8 +55,9 @@ async function queryFrame(
         type: browserPageProbeMessageType,
         activationId: params.activationId,
         nonce: params.nonce,
+        documentId: frame.documentId,
       },
-      { frameId: frame.frameId },
+      { frameId: frame.frameId, documentId: frame.documentId },
     )
     const result = browserPageProbeContentResultSchema.safeParse(input)
     return result.success &&
@@ -110,9 +113,10 @@ export async function probeActivePage(
   if (!frames) {
     return notOwned
   }
-  const framesById = new Map(frames.map((frame) => [frame.frameId, frame]))
+  const activeFrames = frames.filter((frame) => frame.documentLifecycle === 'active')
+  const framesById = new Map(activeFrames.map((frame) => [frame.frameId, frame]))
   const replies = (
-    await Promise.all(frames.map((frame) => queryFrame(tab.id!, frame, params)))
+    await Promise.all(activeFrames.map((frame) => queryFrame(tab.id!, frame, params)))
   ).filter((reply) => reply !== null)
   const top = replies.find(({ frame }) => frame.frameId === 0)
   if (!top?.result.visible || !top.result.focused) {

@@ -1,10 +1,10 @@
 import type {
-  ContextInspection,
   ContextInspectionResult,
   PhysicalRect,
   RichContextCaptureResult,
 } from '@shared/contracts/context'
 import type { ActionGroup } from '@shared/contracts/surface'
+import type { InteractionSession } from '../interaction'
 import type { SurfaceNavigationRequested } from '../dependencies'
 import type { SurfaceCoordinatorPort } from '../overlay/ports'
 
@@ -28,7 +28,7 @@ export interface ActionSurfacePort extends SurfaceCoordinatorPort {
 }
 
 export interface ActivationSurfacePort {
-  showMenu(inspection: ContextInspection, groups: ActionGroup[]): void
+  showMenu(session: InteractionSession, groups: ActionGroup[]): void
   showError(errorCode: string, anchor: PhysicalRect): void
   dismissCurrent(): Promise<void>
 }

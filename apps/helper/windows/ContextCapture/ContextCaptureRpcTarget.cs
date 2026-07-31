@@ -31,6 +31,15 @@ internal sealed class ContextCaptureRpcTarget(
         : new ContextInspectionResult(true, result.Value, null);
   }
 
+  [JsonRpcMethod("context.inspectForeground", UseSingleObjectParameterDeserialization = true)]
+  public async Task<ForegroundEvidenceResult> InspectForegroundAsync(ContextRequest request)
+  {
+    var result = await coordinator.InspectForegroundAsync(request).ConfigureAwait(false);
+    return result.Value is null
+        ? new ForegroundEvidenceResult(false, null, result.Error)
+        : new ForegroundEvidenceResult(true, result.Value, null);
+  }
+
   [JsonRpcMethod("context.captureSelection", UseSingleObjectParameterDeserialization = true)]
   public async Task<SelectionCaptureResult> CaptureSelectionAsync(ContextRequest request)
   {

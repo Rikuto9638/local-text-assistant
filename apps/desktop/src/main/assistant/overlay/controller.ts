@@ -1,7 +1,12 @@
 import { BrowserWindow, screen } from 'electron'
 
-import type { ContextInspection, PhysicalRect } from '@shared/contracts/context'
-import type { SurfaceRenderedInput, SurfaceViewState } from '@shared/contracts/surface'
+import type { PhysicalRect } from '@shared/contracts/context'
+import type {
+  SurfacePlacement,
+  SurfaceRegion,
+  SurfaceRenderedInput,
+  SurfaceViewState,
+} from '@shared/contracts/surface'
 import { ipcChannels } from '@shared/ipc/channels'
 import type { SurfaceNavigationRequested } from '../dependencies'
 import type { OverlayInteractionPort } from './ports'
@@ -9,7 +14,8 @@ import type { OverlayInteractionPort } from './ports'
 type ActiveSurface = {
   state: SurfaceViewState
   anchor: PhysicalRect
-  inspection: ContextInspection | null
+  workArea: PhysicalRect | null
+  baseRegion: SurfaceRegion | null
   renderTimer: NodeJS.Timeout
   renderReady: (ready: boolean) => void
 }
@@ -61,7 +67,7 @@ export class AssistantOverlayController {
   async present(
     state: SurfaceViewState,
     anchor: PhysicalRect,
-    inspection: ContextInspection | null = null,
+    workArea: PhysicalRect | null = null,
   ): Promise<boolean> {
     if (this.current) {
       await this.dismiss(this.current.state.surfaceId, this.current.state.kind !== 'completion')
@@ -81,7 +87,8 @@ export class AssistantOverlayController {
       this.current = {
         state,
         anchor,
-        inspection,
+        workArea,
+        baseRegion: null,
         renderTimer,
         renderReady: resolve,
       }
@@ -106,10 +113,10 @@ export class AssistantOverlayController {
     return true
   }
 
-  async rendered(input: SurfaceRenderedInput): Promise<void> {
+  async rendered(input: SurfaceRenderedInput): Promise<SurfacePlacement> {
     const current = this.current
     if (!current || current.state.surfaceId !== input.surfaceId) {
-      return
+      throw new Error(`Surface "${input.surfaceId}" is no longer active.`)
     }
 
     clearTimeout(current.renderTimer)
@@ -127,30 +134,37 @@ export class AssistantOverlayController {
       x: anchor.x + Math.round(anchor.width / 2),
       y: anchor.y + Math.round(anchor.height / 2),
     })
-    const workArea = current.inspection
-      ? screen.screenToDipRect(null, current.inspection.display.workArea)
+    const workArea = current.workArea
+      ? screen.screenToDipRect(null, current.workArea)
       : display.workArea
     const maximumX = workArea.x + workArea.width - width
     const maximumY = workArea.y + workArea.height - height
-    const x = Math.max(workArea.x, Math.min(anchor.x, maximumX))
+    const contentX = Math.max(workArea.x, Math.min(anchor.x, maximumX))
     const below = anchor.y + anchor.height + surfaceGap
     const above = anchor.y - height - surfaceGap
-    const y = below <= maximumY ? below : Math.max(workArea.y, above)
-    const bounds = { x, y, width, height }
+    const contentY = below <= maximumY ? below : Math.max(workArea.y, above)
+    const placement = { x: contentX - workArea.x, y: contentY - workArea.y }
 
-    this.window.setBounds(bounds, false)
+    this.window.setBounds(workArea, false)
+    current.baseRegion = { ...placement, width, height }
+    this.window.setShape([current.baseRegion])
     if (current.state.kind === 'completion') {
       current.renderReady(true)
       current.renderReady = () => undefined
-      return
+      return placement
     }
 
-    const physicalBounds = screen.dipToScreenRect(this.window, bounds)
+    const physicalBounds = screen.dipToScreenRect(this.window, {
+      x: contentX,
+      y: contentY,
+      width,
+      height,
+    })
     if (current.state.kind === 'parameters') {
       current.renderReady(true)
       current.renderReady = () => undefined
       this.activateWindow(true, true)
-      return
+      return placement
     }
     const menuState = current.state.kind === 'menu' ? current.state : null
     const actionShortcuts = menuState
@@ -172,14 +186,23 @@ export class AssistantOverlayController {
         `Native helper could not activate surface ${input.surfaceId}: ${shown.error.debugMessage}`,
       )
       await this.dismiss(input.surfaceId, false)
-      return
+      throw new Error(shown.error.debugMessage)
     }
     if (this.current?.state.surfaceId !== input.surfaceId) {
-      return
+      return placement
     }
     current.renderReady(true)
     current.renderReady = () => undefined
     this.activateWindow(true, false)
+    return placement
+  }
+
+  setRegions(surfaceId: string, regions: SurfaceRegion[]): void {
+    const current = this.current
+    if (!current || current.state.surfaceId !== surfaceId || !current.baseRegion) {
+      return
+    }
+    this.window.setShape([current.baseRegion, ...regions])
   }
 
   async dismiss(surfaceId: string, notifyHelper: boolean): Promise<void> {

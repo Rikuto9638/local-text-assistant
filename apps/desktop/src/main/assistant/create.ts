@@ -13,8 +13,12 @@ import type { OverlayInteractionPort } from './overlay/ports'
 import { AssistantSurfaceCoordinator } from './overlay/surface-coordinator'
 import { GlobalShortcutService } from './shortcuts'
 import type { CompletionTargetProvider } from './completion/ports'
+import type { InteractionInspectionPort } from './interaction'
 
-type AssistantProviderPorts = ActionContextPort & ContextInspectionPort & CompletionTargetProvider
+type AssistantProviderPorts = ActionContextPort &
+  ContextInspectionPort &
+  CompletionTargetProvider &
+  InteractionInspectionPort
 type AssistantNativePorts = IntegrationHealthPort & OverlayInteractionPort
 
 export type Assistant = {
