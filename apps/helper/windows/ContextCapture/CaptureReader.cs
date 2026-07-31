@@ -1,6 +1,7 @@
 using System.Windows.Automation;
 using System.Windows.Automation.Text;
 using LocalTextAssistant.NativeHelper.Windows.ContextCapture.ProviderQuirks;
+using LocalTextAssistant.NativeHelper.Windows.Input;
 using LocalTextAssistant.NativeHelper.Windows.Protocol;
 using LocalTextAssistant.NativeHelper.Windows.Win32.Interop;
 
@@ -59,6 +60,7 @@ internal sealed class CaptureReader
     }
 
     var surroundingText = InputReader.ReadSurroundingText(
+        session.TextProvider?.Pattern,
         selection.RawRanges,
         request.Options.SurroundingTextLimit);
     EnsureForegroundUnchanged(request);
@@ -182,9 +184,11 @@ internal sealed class CaptureReader
     {
       (before, beforeTruncated) = SelectionReader.ReadContextBefore(
           selection.RawRanges[0],
+          textProvider?.Pattern.DocumentRange,
           request.Options.SurroundingTextLimit);
       (after, afterTruncated) = SelectionReader.ReadContextAfter(
           selection.RawRanges[0],
+          textProvider?.Pattern.DocumentRange,
           request.Options.SurroundingTextLimit);
       if (ProseMirrorTextControl.TryReadScopedContext(
           session.FocusedElement,
@@ -286,6 +290,7 @@ internal sealed class CaptureReader
             session.FocusedElement,
             request.Options.InputTextLimit);
     var surrounding = ReadRichSurroundingText(
+        provider?.Pattern,
         selection.RawRanges,
         request.Options.SurroundingTextLimit,
         isPassword);
@@ -386,6 +391,22 @@ internal sealed class CaptureReader
         session.FocusedElement,
         provider,
         request.ActiveContext.FocusWindow);
+    var canReplaceSelectionWithValue =
+        selection.State.Status == "present" &&
+        selection.RawRanges.Length == 1 &&
+        !selection.State.SelectedTextTruncated &&
+        input.Found &&
+        !input.Truncated &&
+        surrounding.Status == "available" &&
+        !surrounding.BeforeTruncated &&
+        !surrounding.AfterTruncated &&
+        input.Text ==
+        surrounding.Before + selection.State.SelectedText + surrounding.After;
+    var canInsertAtCaretWithValue =
+        selection.State.Status == "empty" &&
+        input.Found &&
+        !input.Truncated &&
+        caretPosition == "end";
 
     EnsureForegroundUnchanged(request);
     var capturedAt = DateTimeOffset.UtcNow.ToString("O");
@@ -426,6 +447,14 @@ internal sealed class CaptureReader
             focusedControl.IsEditable,
             focusedControl.IsReadOnly,
             isPassword),
+        isPassword
+            ? []
+            : SafeTextWriter.GetSupportedOperations(
+                session.FocusedElement,
+                request.ActiveContext.FocusWindow,
+                canReplaceSelectionWithValue,
+                canInsertAtCaretWithValue),
+        request.ActiveContext.FocusWindow,
         request.ActiveContext.Display);
   }
 
@@ -440,6 +469,11 @@ internal sealed class CaptureReader
     {
       throw new CaptureException("contextChanged", "The target control changed.");
     }
+    if (expected.SafeTextEditFocusWindow == 0 ||
+        request.ActiveContext.FocusWindow != expected.SafeTextEditFocusWindow)
+    {
+      throw new CaptureException("contextChanged", "The focused control changed.");
+    }
     if (!current.Control.IsEditable ||
         current.Control.IsReadOnly == true ||
         current.Control.IsPassword)
@@ -448,13 +482,6 @@ internal sealed class CaptureReader
     }
 
     var session = StartSession(request);
-    var provider =
-        TextProviderResolver.ResolveFocused(
-            session.FocusedElement,
-            request.ActiveContext.ForegroundWindow) ??
-        session.TextProvider;
-    session.FocusedElement.SetFocus();
-
     switch (operation)
     {
       case "replaceSelection":
@@ -463,20 +490,31 @@ internal sealed class CaptureReader
             expected.Selection.Truncated ||
             current.Selection.Status != "present" ||
             current.Selection.Truncated ||
-            current.Selection.Text != expected.Selection.Text ||
-            provider is null)
+            current.Selection.Text != expected.Selection.Text)
         {
           throw new CaptureException("contextChanged", "The selected text changed.");
         }
-        var selectedRanges = provider.Pattern.GetSelection() ?? [];
-        if (selectedRanges.Length != 1)
-        {
-          throw new CaptureException(
-              "contextChanged",
-              "A single writable selection is no longer available.");
-        }
-        selectedRanges[0].Select();
-        return SendUnicodeText(text);
+        return SafeTextWriter.Apply(
+            session.FocusedElement,
+            request.ActiveContext.ForegroundWindow,
+            request.ActiveContext.FocusWindow,
+            operation,
+            text,
+            expected.Input.Status == "available" &&
+            !expected.Input.Truncated &&
+            current.Input.Status == "available" &&
+            !current.Input.Truncated &&
+            current.Input.Text == expected.Input.Text &&
+            expected.SurroundingText.Status == "available" &&
+            !expected.SurroundingText.BeforeTruncated &&
+            !expected.SurroundingText.AfterTruncated &&
+            current.SurroundingText.Status == "available" &&
+            !current.SurroundingText.BeforeTruncated &&
+            !current.SurroundingText.AfterTruncated &&
+            current.SurroundingText.Before == expected.SurroundingText.Before &&
+            current.SurroundingText.After == expected.SurroundingText.After
+                ? current.SurroundingText.Before + text + current.SurroundingText.After
+                : null);
 
       case "replaceInput":
         if (expected.Input.Status != "available" ||
@@ -487,34 +525,34 @@ internal sealed class CaptureReader
         {
           throw new CaptureException("contextChanged", "The input text changed.");
         }
-        if (TrySetValue(session.FocusedElement, text))
-        {
-          return true;
-        }
-        if (provider is null)
-        {
-          throw new CaptureException(
-              "editUnsupported",
-              "The control does not expose a writable text range.");
-        }
-        provider.Pattern.DocumentRange.Select();
-        return SendUnicodeText(text);
+        return SafeTextWriter.Apply(
+            session.FocusedElement,
+            request.ActiveContext.ForegroundWindow,
+            request.ActiveContext.FocusWindow,
+            operation,
+            text,
+            text);
 
       case "insertAtCaret":
         if (expected.Input.Status != current.Input.Status ||
             expected.Input.Text != current.Input.Text ||
             current.Caret.CaretPosition != "end" ||
-            provider is null)
+            current.Selection.Status != "empty")
         {
           throw new CaptureException("contextChanged", "The insertion point changed.");
         }
-        var caret = provider.Pattern.DocumentRange.Clone();
-        caret.MoveEndpointByRange(
-            TextPatternRangeEndpoint.Start,
-            provider.Pattern.DocumentRange,
-            TextPatternRangeEndpoint.End);
-        caret.Select();
-        return SendUnicodeText(text);
+        return SafeTextWriter.Apply(
+            session.FocusedElement,
+            request.ActiveContext.ForegroundWindow,
+            request.ActiveContext.FocusWindow,
+            operation,
+            text,
+            expected.Input.Status == "available" &&
+            !expected.Input.Truncated &&
+            current.Input.Status == "available" &&
+            !current.Input.Truncated
+                ? current.Input.Text + text
+                : null);
 
       default:
         throw new CaptureException("editUnsupported", "The text edit operation is unsupported.");
@@ -537,61 +575,6 @@ internal sealed class CaptureReader
     return expected.FocusedControl.AutomationId == current.FocusedControl.AutomationId &&
            expected.FocusedControl.ControlType == current.FocusedControl.ControlType &&
            expected.FocusedControl.ClassName == current.FocusedControl.ClassName;
-  }
-
-  private static bool TrySetValue(AutomationElement element, string text)
-  {
-    var current = element;
-    while (current is not null)
-    {
-      try
-      {
-        if (current.TryGetCurrentPattern(ValuePattern.Pattern, out var value) &&
-            value is ValuePattern valuePattern &&
-            !valuePattern.Current.IsReadOnly)
-        {
-          valuePattern.SetValue(text);
-          return true;
-        }
-        current = TreeWalker.ControlViewWalker.GetParent(current);
-      }
-      catch
-      {
-        return false;
-      }
-    }
-    return false;
-  }
-
-  private static bool SendUnicodeText(string text)
-  {
-    var inputs = new NativeMethods.Input[text.Length * 2];
-    for (var index = 0; index < text.Length; index++)
-    {
-      inputs[index * 2] = CreateUnicodeInput(text[index], false);
-      inputs[index * 2 + 1] = CreateUnicodeInput(text[index], true);
-    }
-    return NativeMethods.SendInput(
-        checked((uint)inputs.Length),
-        inputs,
-        System.Runtime.InteropServices.Marshal.SizeOf<NativeMethods.Input>()) == inputs.Length;
-  }
-
-  private static NativeMethods.Input CreateUnicodeInput(char character, bool keyUp)
-  {
-    return new NativeMethods.Input
-    {
-      Type = NativeMethods.InputKeyboard,
-      Data = new NativeMethods.InputUnion
-      {
-        Keyboard = new NativeMethods.KeyboardInput
-        {
-          ScanCode = character,
-          Flags = NativeMethods.KeyeventfUnicode |
-              (keyUp ? NativeMethods.KeyeventfKeyup : 0),
-        },
-      },
-    };
   }
 
   private static RichDocumentContent ReadDocument(
@@ -673,6 +656,7 @@ internal sealed class CaptureReader
   }
 
   private static RichSurroundingTextContent ReadRichSurroundingText(
+      TextPattern? pattern,
       TextPatternRange[] ranges,
       int limit,
       bool isPassword)
@@ -699,7 +683,7 @@ internal sealed class CaptureReader
           false,
           false);
     }
-    var surrounding = InputReader.ReadSurroundingText(ranges, limit);
+    var surrounding = InputReader.ReadSurroundingText(pattern, ranges, limit);
     return new RichSurroundingTextContent(
         "available",
         surrounding.Before,

@@ -46,7 +46,7 @@ import {
   surfaceActionShortcutSchema,
   surfaceDismissedSchema,
   surfaceHideResultSchema,
-  surfaceNavigationRequestedSchema,
+  surfaceInputRequestedSchema,
   surfaceShowResultSchema,
   textInsertionResultSchema,
   textEditResultSchema,
@@ -55,7 +55,7 @@ import {
   type InputInterceptionActivateResult,
   type InputInterceptionDismissed,
   type SurfaceDismissed,
-  type SurfaceNavigationRequested,
+  type SurfaceInputRequested,
   type SurfaceShowResult,
   type TextInsertionResult,
   type ContextRestoreResult,
@@ -76,7 +76,7 @@ export class NativeHelperClient {
   private stopping = false
   private readonly stateListeners = new Set<(state: NativeHelperState) => void>()
   private readonly dismissListeners = new Set<(dismissed: SurfaceDismissed) => void>()
-  private readonly navigationListeners = new Set<(requested: SurfaceNavigationRequested) => void>()
+  private readonly navigationListeners = new Set<(requested: SurfaceInputRequested) => void>()
   private readonly inputActivityListeners = new Set<(activity: InputActivity) => void>()
   private readonly inputCommandListeners = new Set<(requested: InputCommandRequested) => void>()
   private readonly inputDismissListeners = new Set<
@@ -98,9 +98,7 @@ export class NativeHelperClient {
     return () => this.dismissListeners.delete(listener)
   }
 
-  onSurfaceNavigationRequested(
-    listener: (requested: SurfaceNavigationRequested) => void,
-  ): () => void {
+  onSurfaceNavigationRequested(listener: (requested: SurfaceInputRequested) => void): () => void {
     this.navigationListeners.add(listener)
     return () => this.navigationListeners.delete(listener)
   }
@@ -176,7 +174,7 @@ export class NativeHelperClient {
         }
       })
       connection.onNotification('surface.navigationRequested', (value: unknown) => {
-        const requested = surfaceNavigationRequestedSchema.parse(value)
+        const requested = surfaceInputRequestedSchema.parse(value)
         for (const listener of this.navigationListeners) {
           listener(requested)
         }

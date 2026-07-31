@@ -54,6 +54,7 @@ type NativePreparedAction = PreparedActionBase & {
   capture: RichContextCapture
   inspection: ContextInspection
   modelContext: NativeModelContext
+  applyErrorCode: string | null
 }
 
 type BrowserPreparedAction = PreparedActionBase & {
@@ -133,6 +134,10 @@ function browserOriginalText(context: BrowserModelContext): string {
   return context.interaction.selection.status === 'present'
     ? context.interaction.selection.text
     : (context.interaction.editor?.value ?? '')
+}
+
+function textLength(value: string): number {
+  return Array.from(value).length
 }
 
 function browserEditError(code: 'target-invalid' | 'unsupported' | 'rejected' | 'failed'): string {
@@ -330,6 +335,8 @@ export class ActionService {
       behavior === 'replaceSelection' ? capture.selection.truncated : capture.input.truncated
     const hasSingleWritableSelection =
       behavior !== 'replaceSelection' || capture.selection.ranges.length === 1
+    const supportsSafeTextEdit =
+      behavior === 'preview' || capture.safeTextEditOperations.includes(behavior)
     this.prepared = {
       kind: 'native-application',
       action: input.action,
@@ -345,8 +352,10 @@ export class ActionService {
         behavior !== 'preview' &&
         Boolean(capture.contextToken) &&
         !truncated &&
-        hasSingleWritableSelection,
+        hasSingleWritableSelection &&
+        supportsSafeTextEdit,
       modelContext: projectNativeContext(capture),
+      applyErrorCode: behavior !== 'preview' && !supportsSafeTextEdit ? 'editUnsupported' : null,
     }
 
     if (needsParameters(input.action)) {
@@ -475,6 +484,9 @@ export class ActionService {
       current.state.surfaceId !== input.surfaceId ||
       !session
     ) {
+      return
+    }
+    if (current.state.isApplying) {
       return
     }
     switch (input.command) {
@@ -629,15 +641,11 @@ export class ActionService {
     const preserveInteraction = prepared.kind === 'browser-page' && prepared.interaction !== null
     await this.dismissForTransition(loading, preserveInteraction)
     this.resultSession = { prepared, result }
-    this.presentResult(
-      prepared,
-      result,
-      prepared.kind === 'browser-page' ? prepared.applyErrorCode : null,
-    )
+    this.presentResult(prepared, result, prepared.applyErrorCode)
   }
 
   private async applyResult(current: ActiveActionSurface, session: ResultSession): Promise<void> {
-    if (session.prepared.kind !== 'native-application') {
+    if (current.state.kind !== 'result' || session.prepared.kind !== 'native-application') {
       return
     }
     const token = session.prepared.capture.contextToken
@@ -645,13 +653,14 @@ export class ActionService {
       return
     }
     const applying = {
-      surfaceId: current.state.surfaceId,
-      kind: 'applying' as const,
-      language: current.state.language,
-      action: session.prepared.action,
+      ...current.state,
+      isApplying: true,
+      errorCode: null,
     }
     current.state = applying
-    current.lease.update(applying)
+    if (!current.lease.update(applying)) {
+      return
+    }
     let result
     try {
       result = await this.context.applyTextEdit(
@@ -674,24 +683,31 @@ export class ActionService {
       return
     }
     console.error(`Could not apply assistant result: ${result.error.debugMessage}`)
-    this.presentResult(session.prepared, session.result, result.error.code, current)
+    session.prepared.canApply = false
+    session.prepared.applyErrorCode = result.error.code
+    this.presentResult(session.prepared, session.result, session.prepared.applyErrorCode, current)
   }
 
   private async applyBrowserResult(
     current: ActiveActionSurface,
     session: ResultSession,
   ): Promise<void> {
-    if (session.prepared.kind !== 'browser-page' || !session.prepared.interaction) {
+    if (
+      current.state.kind !== 'result' ||
+      session.prepared.kind !== 'browser-page' ||
+      !session.prepared.interaction
+    ) {
       return
     }
     const applying = {
-      surfaceId: current.state.surfaceId,
-      kind: 'applying' as const,
-      language: current.state.language,
-      action: session.prepared.action,
+      ...current.state,
+      isApplying: true,
+      errorCode: null,
     }
     current.state = applying
-    current.lease.update(applying)
+    if (!current.lease.update(applying)) {
+      return
+    }
     let result
     try {
       result = await session.prepared.interaction.applyTextEdit(session.result)
@@ -726,15 +742,22 @@ export class ActionService {
     errorCode: string | null,
     existing?: ActiveActionSurface,
   ): void {
+    const settings = this.settings.getSnapshot()
+    const warningLimit = settings.assistant.writing.longTextWarningLimit
     const state: ResultSurfaceViewState = {
       surfaceId: existing?.state.surfaceId ?? randomUUID(),
       kind: 'result',
-      language: this.settings.getSnapshot().language,
+      language: settings.language,
       action: prepared.action,
       result,
       original: prepared.original,
       behavior: prepared.behavior,
       canApply: prepared.canApply,
+      longTextWarning:
+        prepared.behavior !== 'preview' &&
+        warningLimit !== null &&
+        textLength(result) > warningLimit,
+      isApplying: false,
       errorCode,
     }
     if (existing) {
@@ -905,6 +928,13 @@ export class ActionService {
       return
     }
     if (current.state.kind === 'result') {
+      if (requested.command === 'copyAndClose') {
+        void this.handleResult({
+          surfaceId: requested.surfaceId,
+          command: 'copyAndClose',
+        })
+        return
+      }
       if (requested.command === 'next' || requested.command === 'activate') {
         void this.handleResult({
           surfaceId: requested.surfaceId,
@@ -932,6 +962,9 @@ export class ActionService {
       if (actions.includes(requested.action)) {
         void this.runAction({ surfaceId: requested.surfaceId, action: requested.action })
       }
+      return
+    }
+    if (requested.command === 'copyAndClose') {
       return
     }
     const currentIndex = Math.max(0, actions.indexOf(current.state.selectedAction))

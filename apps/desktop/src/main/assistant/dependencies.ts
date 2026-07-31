@@ -2,10 +2,21 @@ import type { NativeHelperState } from '@shared/contracts/native-helper'
 import type { PersistedSettings } from '@shared/contracts/settings'
 import type { AssistantAction } from '@shared/contracts/surface'
 
+export type SurfaceInputRequested =
+  | {
+      surfaceId: string
+      command: 'previous' | 'next' | 'reverseTab' | 'first' | 'last' | 'activate'
+    }
+  | {
+      surfaceId: string
+      command: 'action'
+      action: AssistantAction
+    }
+
 export type SurfaceNavigationRequested =
   | {
       surfaceId: string
-      command: 'previous' | 'next' | 'first' | 'last' | 'activate'
+      command: 'previous' | 'next' | 'first' | 'last' | 'activate' | 'copyAndClose'
     }
   | {
       surfaceId: string

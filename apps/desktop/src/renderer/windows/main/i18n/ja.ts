@@ -220,6 +220,18 @@ export const ja = {
       delayLabel: '起動までの待機時間（ミリ秒）',
       delayDescription: '値を小さくすると候補がより頻繁に要求されます。既定値は 500 ミリ秒です。',
     },
+    writing: {
+      title: '書き込み結果',
+      description: '生成したテキストを書き込む前に表示する注意を設定します。',
+      longTextWarning: {
+        enabledLabel: '長い結果に注意を表示',
+        enabledDescription:
+          '確定を妨げずに注意を表示します。オフにすると文字数による注意を無効にします。',
+        limitLabel: '長い結果とみなす文字数',
+        limitDescription:
+          'この文字数を超えると、Shift+Tab でコピーできる旨を表示します。既定値：{{count}}。',
+      },
+    },
     contextCapture: {
       title: 'コンテキスト取得',
       description:

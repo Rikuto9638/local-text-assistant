@@ -231,6 +231,8 @@ export const defaultContextCaptureLimits: ContextCaptureLimits = {
   browserPageNodeLimit: 100000,
 }
 
+export const defaultLongTextWarningLimit = 2048
+
 export type PersistedSettings = {
   language: AppLanguage
   ui: {
@@ -245,6 +247,9 @@ export type PersistedSettings = {
     features: Record<AssistantFeature, boolean>
     autocomplete: {
       delayMs: number
+    }
+    writing: {
+      longTextWarningLimit: number | null
     }
     contextCapture: ContextCaptureLimits
   }

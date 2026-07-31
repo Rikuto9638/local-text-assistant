@@ -1,18 +1,12 @@
 import type { PhysicalRect } from '@shared/contracts/context'
 import type { SurfaceActionShortcut, SurfaceViewState } from '@shared/contracts/surface'
-import type {
-  NativeOperationResult,
-  NativeStatePort,
-  SurfaceNavigationRequested,
-} from '../dependencies'
+import type { NativeOperationResult, NativeStatePort, SurfaceInputRequested } from '../dependencies'
 
 export interface OverlayInteractionPort extends NativeStatePort {
   onSurfaceDismissed(
     listener: (dismissed: { surfaceId: string; reason: string }) => void,
   ): () => void
-  onSurfaceNavigationRequested(
-    listener: (requested: SurfaceNavigationRequested) => void,
-  ): () => void
+  onSurfaceNavigationRequested(listener: (requested: SurfaceInputRequested) => void): () => void
   showSurface(
     surfaceId: string,
     bounds: PhysicalRect,

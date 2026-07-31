@@ -8,7 +8,7 @@ import type {
   SurfaceViewState,
 } from '@shared/contracts/surface'
 import { ipcChannels } from '@shared/ipc/channels'
-import type { SurfaceNavigationRequested } from '../dependencies'
+import type { SurfaceInputRequested, SurfaceNavigationRequested } from '../dependencies'
 import type { OverlayInteractionPort } from './ports'
 
 type ActiveSurface = {
@@ -40,9 +40,7 @@ export class OverlayController {
         })
       }),
       helper.onSurfaceNavigationRequested((requested) => {
-        for (const listener of this.navigationListeners) {
-          listener(requested)
-        }
+        this.handleSurfaceInput(requested)
       }),
       helper.onStateChanged((state) => {
         if (state.status === 'failed' && this.current) {
@@ -270,6 +268,30 @@ export class OverlayController {
   private clearRenderer(): void {
     if (!this.window.isDestroyed() && !this.window.webContents.isDestroyed()) {
       this.window.webContents.send(ipcChannels.surface.stateChanged, null)
+    }
+  }
+
+  private handleSurfaceInput(requested: SurfaceInputRequested): void {
+    const current = this.current
+    if (!current || current.state.surfaceId !== requested.surfaceId) {
+      return
+    }
+    let navigation: SurfaceNavigationRequested
+    if (requested.command === 'action') {
+      navigation = requested
+    } else {
+      navigation = {
+        surfaceId: requested.surfaceId,
+        command:
+          requested.command === 'reverseTab'
+            ? current.state.kind === 'result'
+              ? 'copyAndClose'
+              : 'previous'
+            : requested.command,
+      }
+    }
+    for (const listener of this.navigationListeners) {
+      listener(navigation)
     }
   }
 }

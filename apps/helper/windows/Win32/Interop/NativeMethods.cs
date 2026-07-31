@@ -41,6 +41,10 @@ internal static partial class NativeMethods
   internal const uint KeyeventfKeyup = 0x0002;
   internal const uint KeyeventfUnicode = 0x0004;
   internal const uint EmGetSel = 0x00B0;
+  internal const uint EmReplaceSel = 0x00C2;
+  internal const uint WmSetText = 0x000C;
+  internal const uint SmtoBlock = 0x0001;
+  internal const uint SmtoAbortIfHung = 0x0002;
   internal const int GwlStyle = -16;
   internal const long EsMultiline = 0x0004;
   internal const uint EventSystemForeground = 0x0003;
@@ -263,6 +267,9 @@ internal static partial class NativeMethods
   [DllImport("user32.dll", EntryPoint = "GetWindowTextW", CharSet = CharSet.Unicode)]
   internal static extern int GetWindowText(nint window, StringBuilder text, int count);
 
+  [DllImport("user32.dll", EntryPoint = "GetClassNameW", CharSet = CharSet.Unicode)]
+  internal static extern int GetClassName(nint window, StringBuilder className, int count);
+
   [LibraryImport("user32.dll")]
   internal static partial uint GetWindowThreadProcessId(nint window, out uint processId);
 
@@ -284,6 +291,20 @@ internal static partial class NativeMethods
       uint message,
       out uint start,
       out uint end);
+
+  [DllImport(
+      "user32.dll",
+      EntryPoint = "SendMessageTimeoutW",
+      CharSet = CharSet.Unicode,
+      SetLastError = true)]
+  internal static extern nint SendMessageTimeout(
+      nint window,
+      uint message,
+      nuint wParam,
+      string lParam,
+      uint flags,
+      uint timeout,
+      out nuint result);
 
   [LibraryImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
   internal static partial nint GetWindowLongPtr(nint window, int index);

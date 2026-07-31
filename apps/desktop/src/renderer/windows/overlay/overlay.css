@@ -338,13 +338,20 @@ body {
   font-size: 11px;
 }
 
+.result-operation-spinner {
+  width: 14px;
+  height: 14px;
+  animation: surface-spin 800ms linear infinite;
+}
+
 .result-shortcuts span {
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 
-.result-shortcuts kbd {
+.result-shortcuts kbd,
+.result-warning kbd {
   border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
   border-radius: 5px;
   background: color-mix(in oklab, var(--muted) 70%, transparent);
@@ -353,6 +360,10 @@ body {
   font-family: inherit;
   font-size: 10px;
   line-height: 17px;
+}
+
+.result-warning kbd {
+  white-space: nowrap;
 }
 
 .result-warning,
@@ -382,7 +393,8 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .surface-title-loading svg {
+  .surface-title-loading svg,
+  .result-operation-spinner {
     animation: none;
   }
 }

@@ -1,6 +1,7 @@
 import {
   FolderOpen,
   HardDrive,
+  FileWarning,
   Languages,
   LoaderCircle,
   RadioTower,
@@ -48,7 +49,7 @@ import {
 import { formatError } from '@renderer/lib/format-error'
 import { useModelsStore } from '@renderer/stores/models-store'
 import { useSettingsStore } from '@renderer/stores/settings-store'
-import type { ContextCaptureLimits } from '@shared/contracts/settings'
+import { defaultLongTextWarningLimit, type ContextCaptureLimits } from '@shared/contracts/settings'
 
 type PendingModelCacheChange = {
   directory: string
@@ -115,6 +116,9 @@ export function SettingsPage(): React.JSX.Element {
   const [isSavingModelCache, setIsSavingModelCache] = useState(false)
   const [moveExistingModelCache, setMoveExistingModelCache] = useState(false)
   const [autocompleteDelayDraft, setAutocompleteDelayDraft] = useState('500')
+  const [longTextWarningLimitDraft, setLongTextWarningLimitDraft] = useState(
+    String(defaultLongTextWarningLimit),
+  )
   const [defaultExtensionPort, setDefaultExtensionPort] = useState<number | null>(null)
   const [extensionPortDraft, setExtensionPortDraft] = useState('')
   const [isSavingExtensionPort, setIsSavingExtensionPort] = useState(false)
@@ -136,11 +140,15 @@ export function SettingsPage(): React.JSX.Element {
   const autocompleteDelayOperation = useSettingsStore(
     (state) => state.operations['assistant.autocomplete.delayMs'],
   )
+  const longTextWarningOperation = useSettingsStore(
+    (state) => state.operations['assistant.writing.longTextWarningLimit'],
+  )
   const contextCaptureOperation = useSettingsStore(
     (state) => state.operations['assistant.contextCapture'],
   )
   const saveLanguage = useSettingsStore((state) => state.saveLanguage)
   const saveAutocompleteDelay = useSettingsStore((state) => state.saveAutocompleteDelay)
+  const saveLongTextWarningLimit = useSettingsStore((state) => state.saveLongTextWarningLimit)
   const saveContextCaptureLimits = useSettingsStore((state) => state.saveContextCaptureLimits)
   const saveModelCacheDirectory = useSettingsStore((state) => state.saveModelCacheDirectory)
   const appDataDirectory = useModelsStore((state) => state.runtimeSnapshot.appDataDirectory)
@@ -168,6 +176,10 @@ export function SettingsPage(): React.JSX.Element {
   useEffect(() => {
     if (committedSettings) {
       setAutocompleteDelayDraft(String(committedSettings.assistant.autocomplete.delayMs))
+      const warningLimit = committedSettings.assistant.writing.longTextWarningLimit
+      if (warningLimit !== null) {
+        setLongTextWarningLimitDraft(String(warningLimit))
+      }
       setCaptureDrafts(createCaptureDrafts(committedSettings.assistant.contextCapture))
       if (defaultExtensionPort !== null) {
         setExtensionPortDraft(
@@ -211,6 +223,29 @@ export function SettingsPage(): React.JSX.Element {
       await saveAutocompleteDelay(parsed)
     } catch {
       setAutocompleteDelayDraft(String(current))
+    }
+  }
+
+  const commitLongTextWarningLimit = async (): Promise<void> => {
+    if (!committedSettings) {
+      return
+    }
+    const current = committedSettings.assistant.writing.longTextWarningLimit
+    if (current === null) {
+      return
+    }
+    const parsed = Number(longTextWarningLimitDraft.trim())
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 1_000_000) {
+      setLongTextWarningLimitDraft(String(current))
+      return
+    }
+    if (parsed === current) {
+      return
+    }
+    try {
+      await saveLongTextWarningLimit(parsed)
+    } catch {
+      setLongTextWarningLimitDraft(String(current))
     }
   }
 
@@ -419,6 +454,71 @@ export function SettingsPage(): React.JSX.Element {
         </div>
 
         <div className="grid gap-4">
+          <Card>
+            <CardHeader>
+              <div className="flex items-start gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-600/10 text-amber-600">
+                  <FileWarning aria-hidden="true" className="size-[18px]" />
+                </div>
+                <div className="space-y-1">
+                  <CardTitle className="font-semibold">{t('settings.writing.title')}</CardTitle>
+                  <CardDescription>{t('settings.writing.description')}</CardDescription>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
+                <div className="space-y-1">
+                  <Label htmlFor="long-text-warning-enabled">
+                    {t('settings.writing.longTextWarning.enabledLabel')}
+                  </Label>
+                  <p className="text-xs leading-5 text-muted-foreground">
+                    {t('settings.writing.longTextWarning.enabledDescription')}
+                  </p>
+                </div>
+                <Switch
+                  id="long-text-warning-enabled"
+                  checked={committedSettings.assistant.writing.longTextWarningLimit !== null}
+                  disabled={longTextWarningOperation.status === 'saving'}
+                  onCheckedChange={(checked) =>
+                    void saveLongTextWarningLimit(
+                      checked ? Number(longTextWarningLimitDraft) : null,
+                    ).catch(() => undefined)
+                  }
+                />
+              </div>
+              <div className="max-w-md space-y-2">
+                <Label htmlFor="long-text-warning-limit">
+                  {t('settings.writing.longTextWarning.limitLabel')}
+                </Label>
+                <Input
+                  id="long-text-warning-limit"
+                  type="number"
+                  min={1}
+                  max={1_000_000}
+                  step={1}
+                  value={longTextWarningLimitDraft}
+                  disabled={
+                    longTextWarningOperation.status === 'saving' ||
+                    committedSettings.assistant.writing.longTextWarningLimit === null
+                  }
+                  onChange={(event) => setLongTextWarningLimitDraft(event.currentTarget.value)}
+                  onBlur={() => void commitLongTextWarningLimit()}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.currentTarget.blur()
+                    }
+                  }}
+                />
+                <p className="text-xs leading-5 text-muted-foreground">
+                  {t('settings.writing.longTextWarning.limitDescription', {
+                    count: defaultLongTextWarningLimit,
+                  })}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader>
               <div className="flex items-start gap-3">

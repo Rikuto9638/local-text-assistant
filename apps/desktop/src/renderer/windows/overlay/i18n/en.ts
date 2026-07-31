@@ -17,7 +17,6 @@ export const en = {
     loading: {
       title: 'Processing…',
       description: 'Working on your request',
-      applying: 'Applying the result to the original application',
     },
     parameters: {
       targetLanguage: {
@@ -43,8 +42,9 @@ export const en = {
       reject: 'Reject',
       copy: 'Copy',
       retry: 'Retry',
-      applyUnavailable:
-        'The captured text was truncated or cannot be edited safely. Copy the result instead.',
+      applyUnavailable: 'Automatic writing is unavailable. Copy the result instead.',
+      longTextWarning:
+        'Long results may be slow or fail to write in some applications. Press <shortcut>Shift+Tab</shortcut> to copy instead.',
     },
     completion: {
       title: 'Suggestion',
@@ -69,7 +69,8 @@ export const en = {
       captureCancelled: 'The context capture was cancelled.',
       automationFailed: 'Windows could not read the current application context.',
       actionFailed: 'The assistant could not complete this action.',
-      editUnsupported: 'The current application does not support this text edit.',
+      editUnsupported:
+        'The current application does not expose a safe automatic text-edit interface.',
       contextInvalid: 'The captured text context has expired.',
       focusRestoreFailed: 'Windows could not restore the original application.',
       inputInjectionFailed: 'Windows could not insert the complete result.',

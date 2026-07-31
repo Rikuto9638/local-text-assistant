@@ -222,6 +222,18 @@ export const en = {
       delayDescription:
         'Lower values request suggestions more frequently. The default delay is 500 ms.',
     },
+    writing: {
+      title: 'Writing results',
+      description: 'Configure safety reminders shown before writing generated text.',
+      longTextWarning: {
+        enabledLabel: 'Warn about long results',
+        enabledDescription:
+          'Show a warning without blocking Accept. Turn this off to remove the warning limit.',
+        limitLabel: 'Long result threshold (characters)',
+        limitDescription:
+          'Results longer than this show a reminder that Shift+Tab copies the text. Default: {{count}}.',
+      },
+    },
     contextCapture: {
       title: 'Context capture',
       description:

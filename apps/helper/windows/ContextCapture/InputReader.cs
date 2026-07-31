@@ -58,6 +58,7 @@ internal static class InputReader
   }
 
   internal static SurroundingTextContent ReadSurroundingText(
+      TextPattern? pattern,
       TextPatternRange[] rawRanges,
       int limit)
   {
@@ -71,8 +72,19 @@ internal static class InputReader
         .ToArray();
     var first = selectedRanges.FirstOrDefault() ?? rawRanges[0];
     var last = selectedRanges.LastOrDefault() ?? rawRanges[^1];
-    var (before, beforeTruncated) = SelectionReader.ReadContextBefore(first, limit);
-    var (after, afterTruncated) = SelectionReader.ReadContextAfter(last, limit);
+    TextPatternRange? documentRange = null;
+    try
+    {
+      documentRange = pattern?.DocumentRange;
+    }
+    catch
+    {
+      // The range readers retain their existing provider-scoped fallback.
+    }
+    var (before, beforeTruncated) =
+        SelectionReader.ReadContextBefore(first, documentRange, limit);
+    var (after, afterTruncated) =
+        SelectionReader.ReadContextAfter(last, documentRange, limit);
     return new SurroundingTextContent(
         before,
         after,

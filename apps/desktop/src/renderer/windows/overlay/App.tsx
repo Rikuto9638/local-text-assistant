@@ -21,7 +21,6 @@ function App(): React.JSX.Element | null {
     case 'parameters':
       return <ActionParameterPanel state={state} />
     case 'loading':
-    case 'applying':
       return <LoadingPanel state={state} />
     case 'result':
       return <ActionResultPanel state={state} />

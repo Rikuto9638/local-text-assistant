@@ -41,11 +41,6 @@ internal sealed class TextEditRpcTarget(
     {
       return FailedEdit("contextInvalid", "The captured context is no longer valid.");
     }
-    if (!NativeMethods.SetForegroundWindow(ParseWindow(expected.Target.Window.Hwnd)))
-    {
-      return FailedEdit("focusRestoreFailed", "Windows could not restore the target application.");
-    }
-    await Task.Delay(25).ConfigureAwait(false);
     var result = await coordinator
         .CaptureAsync(
             new ContextRequest(Guid.NewGuid().ToString("D")),

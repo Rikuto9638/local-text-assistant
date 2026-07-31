@@ -1,5 +1,5 @@
-import { Copy, RotateCcw, X } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
+import { Copy, LoaderCircle, RotateCcw, X } from 'lucide-react'
+import { Trans, useTranslation } from 'react-i18next'
 
 import { Button } from '@renderer/components/ui/button'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
@@ -9,7 +9,11 @@ import { SurfaceFrame } from './surface-frame'
 
 export function ActionResultPanel({ state }: { state: ResultSurfaceViewState }): React.JSX.Element {
   const { t } = useTranslation()
+  const isProcessing = state.isApplying
   const command = (value: 'accept' | 'reject' | 'copy' | 'retry'): void => {
+    if (isProcessing) {
+      return
+    }
     void renderer.surface
       .handleResult({ surfaceId: state.surfaceId, command: value })
       .catch((error: unknown) => {
@@ -17,6 +21,7 @@ export function ActionResultPanel({ state }: { state: ResultSurfaceViewState }):
       })
   }
   const writable = state.behavior !== 'preview' && state.canApply
+  const copyFallback = state.behavior !== 'preview' && !state.canApply
 
   return (
     <SurfaceFrame surfaceId={state.surfaceId} className="result-surface">
@@ -29,6 +34,7 @@ export function ActionResultPanel({ state }: { state: ResultSurfaceViewState }):
             variant="ghost"
             size="icon-xs"
             aria-label={t('overlay.result.copy')}
+            disabled={isProcessing}
             onClick={() => command('copy')}
           >
             <Copy />
@@ -37,6 +43,7 @@ export function ActionResultPanel({ state }: { state: ResultSurfaceViewState }):
             variant="ghost"
             size="icon-xs"
             aria-label={t('overlay.result.retry')}
+            disabled={isProcessing}
             onClick={() => command('retry')}
           >
             <RotateCcw />
@@ -45,6 +52,7 @@ export function ActionResultPanel({ state }: { state: ResultSurfaceViewState }):
             variant="ghost"
             size="icon-xs"
             aria-label={t('overlay.close')}
+            disabled={isProcessing}
             onClick={() => command('reject')}
           >
             <X />
@@ -65,18 +73,27 @@ export function ActionResultPanel({ state }: { state: ResultSurfaceViewState }):
           <div className="result-content-text">{state.result}</div>
         </ScrollArea>
       </section>
-      {state.errorCode ? (
+      {state.errorCode || copyFallback ? (
         <p className="result-error">
-          {t(`overlay.errors.${state.errorCode}`, {
-            defaultValue: t('overlay.errors.unknown'),
-          })}
+          {state.errorCode
+            ? t(`overlay.errors.${state.errorCode}`, {
+                defaultValue: t('overlay.errors.unknown'),
+              })
+            : null}
+          {state.errorCode && copyFallback ? ' ' : null}
+          {copyFallback ? t('overlay.result.applyUnavailable') : null}
         </p>
       ) : null}
-      {state.behavior !== 'preview' && !state.canApply ? (
-        <p className="result-warning">{t('overlay.result.applyUnavailable')}</p>
+      {state.longTextWarning ? (
+        <p className="result-warning">
+          <Trans i18nKey="overlay.result.longTextWarning" components={{ shortcut: <kbd /> }} />
+        </p>
       ) : null}
       <div className="result-footer">
         <div className="result-shortcuts">
+          {isProcessing ? (
+            <LoaderCircle aria-hidden="true" className="result-operation-spinner" />
+          ) : null}
           <span>
             <kbd>Tab</kbd>
             {t(writable ? 'overlay.result.accept' : 'overlay.result.copy')}

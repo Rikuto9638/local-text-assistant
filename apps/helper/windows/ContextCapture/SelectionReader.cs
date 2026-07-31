@@ -140,6 +140,7 @@ internal static class SelectionReader
 
   internal static (string Text, bool Truncated) ReadContextBefore(
       TextPatternRange range,
+      TextPatternRange? documentRange,
       int limit)
   {
     if (limit == 0)
@@ -151,7 +152,14 @@ internal static class SelectionReader
       var context = range.Clone();
       if (limit < 0)
       {
-        context.ExpandToEnclosingUnit(TextUnit.Document);
+        if (documentRange is null)
+        {
+          context.ExpandToEnclosingUnit(TextUnit.Document);
+        }
+        else
+        {
+          context = documentRange.Clone();
+        }
         context.MoveEndpointByRange(
             TextPatternRangeEndpoint.End,
             range,
@@ -166,6 +174,17 @@ internal static class SelectionReader
           TextPatternRangeEndpoint.Start,
           TextUnit.Character,
           -(limit + 1));
+      if (documentRange is not null &&
+          context.CompareEndpoints(
+              TextPatternRangeEndpoint.Start,
+              documentRange,
+              TextPatternRangeEndpoint.Start) < 0)
+      {
+        context.MoveEndpointByRange(
+            TextPatternRangeEndpoint.Start,
+            documentRange,
+            TextPatternRangeEndpoint.Start);
+      }
       var text = context.GetText(limit + 1);
       var truncated = text.Length > limit;
       return (truncated ? text[^limit..] : text, truncated);
@@ -178,6 +197,7 @@ internal static class SelectionReader
 
   internal static (string Text, bool Truncated) ReadContextAfter(
       TextPatternRange range,
+      TextPatternRange? documentRange,
       int limit)
   {
     if (limit == 0)
@@ -189,7 +209,14 @@ internal static class SelectionReader
       var context = range.Clone();
       if (limit < 0)
       {
-        context.ExpandToEnclosingUnit(TextUnit.Document);
+        if (documentRange is null)
+        {
+          context.ExpandToEnclosingUnit(TextUnit.Document);
+        }
+        else
+        {
+          context = documentRange.Clone();
+        }
         context.MoveEndpointByRange(
             TextPatternRangeEndpoint.Start,
             range,
@@ -204,6 +231,17 @@ internal static class SelectionReader
           TextPatternRangeEndpoint.End,
           TextUnit.Character,
           limit + 1);
+      if (documentRange is not null &&
+          context.CompareEndpoints(
+              TextPatternRangeEndpoint.End,
+              documentRange,
+              TextPatternRangeEndpoint.End) > 0)
+      {
+        context.MoveEndpointByRange(
+            TextPatternRangeEndpoint.End,
+            documentRange,
+            TextPatternRangeEndpoint.End);
+      }
       var text = context.GetText(limit + 1);
       var truncated = text.Length > limit;
       return (truncated ? text[..limit] : text, truncated);

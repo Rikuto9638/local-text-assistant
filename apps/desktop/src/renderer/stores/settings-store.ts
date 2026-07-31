@@ -26,6 +26,7 @@ export const settingOperationKeys = [
   'assistant.features.clipboard',
   'assistant.features.formFilling',
   'assistant.autocomplete.delayMs',
+  'assistant.writing.longTextWarningLimit',
   'assistant.contextCapture',
   'models.selection',
   'models.cacheDirectory',
@@ -57,6 +58,7 @@ type SettingsStore = {
   saveAssistantEnabled: (enabled: boolean) => Promise<PersistedSettings>
   saveFeatureEnabled: (feature: AssistantFeature, enabled: boolean) => Promise<PersistedSettings>
   saveAutocompleteDelay: (delayMs: number) => Promise<PersistedSettings>
+  saveLongTextWarningLimit: (limit: number | null) => Promise<PersistedSettings>
   saveContextCaptureLimits: (limits: ContextCaptureLimits) => Promise<PersistedSettings>
   saveModelSelection: (selection: ModelSelection) => Promise<PersistedSettings>
   saveVariantInferenceParameters: (
@@ -200,6 +202,15 @@ export const useSettingsStore = create<SettingsStore>((set) => {
         renderer.settings.updateSettings({
           assistant: {
             autocomplete: { delayMs },
+          },
+        }),
+      ),
+
+    saveLongTextWarningLimit: (longTextWarningLimit) =>
+      runSave('assistant.writing.longTextWarningLimit', () =>
+        renderer.settings.updateSettings({
+          assistant: {
+            writing: { longTextWarningLimit },
           },
         }),
       ),

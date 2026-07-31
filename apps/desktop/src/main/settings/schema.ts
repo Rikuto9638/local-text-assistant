@@ -43,6 +43,17 @@ const assistantSchema = z
           .default(defaultSettings.assistant.autocomplete.delayMs),
       })
       .default(() => ({ ...defaultSettings.assistant.autocomplete })),
+    writing: z
+      .strictObject({
+        longTextWarningLimit: z
+          .number()
+          .int()
+          .min(1)
+          .max(1_000_000)
+          .nullable()
+          .default(defaultSettings.assistant.writing.longTextWarningLimit),
+      })
+      .default(() => ({ ...defaultSettings.assistant.writing })),
     contextCapture: z
       .strictObject({
         unlimited: z.boolean().default(defaultSettings.assistant.contextCapture.unlimited),
@@ -107,6 +118,7 @@ const assistantSchema = z
     ...defaultSettings.assistant,
     features: { ...defaultSettings.assistant.features },
     autocomplete: { ...defaultSettings.assistant.autocomplete },
+    writing: { ...defaultSettings.assistant.writing },
     contextCapture: { ...defaultSettings.assistant.contextCapture },
   }))
 

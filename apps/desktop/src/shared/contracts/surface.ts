@@ -58,12 +58,9 @@ export type ResultSurfaceViewState = SurfaceViewStateBase & {
   original: string
   behavior: 'replaceSelection' | 'replaceInput' | 'insertAtCaret' | 'preview'
   canApply: boolean
+  longTextWarning: boolean
+  isApplying: boolean
   errorCode: string | null
-}
-
-export type ApplyingSurfaceViewState = SurfaceViewStateBase & {
-  kind: 'applying'
-  action: AssistantAction
 }
 
 export type ErrorSurfaceViewState = SurfaceViewStateBase & {
@@ -81,7 +78,6 @@ export type SurfaceViewState =
   | ParametersSurfaceViewState
   | LoadingSurfaceViewState
   | ResultSurfaceViewState
-  | ApplyingSurfaceViewState
   | ErrorSurfaceViewState
   | CompletionSurfaceViewState
 

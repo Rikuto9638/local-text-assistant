@@ -311,6 +311,8 @@ internal sealed record RichContextCapture(
     RichAccessibilityTree AccessibilityTree,
     EditableInputContext Caret,
     EditableControlContext Control,
+    string[] SafeTextEditOperations,
+    [property: JsonIgnore] nint SafeTextEditFocusWindow,
     DisplaySnapshot Display);
 
 internal sealed record RichContextCaptureResult(

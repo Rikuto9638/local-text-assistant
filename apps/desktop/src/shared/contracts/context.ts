@@ -285,6 +285,7 @@ export type RichContextCapture = {
   }
   caret: EditableContextCapture['input']
   control: EditableContextCapture['control']
+  safeTextEditOperations: Array<'replaceSelection' | 'replaceInput' | 'insertAtCaret'>
   display: ContextInspection['display']
 }
 

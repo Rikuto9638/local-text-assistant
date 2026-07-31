@@ -34,6 +34,7 @@ function cloneSettings(settings: PersistedSettings): PersistedSettings {
       ...settings.assistant,
       features: { ...settings.assistant.features },
       autocomplete: { ...settings.assistant.autocomplete },
+      writing: { ...settings.assistant.writing },
       contextCapture: { ...settings.assistant.contextCapture },
     },
     shortcuts: Object.fromEntries(

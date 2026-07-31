@@ -17,7 +17,6 @@ export const ja = {
     loading: {
       title: '処理中…',
       description: 'リクエストを処理しています',
-      applying: '元のアプリケーションに結果を適用しています',
     },
     parameters: {
       targetLanguage: {
@@ -43,8 +42,9 @@ export const ja = {
       reject: '破棄',
       copy: 'コピー',
       retry: '再生成',
-      applyUnavailable:
-        '取得したテキストが省略されているか、安全に編集できません。結果をコピーしてください。',
+      applyUnavailable: '自動書き込みを利用できません。結果をコピーしてください。',
+      longTextWarning:
+        '長い結果は、アプリによって書き込みが遅くなったり失敗したりする場合があります。代わりに <shortcut>Shift+Tab</shortcut> でコピーできます。',
     },
     completion: {
       title: '候補',
@@ -69,7 +69,8 @@ export const ja = {
       captureCancelled: 'コンテキストの取得がキャンセルされました。',
       automationFailed: 'Windows から現在のアプリケーションコンテキストを取得できませんでした。',
       actionFailed: 'アシスタントはこの操作を完了できませんでした。',
-      editUnsupported: '現在のアプリケーションではこのテキスト編集を利用できません。',
+      editUnsupported:
+        '現在のアプリケーションには、安全に自動書き込みできるテキスト編集インターフェースがありません。',
       contextInvalid: '取得したテキストコンテキストの有効期限が切れました。',
       focusRestoreFailed: '元のアプリケーションに戻れませんでした。',
       inputInjectionFailed: '結果の全文を挿入できませんでした。',

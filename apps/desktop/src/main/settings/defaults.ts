@@ -1,6 +1,7 @@
 import {
   defaultContextCaptureLimits,
   defaultKeyboardShortcuts,
+  defaultLongTextWarningLimit,
   shortcutIds,
   type PersistedSettings,
   type ShortcutSettings,
@@ -30,6 +31,9 @@ export function createDefaultSettings(): PersistedSettings {
       },
       autocomplete: {
         delayMs: 500,
+      },
+      writing: {
+        longTextWarningLimit: defaultLongTextWarningLimit,
       },
       contextCapture: { ...defaultContextCaptureLimits },
     },

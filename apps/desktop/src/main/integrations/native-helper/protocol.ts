@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { shortcutKeys, shortcutModifiers } from '@shared/contracts/settings'
 import { assistantActionIds } from '@shared/contracts/surface'
+import type { SurfaceInputRequested as AssistantSurfaceInputRequested } from '../../assistant/dependencies'
 
 const pointSchema = z.strictObject({
   x: z.number().int(),
@@ -347,6 +348,7 @@ export const richContextCaptureSchema = z.strictObject({
   }),
   caret: editableContextCaptureSchema.shape.input,
   control: editableContextCaptureSchema.shape.control,
+  safeTextEditOperations: z.array(z.enum(['replaceSelection', 'replaceInput', 'insertAtCaret'])),
   display: contextInspectionSchema.shape.display,
 })
 
@@ -360,17 +362,17 @@ export const surfaceDismissedSchema = z.strictObject({
   reason: z.string().min(1),
 })
 
-export const surfaceNavigationRequestedSchema = z.discriminatedUnion('command', [
+export const surfaceInputRequestedSchema = z.discriminatedUnion('command', [
   z.strictObject({
     surfaceId: z.string().min(1),
-    command: z.enum(['previous', 'next', 'first', 'last', 'activate']),
+    command: z.enum(['previous', 'next', 'reverseTab', 'first', 'last', 'activate']),
   }),
   z.strictObject({
     surfaceId: z.string().min(1),
     command: z.literal('action'),
     action: z.enum(assistantActionIds),
   }),
-])
+]) satisfies z.ZodType<AssistantSurfaceInputRequested>
 
 export const surfaceActionShortcutSchema = z.strictObject({
   action: z.enum(assistantActionIds),
@@ -448,7 +450,7 @@ export const textEditResultSchema = z.strictObject({
 })
 
 export type SurfaceDismissed = z.infer<typeof surfaceDismissedSchema>
-export type SurfaceNavigationRequested = z.infer<typeof surfaceNavigationRequestedSchema>
+export type SurfaceInputRequested = z.infer<typeof surfaceInputRequestedSchema>
 export type InputActivity = z.infer<typeof inputActivitySchema>
 export type InputCommandRequested = z.infer<typeof inputCommandRequestedSchema>
 export type InputInterceptionDismissed = z.infer<typeof inputInterceptionDismissedSchema>

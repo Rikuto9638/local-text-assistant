@@ -77,7 +77,7 @@ internal static class SurfaceKeyboardPolicy
     {
       NativeMethods.VkUp => "previous",
       NativeMethods.VkDown => "next",
-      NativeMethods.VkTab => shift ? "previous" : "next",
+      NativeMethods.VkTab => shift ? "reverseTab" : "next",
       NativeMethods.VkHome => "first",
       NativeMethods.VkEnd => "last",
       NativeMethods.VkReturn => "activate",
